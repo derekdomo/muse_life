@@ -1940,17 +1940,102 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
   );
 }
 
-function ExerciseGuideDialog({ guide, exerciseKey, onClose }: { guide: ExerciseGuide; exerciseKey: string; onClose: () => void }) {
+// --- L2.2: modal dialog keyboard focus (presentation only) ---
+// Focus candidates are queried from the live dialog on EVERY Tab, so
+// dynamically expanded content (for example 「练到哪里」) and controls
+// that become hidden or disabled are reflected immediately. The pure
+// target decision is exported for the rerunnable validator; the DOM
+// helpers only apply that decision.
+export const DIALOG_FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type=\"hidden\"])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "summary",
+  "audio[controls]",
+  "video[controls]",
+  "[contenteditable]:not([contenteditable=\"false\"])",
+  "[tabindex]:not([tabindex=\"-1\"])",
+].join(", ");
+
+export function isDialogFocusable(element: HTMLElement): boolean {
+  if (!element.isConnected || element.tabIndex < 0) return false;
+  if ((element as HTMLButtonElement).disabled) return false;
+  if (element.closest("[hidden], [inert], [aria-hidden=\"true\"], fieldset[disabled]")) return false;
+  if (element.getClientRects().length === 0) return false;
+  const style = window.getComputedStyle(element);
+  return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse";
+}
+
+export function dialogFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR))
+    .filter(isDialogFocusable);
+}
+
+export function dialogTabTarget<T>(
+  focusable: readonly T[],
+  active: T | null | undefined,
+  backwards: boolean,
+): T | null {
+  if (focusable.length === 0) return null;
+  const currentIndex = active == null ? -1 : focusable.indexOf(active);
+  if (currentIndex < 0) {
+    return (backwards ? focusable[focusable.length - 1] : focusable[0]) ?? null;
+  }
+  const nextIndex = backwards
+    ? (currentIndex - 1 + focusable.length) % focusable.length
+    : (currentIndex + 1) % focusable.length;
+  return focusable[nextIndex] ?? null;
+}
+
+export function focusInitialDialogElement(container: HTMLElement): HTMLElement {
+  const target = dialogFocusableElements(container)[0] ?? container;
+  target.focus({ preventScroll: true });
+  return target;
+}
+
+export function handleDialogKeyDown(
+  event: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefault">,
+  container: HTMLElement | null,
+  activeElement: Element | null,
+  onClose: () => void,
+): boolean {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    onClose();
+    return true;
+  }
+  if (event.key !== "Tab" || !container) return false;
+  event.preventDefault();
+  const focusable = dialogFocusableElements(container);
+  const active = focusable.find((element) => element === activeElement) ?? null;
+  const target = dialogTabTarget(focusable, active, event.shiftKey) ?? container;
+  target.focus();
+  return true;
+}
+
+export function restoreDialogTrigger(trigger: HTMLElement | null): boolean {
+  if (!trigger || !trigger.isConnected || (trigger as HTMLButtonElement).disabled) return false;
+  if (trigger.closest("[hidden], [inert], [aria-hidden=\"true\"], fieldset[disabled]")) return false;
+  if (trigger.getClientRects().length === 0) return false;
+  const style = window.getComputedStyle(trigger);
+  if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+  trigger.focus({ preventScroll: true });
+  return true;
+}
+
+function ExerciseGuideDialog({ guide, exerciseKey, trigger, onClose }: { guide: ExerciseGuide; exerciseKey: string; trigger: HTMLElement | null; onClose: () => void }) {
   const muscleMapping = MUSCLE_MAP[exerciseKey];
   // 「练到哪里」 (primary/secondary muscle text + front/back diagram)
   // is secondary reference material: collapsed by default so the
   // demonstration and the cue points lead the dialog.
   const [musclesOpen, setMusclesOpen] = useState(false);
   const musclesPanelId = useId();
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
     // W2.2: capture the underlying view's scroll position before
     // the body scroll lock; some browsers drop or shift scrollY
     // while the body is locked, so closing restores it explicitly
@@ -1959,19 +2044,37 @@ function ExerciseGuideDialog({ guide, exerciseKey, onClose }: { guide: ExerciseG
     const scrollYAtOpen = window.scrollY;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // L2.2: the close button is the first live focusable control;
+    // if a future dialog state has none, the labelled container
+    // itself (tabIndex -1) receives focus instead of the page
+    // behind the modal. This mount-only effect deliberately does
+    // not depend on the inline onClose callback: timer-driven
+    // parent renders must never steal focus back or replay the
+    // scroll lock/restore while the dialog is open.
+    if (dialogRef.current) focusInitialDialogElement(dialogRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      handleDialogKeyDown(event, dialogRef.current, document.activeElement, () => onCloseRef.current());
+    };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
       window.scrollTo(0, scrollYAtOpen);
+      // Every close path (Escape, close button and backdrop)
+      // unmounts through this cleanup. Restore the exact button
+      // that opened the dialog after the scroll position is back;
+      // a removed, disabled or hidden trigger is a safe no-op.
+      restoreDialogTrigger(trigger);
     };
-  }, [onClose]);
+    // The trigger is captured when this dialog instance opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="guide-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section className="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <section ref={dialogRef} className="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="guide-title" tabIndex={-1}>
         <div className="guide-topbar">
           <div>
             <p>动作要领</p>
@@ -3127,7 +3230,7 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
   // W4.1: carries the completed exercise's key so ActiveWorkout can
   // apply that exercise's plan default rest to the timer.
   onSetCompleted: (exerciseKey: string) => void;
-  onOpenGuide: (guide: ExerciseGuide, key: string) => void;
+  onOpenGuide: (guide: ExerciseGuide, key: string, trigger: HTMLElement) => void;
   onRegisterSet: (id: number, handle: SetSaveHandle | null) => void;
   // W-FINISH-001: an in-flight add registers its promise (which only
   // settles after the dashboard invalidation/refetch completes) into
@@ -3207,7 +3310,7 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
               className="guide-trigger"
               type="button"
               aria-label={`查看${exercise.name}动作要领`}
-              onClick={() => onOpenGuide(guide, exercise.key)}
+              onClick={(event) => onOpenGuide(guide, exercise.key, event.currentTarget)}
             >要领</button>
           ) : null}
           {previous && previous.weight != null ? (
@@ -3388,7 +3491,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
   const sessionRef = useRef({ rpe: null as number | null, painFlags: [] as string[], notes: "" });
   sessionRef.current = { rpe: sessionRpe, painFlags, notes: sessionNotes };
   const [unsavedPresent, setUnsavedPresent] = useState(false);
-  const [selectedGuide, setSelectedGuide] = useState<{ guide: ExerciseGuide; key: string } | null>(null);
+  const [selectedGuide, setSelectedGuide] = useState<{ guide: ExerciseGuide; key: string; trigger: HTMLElement } | null>(null);
   // W-UI-001-D1: the exercise the user picked by tapping a card
   // head. Null = no manual choice yet, so the first incomplete
   // exercise is current. Once set it changes only on another
@@ -4259,7 +4362,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
               <p className="guided-set-line">第 {set.set_number} 组 / 共 {item.group.sets.length} 组 · 目标 {set.target_reps}{timed ? "" : " 次"}</p>
               {guide?.cues[0] ? <p className="guided-cue">要领：{guide.cues[0]}</p> : null}
               {guide ? (
-                <button type="button" className="guided-guide-button" onClick={() => setSelectedGuide({ guide, key: item.group.key })}>
+                <button type="button" className="guided-guide-button" onClick={(event) => setSelectedGuide({ guide, key: item.group.key, trigger: event.currentTarget })}>
                   看示范与要领
                 </button>
               ) : null}
@@ -4432,7 +4535,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
               }}
               onChanged={refresh}
               onSetCompleted={handleSetCompleted}
-              onOpenGuide={(guide, key) => setSelectedGuide({ guide, key })}
+              onOpenGuide={(guide, key, trigger) => setSelectedGuide({ guide, key, trigger })}
               onRegisterSet={registerSet}
               onRegisterPendingAdd={registerPendingAdd}
               onEnterNextSet={(setId, field) => handleEnterNext(exercise.key, setId, field)}
@@ -4572,7 +4675,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
           </div>
         )}
       </div>
-      {selectedGuide ? <ExerciseGuideDialog guide={selectedGuide.guide} exerciseKey={selectedGuide.key} onClose={() => setSelectedGuide(null)} /> : null}
+      {selectedGuide ? <ExerciseGuideDialog guide={selectedGuide.guide} exerciseKey={selectedGuide.key} trigger={selectedGuide.trigger} onClose={() => setSelectedGuide(null)} /> : null}
     </main>
   );
 }

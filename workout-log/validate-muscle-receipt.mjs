@@ -1,12 +1,14 @@
-// W6.2 / H4.6 validation — exercise->muscle map (MUSCLE-MAP.md v1) and
+// W6.2 / H4.6 validation — exercise->muscle map (MUSCLE-MAP.md v2) and
 // the completion receipt's muscle facts （本次训练肌群事实）.
 // Runs the REAL production code extracted verbatim from
 // client/src/App.tsx (MUSCLE_MAP, MUSCLE_MAP_VERSION, groupSets,
 // muscleReceiptFacts) over synthetic data only, plus source wiring
 // checks for the guide dialog and receipt UI:
-//  - map integrity: exactly the stable keys of MUSCLE-MAP.md v1
-//    plus lateral-lunge, added to the map by the 2026-10-24
-//    W-HOMEB-001 round (documented in DATA-PLAN.md) — 31 keys;
+//  - map integrity: exactly the stable keys of MUSCLE-MAP.md v2
+//    (the v1 keys incl. lateral-lunge, added by the 2026-10-24
+//    W-HOMEB-001 round, plus the 11 plan-v2 keys added 2026-12-07)
+//    — 45 keys (v3 adds the 2 shoulder-day keys; v4 adds leg-press,
+//    2026-12-08);
 //    primary/secondary identical to the document, incl. both calf
 //    keys mapped (primary 小腿） and the empty-secondary entries;
 //  - duplicate attribution: one exercise's completed sets count under
@@ -86,9 +88,9 @@ const setsOf = (workoutId, key, name, target, list) =>
 const fact = (facts, muscle) => facts.find((f) => f.muscle === muscle);
 const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-// --- M0: map integrity vs MUSCLE-MAP.md v1 ---
+// --- M0: map integrity vs MUSCLE-MAP.md v2 ---
 {
-  check('M0 version: MUSCLE_MAP_VERSION is 1', versionMatch !== null && versionMatch[1] === '1');
+  check('M0 version: MUSCLE_MAP_VERSION is 4', versionMatch !== null && versionMatch[1] === '4');
   const expected = {
     'barbell-bench': [['胸'], ['肱三头肌', '肩前束']],
     'overhead-press': [['肩前束', '肩中束'], ['肱三头肌', '核心']],
@@ -121,16 +123,36 @@ const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]
     'wall-sit': [['股四头肌'], ['臀大肌']],
     'dead-bug': [['核心'], []],
     'side-plank': [['腹斜肌', '核心'], ['臀大肌']],
+    'smith-shoulder-press': [['肩前束', '肩中束'], ['肱三头肌']],
+    'front-raise': [['肩前束'], []],
+    // map v2 (2026-12-07): the 11 keys plan v2 (template version 8)
+    // introduced — pinned here so a future map edit cannot drop one
+    // silently (the v1 omission this round fixes).
+    'seated-chest-fly': [['胸'], ['肩前束']],
+    'machine-chest-press': [['胸'], ['肱三头肌', '肩前束']],
+    'cable-fly-low': [['胸'], ['肩前束']],
+    'dumbbell-lateral-raise': [['肩中束'], ['斜方肌']],
+    'seated-cable-curl': [['肱二头肌'], []],
+    'shoulder-flexed-curl': [['肱二头肌'], []],
+    'neutral-lat-pulldown': [['背阔肌'], ['肱二头肌']],
+    'wide-elbow-row': [['菱形肌', '肩后束'], ['背阔肌', '斜方肌']],
+    'straight-arm-pulldown': [['背阔肌'], ['肱三头肌']],
+    'rhino-squat': [['股四头肌', '臀大肌'], ['核心', '腘绳肌']],
+    'seated-leg-extension': [['股四头肌'], []],
+    // map v4 (2026-12-08): leg-press, the legs-day main lift that
+    // replaced the squat — primary/secondary per the Life Fitness
+    // Linear Leg Press placard's highlighted muscles.
+    'leg-press': [['股四头肌', '臀大肌'], ['腘绳肌', '小腿']],
   };
   const keys = Object.keys(MUSCLE_MAP);
-  check('M0 map: exactly 31 mapped keys (30 v1 + lateral-lunge)', keys.length === 31, `${keys.length} keys`);
-  check('M0 map: key set matches MUSCLE-MAP.md v1 + lateral-lunge exactly',
+  check('M0 map: exactly 45 mapped keys (31 v1 + 11 plan-v2 keys + 2 shoulder-day keys + leg-press)', keys.length === 45, `${keys.length} keys`);
+  check('M0 map: key set matches MUSCLE-MAP.md v4 exactly',
     sameList([...keys].sort(), Object.keys(expected).sort()));
   const mismatches = Object.entries(expected).filter(([key, [p, s]]) => {
     const entry = MUSCLE_MAP[key];
     return !entry || !sameList(entry.primary, p) || !sameList(entry.secondary, s);
   });
-  check('M0 map: every primary/secondary list is identical to MUSCLE-MAP.md v1',
+  check('M0 map: every primary/secondary list is identical to MUSCLE-MAP.md v2',
     mismatches.length === 0, mismatches.map(([k]) => k).join(','));
   check('M0 map: both calf keys are mapped (primary 小腿）, only their demo image is absent',
     sameList(MUSCLE_MAP['calf-raise'].primary, ['小腿']) && sameList(MUSCLE_MAP['home-calf-raise'].primary, ['小腿']));
@@ -226,7 +248,7 @@ const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]
   check('wiring(guide): an empty secondary renders — and an unknown key renders 尚无映射',
     guideSlice.includes('"—"') && guideSlice.includes('尚无映射'));
   check('wiring(guide): the dialog is opened with the exercise key from the workout block',
-    clientSrc.includes('onOpenGuide(guide, exercise.key)')
+    clientSrc.includes('onOpenGuide(guide, exercise.key, event.currentTarget)')
     && clientSrc.includes('exerciseKey={selectedGuide.key}'));
 
   const receiptBegin = clientSrc.indexOf('function CompletionReceipt(');

@@ -67,7 +67,19 @@ html { background: var(--bg); }
 body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); }
 button, input { font: inherit; }
 button { color: inherit; }
-button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+/* L2.2: one unmistakable keyboard-focus treatment for every
+   interactive surface, including links and the programmatically
+   focusable modal container. The dark/light outline plus the
+   accent outer ring stays visible on light, dark and inverted
+   surfaces; focus never depends on hue alone. */
+button:focus-visible, a[href]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [role="dialog"][tabindex]:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; box-shadow: 0 0 0 5px var(--accent); }
+/* L2.2 status audit: completion, save, sync, readiness, heatmap,
+   rotation and muscle states already carry Chinese text, symbols
+   or numbers. These selected controls were the remaining fill-led
+   states, so selection also gets a thicker inset border and
+   heavier type (shape/weight, not colour alone), with no layout
+   shift. Their aria-pressed / aria-selected state is unchanged. */
+.unit-switch button[aria-pressed="true"], .plate-tool-bars button[aria-pressed="true"], .plate-tool-presets button[aria-pressed="true"], .rest-timer-controls button[aria-pressed="true"], .guided-rest-manual .rest-timer-durations button[aria-pressed="true"], .rpe-button[aria-pressed="true"], .pain-chip[aria-pressed="true"], .mode-toggle-button.is-active, .start-tab.is-active { box-shadow: inset 0 0 0 2px currentColor; font-weight: 900; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .app-root { min-height: 100vh; }
@@ -433,7 +445,6 @@ button.current-week-row { cursor: pointer; font: inherit; font-size: 12px; }
 .session-notes:disabled { opacity: .55; }
 .session-skip { width: 100%; min-height: 44px; margin-top: 16px; padding: 0 14px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; font-weight: 800; cursor: pointer; }
 .session-skip:disabled { opacity: .55; cursor: wait; }
-textarea:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
 
 .receipt-session { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
 .receipt-session h3 { margin: 0 0 4px; font-size: 13px; font-weight: 850; }
@@ -553,7 +564,6 @@ textarea:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%
 .plan-conflict-pick { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 850; cursor: pointer; white-space: nowrap; }
 .plan-conflict-pick:disabled { opacity: .55; cursor: wait; }
 .plan-conflict-note { margin: 10px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
-select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
 
 @media (min-width: 680px) {
   .home-shell, .active-shell { padding-left: 30px; padding-right: 30px; }
