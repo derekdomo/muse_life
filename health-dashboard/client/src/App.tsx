@@ -53,6 +53,331 @@ type ReadinessAdvice = NonNullable<DashboardResponse["readinessAdvice"]>;
 type StatusPeriodView = StatusModeData["periods"][number];
 type StatusMarkMap = Map<string, { mode: StatusPeriodView["mode"]; symbol: string }>;
 
+
+// --- L2.1: provenance beside every conclusion / derived value ---
+// Presentation only: nothing below computes a health verdict, changes
+// a formula, or reads/writes data. Each spec restates the source,
+// formula/assumptions and missing-data handling of code that already
+// exists in this artifact (client derivations in this file, the pure
+// server modules, server/src/actions.ts, or the sync prompts stored
+// there). Where a value is produced by the sync task without a rule
+// this artifact records (sleep quality, KPI status thresholds, the
+// 7-day workout count), the spec says 未记录 instead of inventing one.
+// 【原始值/原始记录】 is a value stored as synced or entered;
+// 【派生值】 is deterministic arithmetic / counting over stored rows;
+// 【推断值】 is a rule-based judgement, grade or suggestion;
+// 【自设值】 is the owner's own declaration or price; 【游戏规则值】
+// is a fixed game constant. Meaning is in these text labels, never
+// in colour alone (the owner is colour-vision deficient).
+export type ProvenanceSpec = {
+    kind: string;
+    values: string;
+    source: string;
+    formula: string;
+    missing: string;
+};
+
+const HEALTH_SNAPSHOT_SOURCE =
+  "Apple 健康快照（本 app 同步任务按 America/Los_Angeles 日历查询：最近 30 个完整日的每日指标、同窗运动、近 40 天睡眠会话，存下时服务端归一化为每日明细 ≤35 行、主睡眠 ≤35 晚、运动 ≤100 次；当天未完整日只作今晨参考，不进完整日序列）";
+const STRENGTH_SNAPSHOT_SOURCE =
+  "「训练记录」快照（同步任务读该 app 的 getDashboard，recent_limit 20：进行中场次加最近已完成场次，服务端归一化后场次 ≤20、周汇总 ≤8 周；只有本周与上周可能带整周覆盖确认）";
+const READINESS_FORMULA =
+  "准备度（server/src/actions.ts calculateReadiness）：六组件各算 z 后加权，总分 = 钳制到 0–10 的 5 + 2×（可用组件 z×权重之和 ÷ 可用权重）。权重 HRV 32.5（先取 ln）、静息心率 25、昨晚睡眠 10、7 天睡眠银行 10、训练负荷 15、呼吸频率 5（合计 97.5）。基线为被评分日/晚之前最多 28 个日历日、状态期已剔除、每项至少 14 个有效日/晚：中心取中位数，尺度取 max(1.4826×MAD, 固定下限 ln HRV 0.05/静息 1 bpm/睡眠 0.25 小时/就寝 15 分/运动 5 分/呼吸 0.5)，z 钳制 ±2.5；静息心率方向校正（越低越好），呼吸只在升高时扣分（z ≤ 0），训练负荷只在近 7 天运动分钟（至少 5 天有值）超过日中位数×7 时扣分，睡眠银行 = 近 7 个已记录夜晚逐晚（个人需求中位数 − 当晚）之和取 max(0,·)、只扣分。昨晚睡眠复合 = 时长 50%（50+20z 钳制 0–100）+ 就寝规律 30%（100 − |就寝 − 中位数|÷1.8）+ 中断 20%（有醒来次数时 100−18×次数，否则用效率），三项齐全才成立，z =（复合−50）÷20。门槛：至少 2 项信号、可用权重 ≥60%、HRV/静息至少一项有效，否则无分数。修正：HRV 与静息 z 均 < −0.5 降一档、睡眠债 > 3 小时再降一档、今晨无睡眠封顶 7.9、主观晨检低于分数时取晨检值。分档 <2 恢复、<5 量力而行、<8 准备就绪、其余全力以赴。置信度：高需可用权重 ≥85%+双核心+今晨睡眠，中需 ≥60%+至少一核心；缺睡眠/单核心/纳入字段覆盖不全或未确认/数据超 24 小时封顶中，超 48 小时或年龄未知为低。雷达每维 = 对应组件分（5+2z）的均值，无可用组件为缺口。";
+const WEEK_REVIEW_FORMULA =
+  "周复盘（本文件 weekReview）：复盘窗 = 数据日期往前滚动 7 天，对照窗 = 再往前 7 天，基线窗 = 复盘窗之前 28 天；状态期日期全部剔除，同日记录冲突的字段按缺失。睡眠/HRV/静息心率/呼吸频率/步数/运动分钟取窗内有效日均值（缺日不按 0），基线至少 5 个有效日才成立。洞察门槛：两侧有效日均 ≥5、均值差达到实用阈值（睡眠 0.5 小时、HRV 对照均值 10%、静息 3 bpm、呼吸 1 次/分、步数 20%、运动分钟 30%）、复盘窗至少 3 天单独达到同向阈值、且两侧留一单日检查后差异仍达阈值不翻向；每指标取 |差|÷阈值较大的一侧，至多 3 条。置信度较高需两侧满覆盖且来源覆盖已确认完整，否则中等。可能解释与下周动作是按指标×方向写死的固定文案，不是因果推断；下周重点 = 第一条洞察的动作，无洞察时为固定兜底句，来源覆盖不完整时整批不生成洞察。HealthKit 运动次数只在覆盖已确认完整且窗口被运动记录自身证明覆盖全程（列表非空、未达 100 条上限、最早记录不晚于窗首）时才作总量；力量次数为快照内场次日期计数，两来源永不合并。";
+const GAME_XP_FORMULA =
+  "游戏规则 v2（server/src/actions.ts）：基础经验——步数每满 1000 步 1 XP、单日封顶 20；主睡眠 ≥7 小时 10 XP，不足按 floor(小时÷7×10)；力量每完成一场 10 XP（同日多场相加）；单日步数 ≥8000 另记主任务 10 XP。领域加成 = 属性（每点 +2%、属性部分封顶 +50%）+ 已装备同领域装备百分比，实得 = floor(基础×(1+加成%))；金币增发 = floor(实得 XP×(1+金币装备%))。每日任务固定 +15 XP/+40 金币不吃加成、每任务每日至多一笔。等级 = floor(总 XP÷100)+1，每升一级 3 点属性点；总 XP = 账本 XP 之和，余额按账本金币和与水位对账（最初按当时累计 XP 一次性折算）。步数/睡眠字段覆盖未完整时只预览不入账；同规则版本下更新的快照可按差额修订已入账行，旧版本行不重算、行不删除。";
+
+export const PROVENANCE_SPECS: Record<string, ProvenanceSpec> = {
+  heroSource: {
+    kind: "派生值",
+    values: "【原始记录】数据日期、两源快照版本时刻与刷新台账状态；【派生值】新鲜度词、覆盖缺口行与右侧按钮去向。",
+    source: "健康与训练两份已存快照 + 服务端逐源持久刷新状态（refresh_state）与快照内逐字段覆盖（步数/静息心率/HRV/睡眠/呼吸频率/运动）。",
+    formula: "新鲜度按快照版本（同步任务开始读源的时刻）距现在算：≤120 分钟新鲜、≤24 小时今天更新、其余或时刻不可解析为已过期，无快照为还没有；超过 24 小时预期刷新周期另标 stale。覆盖行只列逐字段状态为 partial（还没同步完）或 unavailable（来源不可用）的字段；旧快照无逐字段状态时只说逐字段未确认。按钮：无准备度或健康缺失/过期→重新同步健康，否则训练缺失/过期→同步训练，否则查看数据状态。刷新任务 10 分钟未回传记超时可重试；训练源在打开页面时距上次尝试 ≥2 分钟会自动尝试一次。",
+    missing: "手表/手机上游何时采集本页无时钟可查（未记录），不声称上游耗时；无刷新行表示该源在本表存在后未尝试过，历史快照不回填尝试/成功时刻。",
+  },
+  heroScores: {
+    kind: "推断值",
+    values: "【推断值】恢复/睡眠/负荷三环、今日结论与下周重点预告；【原始值】环下睡眠时长与起止、运动分钟/活动能量/步数事实；【派生值】TRIMP 原值。",
+    source: `${HEALTH_SNAPSHOT_SOURCE}；恢复与睡眠环读服务端准备度结果，下周重点读本文件 weekReview 的同一结果。`,
+    formula: `恢复环 = round(准备度分数×10)%，≥67 恢复良好、≥34 恢复一般、其余需要恢复。睡眠环 = 准备度雷达睡眠维（昨晚睡眠与睡眠银行组件分均值）×10 取整，同阈值分档；无准备度时退回实际睡眠 ÷ 已存睡眠历史全部夜晚均值×100（钳制 0–100，历史 <8 晚不评分），今晨无主睡眠一律不评分、只报最近一晚日期。负荷 = 数据日期当天 HealthKit 运动的 Banister TRIMP 之和：单次 = 时长（分）×ΔHR×0.64·e^(1.92ΔHR)，ΔHR =（平均心率−当日静息心率）÷（最高心率−静息心率）钳制 0–1，最高心率取已存每日明细 hrMax 的最大值（不是固定 30 天窗外的值）；0–21 分 = 21×(1−e^(−TRIMP/150)) 取一位小数，<10 轻、<14 中等、<18 高、其余全力以赴。今日结论直接用准备度状态与摘要（状态期改用状态说明）；下周重点预告只摘周复盘重点句与窗口。${READINESS_FORMULA}`,
+    missing: "运动缺时长或平均心率不计入 TRIMP 并在环下计数；静息心率缺失、最高心率未同步或不高于静息时不算负荷分，改显当日活动事实（缺项写未记录，不按 0）。非运动日常活动不进 TRIMP。Whoop/Garmin 原始公式未公开，此分不冒充官方分数。",
+  },
+  weekLoad: {
+    kind: "推断值",
+    values: "【推断值】本周负荷 vs 恢复判定；【派生值】次数/时长/容量与较上周百分比；【原始记录】readiness 存档分（存档当时算出的分数）。",
+    source: "健康快照每日明细与 HealthKit 运动 + 训练快照已完成场次与周汇总 + 服务端准备度 + readiness 评分存档表。",
+    formula: "本周 = 数据日期所在周周一至数据日期，上周同期 = 同跨度前移 7 天。次数 = 已完成力量场次 + HealthKit 运动（不跨源去重）；时长两侧任一场缺时长即整侧不完整；容量 = 已完成场次 totalVolume 按 1 lb = 0.45359237 kg 换到显示单位求和；百分比 =（本周−上周）÷上周×100，仅两窗完整且上周 >0 时算。完整性门禁：两窗每日行齐全不重复、运动分钟不缺、力量周汇总存在且整周覆盖已确认、无未测已完成组、列表次数与整周汇总一致、同日两处力量记录归属未确认即降级、来源覆盖不完整且缺口不可定位也降级。判定顺序：不完整→数据不足；无准备度分→先不下结论；准备度 <2、或 HRV z ≤−1 且静息 z ≤−0.5、或睡眠债 ≥5 小时、或时长 +40% 且恢复转弱→该歇了；时长 +20%、HRV z ≤−0.5 或睡眠债 ≥3 小时→负荷偏高；置信度低→先不下结论；其余状态稳定。readiness 近 7 天只读存档（准备度日期往前 7 天），存档只在准备度日期等于洛杉矶今天且不在状态期时于打开看板写入、旧日期不回补。",
+    missing: "任一门禁不过只报已知事实与未比较原因，不给百分比与判定；无存档日期显示缺口，不复制今日值；状态期日期不显示分数。",
+  },
+  readiness: {
+    kind: "推断值",
+    values: "【推断值】分数、等级、置信度、雷达与修正；【原始值】组件详情里的测量值；【派生值】基线、z 与贡献；【自设值】主观晨检与行为标签。",
+    source: `${HEALTH_SNAPSHOT_SOURCE}；HRV/静息/呼吸为上一完整日测量，今晨参考平均心率不进评分；晨检为本人在本 app 保存的行。`,
+    formula: READINESS_FORMULA,
+    missing: "组件缺值、基线有效日不足 14、睡眠三项不全或近 7 晚不满 7 晚时该组件不纳入并逐项写明；低于门槛只显示数据不足与未满足项。腕温未纳入（本 app 未存该字段）。状态期内整卡只显示状态说明。",
+  },
+  readinessAdvice: {
+    kind: "推断值",
+    values: "【推断值】建议档与一句建议；【派生值】触发依据里引用的分数、置信度与组件分。",
+    source: "服务端已算出的准备度结果（server/src/readiness-advice.ts 纯映射，不重算分数、不读训练记录）。",
+    formula: "只按准备度状态映射：准备就绪/全力以赴→正常计划（第 3 档）、量力而行→降强度（第 2 档）、恢复→恢复日（第 1 档）、数据不足→数据不足（第 0 档）；分数本身不重新分档。依据列状态、分数、置信度与信号数、全部保守修正，正常计划列分数最高的至多 2 个组件、降强度/恢复日列最低的至多 2 个，缺失信号逐项点名。建议句为每档写死的一句，无重量/组数/次数处方。",
+    missing: "状态期内不产生建议卡；无准备度结果时无卡。建议不写入训练记录，平台无应用间深链（不编造链接）。",
+  },
+  statusMode: {
+    kind: "自设值",
+    values: "【自设值】生病/受伤/旅行期间与起止日期；【派生值】当前生效标记与各处日期标记。",
+    source: "本人在本 app 保存的状态期表（server/src/status-mode.ts 派生全部效果，不存健康值）。",
+    formula: "日期含起止两端（洛杉矶日历）；某日命中多段时取按开始日期、再按 id 排序的第一段。效果：准备度日期在期内则分数/组件/雷达全部置空只留状态说明，状态日期不进准备度/趋势/周与月复盘基线、结论按缺口、图表打符号+状态名标记；不判恢复进度、不改任何原始记录。",
+    missing: "未设置即无状态期，行为与加此功能前一致；期间之外的身体状态本 app 不推断（未知）。",
+  },
+  kpi: {
+    kind: "原始值",
+    values: "【原始值】步数/距离/静息心率/HRV/今晨 HRV 与平均心率；【派生值】基线与常见范围、睡眠小时；【推断值】正常/偏低/偏高芯片。",
+    source: `${HEALTH_SNAPSHOT_SOURCE}；主卡为数据日期（最近完整日），今晨参考为当天未完整日的单独查询。`,
+    formula: "同步契约写明：步数基线 = 之前 14 个有步数完整日的均值、常见范围 = 均值 ± 标准差（下限钳制 0，不足 14 天三项全空）；静息心率/HRV 基线与范围 = 之前 14 个完整日的均值与均值 ± 标准差（契约未写不足时的处理，且这两项基线在结构上不可为空，样本不足时同步任务如何填未记录）。睡眠小时 = 本页 actualSleepHours：核心+深睡+REM 中有值者之和（>0 时），否则用服务端存的主睡眠时长。睡眠芯片由服务端按实际睡眠 <5.5 小时偏低、>9 小时偏高、其余正常（无已存会话时沿用同步任务给的状态）。步数芯片在本页先判：无值→数据缺失，基线/范围不全→基线不足，其余用同步任务给的状态。",
+    missing: "步数/静息/HRV 的正常/偏低/偏高阈值本 app 未记录——同步契约只限定取值集合、未给判定规则，芯片是同步任务带回的结论，不要当本 app 公式。缺值显示 — 并按该字段自己的覆盖状态标注还没同步完/当天没戴表/来源不可用/覆盖未确认。",
+  },
+  strengthPanel: {
+    kind: "派生值",
+    values: "【原始记录】最近一次日期/类型/组数；【派生值】总训练量、本周负荷与对比上周百分比。",
+    source: STRENGTH_SNAPSHOT_SOURCE,
+    formula: "最近一次 = 快照场次按开始时刻倒序第一条（进行中也算）；单场总训练量由同步契约算：已完成且重量次数双全的组逐组重量×次数之和，时长 = 完成时刻（进行中用同步时刻）减开始时刻。本周/上周取周汇总数组最后两条（周一为周首、容量已换到显示单位，1 lb = 0.45359237 kg）；对比百分比 = round((本周−上周)÷上周×100)，仅两周都整周覆盖已确认、有组数计数且未测已完成组为 0 时算，上周为 0 时显示 —。",
+    missing: "周汇总只有本周与上周可能带整周确认；有未测组标不完整、覆盖未确认标未确认并写无法比较。快照场次至多 20 条，样本外场次不在本 app（未知）。",
+  },
+  sevenDayFacts: {
+    kind: "原始值",
+    values: "【原始值】逐日运动分钟/步数/HRV/静息心率；【派生值】覆盖天数与游泳小计；【自设值】状态期标记。",
+    source: "健康快照每日明细与 HealthKit 运动；窗口为数据日期结尾的 7 个洛杉矶日历日。",
+    formula: "逐日值原样取每日明细对应字段，不插值不补 0（真 0 算有值）；同日多行值不一致（含值对空）标冲突/不可用；覆盖 = 有可用值的天数。边界检查：数据日期无每日行、等于洛杉矶今天（未结束）或在未来时整条只作未完整呈现。游泳距离取当日每日明细 swimMeters（>0 时），时长为当日游泳场次已知时长之和取整，未知场次另行计数。覆盖警告只读所选指标自己的逐字段状态；运动分钟不在六字段契约内，不下覆盖结论。",
+    missing: "每日行没有逐日来源时刻（未记录），详情只给快照级更新时刻；缺口如实标注。",
+  },
+  sleepRegularity: {
+    kind: "派生值",
+    values: "【原始记录】每晚起止时刻；【派生值】中点与开始时刻的圆周标准差和平均时刻（参考指标，无等级）。",
+    source: "健康快照睡眠历史，按醒来日期取数据日期结尾的 14 个日历日，每日只取主睡眠（在床最长、并列取开始较早者）。",
+    formula: "时刻分钟 m 换角度 θ = m÷1440×2π，R = 单位向量均值长度，圆周标准差 = √(−2 ln R)×1440÷2π 分钟，平均时刻为均值向量方向；中点 = 开始 + 时长÷2（跨午夜按圆周）。开始时刻（代理）是记录开始时刻，不是测得的入睡时刻。有效 <7 晚不给标准差，7–13 晚标 partial 并写原因；R 近 0 时该项为空并说明。",
+    missing: "缺晚不补、不向窗口外借数；起止不可解析或时长为 0 的行不算可用晚。不计入恢复分数或任何评分。",
+  },
+  sleepPanel: {
+    kind: "原始值",
+    values: "【原始记录】入睡/起床、分期、清醒分钟、醒来次数；【派生值】实际睡眠小时与效率；【推断值】状态芯片；质量为同步任务带回值。",
+    source: "健康快照主睡眠：优先准备度当晨结束的会话，无则最近更早一晚并标真实日期；同日多条取在床最长者。",
+    formula: "本页实际睡眠 = 核心+深睡+REM 中有值者之和（>0 时），否则服务端存的时长（服务端口径：三阶段齐全才严格求和，不全沿用同步任务给的总时长）。效率由服务端重算 = 实际睡眠 ÷ 在床时长（起止时钟差，跨午夜加 24 小时）×100，钳制 0–100，时钟不可解析为空，上游效率不沿用。状态：实际睡眠 <5.5 小时偏低、>9 小时偏高、其余正常（无已存会话时沿用同步任务状态）。分期条宽度按各段占实际睡眠+清醒的比例。",
+    missing: "质量（0–100）的计算公式本 app 未记录——同步契约未定义，是同步任务带回的值。分期不全时不画分期条；醒来次数/效率缺失显示 —。",
+  },
+  todayWorkouts: {
+    kind: "原始记录",
+    values: "【原始记录】最近运动的日期/类型/距离/时长/平均心率/消耗；【派生值】近 7 天游泳小计与游泳次数；近 7 天运动次数与说明为同步任务带回值。",
+    source: "健康快照 HealthKit 运动（≤100 次、只到数据日期）与快照 workouts 汇总字段。",
+    formula: "最近 5 次 = 已存运动按日期倒序（同日按 id）取前 5。近 7 天游泳 = 数据日期结尾 7 个日历日内类型含 swim 的场次计数，距离只加已知距离并另报未知场次。「近30天游泳」实际是已存运动列表里游泳场次总数（同步查询窗为最近 30 个完整日、列表上限 100 条，本页不再按日期过滤）。",
+    missing: "近 7 天运动次数与说明句的窗口和计数规则本 app 未记录——同步契约只要求说明只指 Apple Watch 运动，未定义 count7d。场次缺距离/时长/心率/消耗显示 —，不按 0。",
+  },
+  dataStatus: {
+    kind: "派生值",
+    values: "【原始记录】两源数据日期、最后成功/本次尝试/快照版本时刻、同步台账；【派生值】新鲜度、总体结论与一键体检逐项判定。",
+    source: "两份已存快照、逐源持久刷新状态与同步台账表（最近 8 条）。",
+    formula: "新鲜度：快照版本距现在 ≤120 分钟新鲜、≤24 小时今天更新、其余已过期，无快照还没有；超 24 小时预期周期另标 stale。总体：任一源刷新运行中/出错先报逐源状态，两边无数据→还没有数据，一边无→有一边还没有，一边过期→超周期，一边今天更新→数据在今天更新过，其余两边新鲜。刷新状态 idle/running/success/error 为服务端持久状态，任务 10 分钟未回传记超时，晚到旧回传不覆盖新数据。一键体检逐项查：健康/训练新鲜度（新鲜或今天更新为过）、最近一次力量训练存在、最近 8 条台账无失败、统一时间线非空；结论按损坏/单边/全过/有待留意拼句，并往台账记一条体检事件。训练数据日期 = 快照场次最晚日期。",
+    missing: "无刷新行显示未记录，不回填历史尝试；台账只留最近 8 条展示、条目数不记录（恒不展示）；上游采集时刻未记录。任务号只显前 8 位。",
+  },
+  unifiedTimeline: {
+    kind: "派生值",
+    values: "【原始值】逐日步数/静息/HRV；【派生值】睡眠小时、力量次数与容量、运动分组时长与两边都有/只有一边徽章。",
+    source: "服务端把健康快照每日明细、睡眠、HealthKit 运动与训练快照场次按日期合并，倒序至多 14 天（数据状态区显前 7 天）。",
+    formula: "睡眠小时 = 当日主睡眠实际睡眠（三阶段齐全求和、否则存的总时长）取一位小数；力量次数含进行中场次，容量为各场 totalVolume 换到显示单位求和（1 lb = 0.45359237 kg）；HealthKit 按类型分组计数，时长只加有记录者（全缺为空），游泳米数只加已知距离。徽章只看当日两边是否各有任一记录。",
+    missing: "只有有记录的日期进时间线，缺日不占行；两源同日力量是否同一场无跨源 id 可证（未知），不去重也不合并成一个总数。快照上限外的日期不在内。",
+  },
+  trends: {
+    kind: "派生值",
+    values: "【原始值】逐日步数/静息/HRV 与 readiness 存档分；【派生值】睡眠小时、基线、缺失段/训练日/偏离标记。",
+    source: "服务端 trend-ranges：健康快照每日明细与主睡眠、readiness 存档、训练快照已完成场次日期与 HealthKit 运动日期；7/30 天窗都以数据日期结尾。",
+    formula: "基线锚在窗口末日（含末日）：HRV/静息/步数取末日往前 28 个日历日内有效日中位数（≥14 天），睡眠取末日及之前最近 ≤14 个已记录夜晚均值（≥8 晚）；状态期与未完整日剔除，HRV 为 0 或同日冲突按缺失。偏离标记阈值：HRV ±10% 基线、静息 ±3 bpm、睡眠 ±30 分钟、步数 ±20% 基线，达到才标偏高/偏低，状态日不标偏离。缺失段 = 已观察跨度内四指标全无有效值且非状态期的连续日；训练日 = 当日有已完成力量和/或 HealthKit 运动。柱高按窗内最大值（含基线）线性缩放，缺失柱为固定矮柱。服务端趋势缺席时退回快照自带 7 天 trends 与 KPI 基线（口径见关键指标说明，状态阈值未记录）。",
+    missing: "历史不足只显已有天数并标仅 X 天数据；readiness 无存档或存档为数据不足即缺口，不回补；缺失不按 0。",
+  },
+  strengthTrend: {
+    kind: "派生值",
+    values: "【派生值】每周力量容量柱。",
+    source: STRENGTH_SNAPSHOT_SOURCE,
+    formula: "直接画快照周汇总（至多最近 8 个周一为首的自然周、中间零量周保留）：同步契约中本周/上周若有整周汇总则用来源全量 volume_lb 与 volume_kg 换到显示单位相加（1 lb = 0.45359237 kg），其余周由同步任务按已完成且重量次数双全的组汇总；本页不重算。单场容量 = 已完成双全组逐组重量×次数。",
+    missing: "更早周是否整周完整本 app 未记录（只有本周/上周可能带覆盖确认，本图不逐柱标注）；未测组不进容量；8 周之前不在快照内。",
+  },
+  acwr: {
+    kind: "推断值",
+    values: "【派生值】急性/慢性日均与比值；【推断值】不足/适宜/偏高/过高分档。",
+    source: "训练快照已完成场次（≤20 条），锚在数据日期（无健康快照时锚最近已完成场次日期）；历史起点取周汇总最早周首，无则最早场次日期。",
+    formula: "急性窗 7 天、慢性窗 28 天（都含锚日，慢性含急性）；日均 = 窗内总量 ÷ 实际观察天数（历史起点晚于窗首时按已有天数），ACWR = 急性日均 ÷ 慢性日均，训练量与时长分开算。训练量为场次 totalVolume 换单位求和（1 lb = 0.45359237 kg）。分档借 Garmin 公开口径：<0.8 不足、0.8–1.3 适宜、>1.3–1.5 偏高、>1.5 过高（按取整后比值判）。",
+    missing: "窗内任一场缺时长则时长 ACWR 不算（不按 0）；慢性日均 0 或无已完成记录不给比值。场次样本至多 20 条，窗内样本外场次本 app 不知道（未知）；不是 Garmin 官方分数。",
+  },
+  sleepDebt: {
+    kind: "推断值",
+    values: "【派生值】基线与累计睡眠债；【推断值】有债/盈余/持平、今晚建议睡眠与就寝时间。",
+    source: "健康快照主睡眠（每日在床最长者，实际睡眠三阶段齐全求和、否则存的总时长），锚在准备度日期。",
+    formula: "基线 = 锚日及之前最近 ≤14 个已记录夜晚的均值（按记录夜晚数取、不是 14 个日历日，含今晨一晚；与准备度的 28 天中位数基线不是同一口径），<8 晚不算。睡眠债 = 锚日结尾 14 个日历日内有记录夜晚逐晚（基线−当晚）之和，可为负；>0.5 小时有睡眠债、<−0.5 睡眠盈余、其余基本持平。今晚建议 = 基线 + min(1.5, max(0, 债)×25%)；建议就寝 = 常用起床（基线夜晚起床时刻中位数，无样本用默认 07:00 并注明）− 今晚建议。",
+    missing: "窗口缺晚逐日点名、不计入债、不按 0、不用更早记录补；状态期夜晚本面板不剔除（代码未传状态期）。作息参考，不是医疗建议。",
+  },
+  behaviorImpact: {
+    kind: "派生值",
+    values: "【自设值】晨检行为标签；【原始值】次日 HRV 与准备度存档分；【派生值】均值、平均差与样本计数（仅相关）。",
+    source: "本 app 全部晨检行 + 健康快照每日明细 HRV（≤35 行）+ readiness 存档全部行。",
+    formula: "每种标签：有标签日取次日（+1 天）HRV/准备度均值，基线为其余晨检日（未贴该标签，含贴了别的标签的日子）的次日均值，差 = 有标签均值 − 基线均值。有标签日 <5 天只显样本不足不给差值；次日缺失配对剔除并计数。",
+    missing: "无晨检的日期不进任何一侧；HRV 只在快照 35 行内可查，更早晨检的次日 HRV按缺失剔除。未控制其他因素，不能读作因果。",
+  },
+  sleepTraining: {
+    kind: "派生值",
+    values: "【原始记录】已完成力量场次与主睡眠；【派生值】分组均值与平均差（观察性相关）。",
+    source: "训练快照已完成场次（≤20 条）+ 健康快照主睡眠 + readiness 存档。",
+    formula: "配对 = 一场已完成训练 + 以训练日为醒来日的主睡眠；基线 = 最近 ≤14 个已记录夜晚均值（≥8 晚），前一晚 ≥基线为睡得好组、低于为睡得差组。容量为场次 totalVolume 换单位（1 lb = 0.45359237 kg），差 = 好组均值 − 差组均值（容量/时长/当日准备度分别算）。有效配对 <6 次只显样本不足，不渲染差值。",
+    missing: "缺前一晚睡眠的场次不配对并计数；缺时长/无准备度存档的配对只退出该项均值。样本小、未控制其他因素，不改训练计划。",
+  },
+  monthReview: {
+    kind: "派生值",
+    values: "【原始值】月内逐日值；【派生值】月均值、长期基线、偏移与方向词。",
+    source: "健康快照每日明细（≤35 行）与主睡眠（≤35 晚），锚在准备度日期，回顾上一个完整自然月。",
+    formula: "月均值 = 月内有效日均值（完整日、非状态期、非未完整日；各指标独立计数）。基线锚在回顾月末（含月末）：HRV/静息/步数取月末往前 28 个日历日有效日中位数（≥14 天），睡眠取月末及之前最近 ≤14 个已记录夜晚均值（≥8 晚），状态期剔除。偏移 = 月均值 − 基线；方向阈值 HRV ±10%、静息 ±3 bpm、睡眠 ±30 分钟、步数 ±20%，达到标偏高/偏低、未达到标与基线接近。基线不足或月有效日 <7 天标无法判断。",
+    missing: "快照只存 ≤35 行每日明细与 ≤35 晚睡眠，回顾月较早日期常已滚出、按缺失逐日列出（不按 0）；基线窗与回顾月重叠是代码口径本身。单月噪声大，不下趋势结论。",
+  },
+  dailyCharts: {
+    kind: "原始值",
+    values: "【原始值】步数/活动能量/运动分钟/静息心率/HRV/游泳米数/体重逐日点。",
+    source: "健康快照每日明细最近 30 行，再按所选 7/30 天趋势窗过滤（无服务端趋势时不过滤）。",
+    formula: "不做聚合与平滑计算：点为存的原值，折线在缺失处断开（connectNulls 关闭）；步数与活动图用 monotone 曲线连接、静息/HRV/体重用直线段，曲线形状是绘图插值不是测量。轴域：量类从 0 起，静息数据极值 ±3、HRV ±5、体重 ±0.5。",
+    missing: "缺失保留为空白不按 0；没有每日行的日期不占横轴位置（横轴是已有行序列，不是等距日历）。体重为同步带回的当日 body_mass_average，称重时刻未记录。",
+  },
+  seasonSwim: {
+    kind: "派生值",
+    values: "【原始记录】距离/时长/总划数/心率/热量/逐趟用时划数；【派生值】配速、单趟划数、个人最佳、30 天差值与后半程衰减。",
+    source: "健康快照已存运动中类型含 swim 的场次（列表 ≤100 条、只到数据日期）及其 swimDetail（同步时只保留 lap 段、剔除重叠的 segment 聚合段）。",
+    formula: "配速 = 场次时长 ÷ 距离 ×100（分/100米，用场次总量不用逐趟和）；单趟划数 = 总划数 ÷ 趟数（趟数先用记录值、无则逐趟条数；池长无记录时按距离÷趟数推）。个人最佳 = 已存场次内最快配速/最长距离/最低单趟划数，并列取更早一场。最近 vs 均值：最近一场日期结尾 30 个日历日内场次（含最近一场）各指标已知值均值，差 = 最近 − 均值，持平阈值配速 0.005、划数 0.05、距离 0.5 米。衰减：前半程取前 floor(n/2) 趟、奇数中间趟归后半程，衰减% =（后半均值−前半均值）÷前半均值×100，|%|≤0.05 读基本持平；<2 趟不算。趋势图逐场一点，缺失断开。",
+    missing: "快照上限外的游泳不在内，个人最佳只是已存样本内最佳；缺距离/时长/划数显示 —，逐趟未同步不由总数推算；靠墙休息不属任何一趟。",
+  },
+  swimStroke: {
+    kind: "推断值",
+    values: "【推断值】自由泳/蛙泳归属与分组距离、占比、配速；【原始记录】逐趟用时/划数/心率。",
+    source: "已存游泳场次的逐趟段；Apple Health 无原生泳姿标签，阈值按本人数据两簇定标。",
+    formula: "逐趟分类：用时 ≤38 秒自由泳、≥45 秒蛙泳；38–45 秒看划数（≤17 自由泳、>17 蛙泳），无划数按 41.5 秒分；无用时只看划数，两者都缺为未分类。分组距离 = 趟数 × 该场池长（池长未知按 25 米假设），占比只对已分类距离；分组配速 = 平均趟用时 ÷ 有效池长 ×100÷60，划数/心率均值只对有该值的趟。",
+    missing: "泳姿是推测不是记录事实，阈值换池长或状态变化会误判（本 app 不校验）；未分类趟数另行报出。",
+  },
+  weekReview: {
+    kind: "推断值",
+    values: "【派生值】三窗均值/次数/差值；【推断值】洞察、置信度与下周重点；【自设值】有帮助/不适用反馈；【原始记录】上次已反馈重点的存档文案。",
+    source: "健康快照每日明细/主睡眠/HealthKit 运动 + 训练快照场次日期 + 状态期标记；反馈存本 app 表，键 = 复盘窗起止 + 健康快照版本。",
+    formula: `${WEEK_REVIEW_FORMULA} 反馈只记录适用意见（同键改选修订号递增、同选择重交幂等），不改计划/评分/记录；上次重点回看是保存当时的重点与依据文案快照，规则版本随行存。`,
+    missing: "快照上限（每日 ≤35 行、睡眠 ≤35 晚、运动 ≤100 条、力量 ≤20 场）外的窗口数据按缺失/未确认处理，覆盖注记逐行写明；反馈读取失败时保留上次成功读到的回看并注明。",
+  },
+  focusRange: {
+    kind: "原始记录",
+    values: "【原始记录】所选范围已存力量与 HealthKit 明细；【派生值】自然周整周汇总、样本数与缺口；【推断值】卡上当时的重点与依据文案。",
+    source: "当前快照内场次与运动（力量 ≤20 场、运动 ≤100 次）+ 周汇总 + 打开卡时绑定的重点上下文。",
+    formula: "明细只按日期落在所选范围内过滤，两来源分列不合并；相关自然周只列与范围重叠且整周覆盖已确认的周汇总，缺口 = 整周次数 − 同周已存已完成样本数（样本多于整周时标口径冲突、不硬补 0）。依据卡按打开时的重点呈现，当前重点已更新时只提示不自动切换。",
+    missing: "明细已滚出快照样本时明说当时明细未保留，不新造数字；自然周与滚动复盘窗不是同一窗口。",
+  },
+  strengthHistory: {
+    kind: "原始记录",
+    values: "【原始记录】场次日期/类型/组与重量次数；【派生值】单场与单动作容量、时长。",
+    source: STRENGTH_SNAPSHOT_SOURCE,
+    formula: "按开始时刻倒序列快照全部场次（含进行中）。容量由同步契约算：已完成且重量次数双全的组逐组重量×次数（场次自身单位）；展开行只列已完成组的重量×次数，缺重量写自重、缺次数写 —。时长 = 完成时刻（进行中用同步时刻）减开始时刻。",
+    missing: "至多 20 场样本，更早历史在本 app 不存在（未知，以训练记录为准）；未完成组不进容量。",
+  },
+  muscle: {
+    kind: "派生值",
+    values: "【原始记录】来源场次与完成组；【派生值】最近训练日、近 7 天主要/次要组数与容量、映射覆盖。",
+    source: "训练快照场次（≤20 条）+ 动作→肌群映射表 v1（与训练记录共用表的本 app 副本）；窗口为洛杉矶今天结尾 7 天。",
+    formula: "只计已完成场次的已完成组，未来日期场次忽略；动作按 exercise key 查映射，主要与次要肌群各记全组数与全容量（同一动作在每个关联肌群重复计，各肌群不可相加当全身总量）。容量只加重量次数双全组，先换到 kg（1 lb = 0.45359237 kg）；未测组与未知单位组分别计数。分组：近 7 天有记录/更早快照内/本快照未见，组内按最近日期倒序。",
+    missing: "无映射动作不猜归属、逐个点名；本快照未见只是样本内无记录、不断言更早历史。修复进度参考间隔规则未定，本 app 不给恢复百分比（未知）。",
+  },
+  allWorkouts: {
+    kind: "原始记录",
+    values: "【原始记录】HealthKit 运动日期/类型/距离/时长/平均心率/消耗；【派生值】次数与游泳筛选计数。",
+    source: "健康快照已存运动（同步查最近 30 个完整日、服务端按 id 去重、只到数据日期、≤100 条）。",
+    formula: "按日期倒序（同日按 id）原样列出；游泳筛选 = 类型字符串含 swim。时长为同步时由秒换的分钟，类型中文名是本页对照表（未收录类型显原字符串）。",
+    missing: "上限或查询窗之外的运动不在内；缺字段显示 —，距离 0 与缺失分开写。场次开始/结束时刻本 app 未存（未记录）。",
+  },
+  weightHistory: {
+    kind: "原始值",
+    values: "【原始值】逐日体重 kg。",
+    source: "健康快照每日明细 weightKg（同步查询的 body_mass_average，≤35 行）。",
+    formula: "只列有值的日期倒序，两位小数；不做均线、变化量或结论。",
+    missing: "无称重日不占行；当日称重次数与时刻未记录，平均口径在上游、本 app 未记录。",
+  },
+  sleepHistory: {
+    kind: "原始记录",
+    values: "【原始记录】每晚起止时刻；【派生值】实际睡眠小时；质量为同步任务带回值。",
+    source: "健康快照主睡眠历史（每日在床最长者、≤35 晚、只到准备度日期）。",
+    formula: "实际睡眠由服务端归一化：核心+深睡+REM 三阶段齐全才严格求和，不全沿用同步任务给的总时长；日期为醒来日。",
+    missing: "质量公式本 app 未记录；午睡等非主睡眠不列；35 晚之前已滚出。",
+  },
+  gameCharacter: {
+    kind: "派生值",
+    values: "【派生值】等级、总经验、金币余额、进度与未分配点；【游戏规则值】每级 100 XP、每级 3 点。",
+    source: "本 app 游戏账本与角色行；结算只读健康/训练快照，账本只存日期/类别/XP/金币/规则版本与来源引用，不存健康原值。",
+    formula: GAME_XP_FORMULA,
+    missing: "健康快照缺失/损坏时步行与睡眠暂不结算，已入账不受影响；覆盖未完整字段只预览。打开角色页才触发结算，结算时刻之外的实时进度未知。",
+  },
+  gameAttributes: {
+    kind: "自设值",
+    values: "【自设值】四属性已分配点；【派生值】各领域属性/装备/合计加成百分比。",
+    source: "本 app 角色行（属性分配与已装备）+ 账本推出的等级。",
+    formula: "力量→力量训练、耐力→步行、精神→睡眠、体力→主任务；属性加成 = min(50%, 点数×2%)，装备加成为已装备同领域装备百分比之和，合计相加后在结算时 floor(基础×(1+合计%))。已得点 =（等级−1）×3，未分配 = 已得 − 已分配（不小于 0）。",
+    missing: "分配不可撤销（无洗点），只影响之后新结算；旧账本不按新加成重算。",
+  },
+  gameEquipment: {
+    kind: "游戏规则值",
+    values: "【游戏规则值】8 件固定装备的价格与效果；【自设值】拥有与装备状态；【派生值】金币余额。",
+    source: "服务端写死目录（server/src/actions.ts GAME_EQUIPMENT）+ 角色行。",
+    formula: "铁剑 300 力量经验 +10%、疾风短刃 600 步行 +15%、橡木法杖 300 睡眠 +10%、皮甲 250 金币 +10%、精钢板甲 650 力量 +15%、夜行斗篷 650 睡眠 +15%、疾行护符 280 步行 +10%、晨光护符任务获得主任务 +20%（首次完成主睡眠 ≥7.5 小时每日任务）。每槽一件、换装替换；效果与属性叠加，只对之后新结算生效，金币加成只放大增发 floor(实得 XP×(1+金币%))。",
+    missing: "无抽卡/随机词缀/真实付费；余额不足或已拥有时服务端拒绝且零写入。",
+  },
+  rewards: {
+    kind: "自设值",
+    values: "【自设值】奖励名称/价格/下一奖励目标；【派生值】已保存余额、还差/兑换后剩余；【原始记录】兑换回执快照。",
+    source: "本 app 奖励/回执/目标表 + 游戏账本对账后的已保存金币余额。",
+    formula: "还差 = 价格 − 已保存余额，兑换后剩余 = 余额 − 价格；余额只含已结算入账金币，当天预览经验不算。兑换按预览固定的奖励版本、价格与余额版本原子扣账并写负金币流水，期间变化即拒绝重确认；同一请求编号重试只回原回执。回执存当时名称/价格/扣账/扣后余额，改价不改旧回执；无逐笔完成证明的历史回执标未核实。",
+    missing: "余额暂不可核实时不能发起兑换（清单与回执可看）；回执只证明金币已兑换，不证明现实奖励已享用，不代购不下单。未设目标时不自动挑一项。",
+  },
+  gameTasks: {
+    kind: "派生值",
+    values: "【游戏规则值】任务目标与固定奖励；【原始值】今日步数/力量次数/今晨主睡眠；【派生值】进度与状态。",
+    source: "健康快照今日行与今晨主睡眠、训练快照今日已完成场次；主任务读今日步数与账本入账状态。",
+    formula: "每日任务：步行 10,000 步、完成 1 次力量、主睡眠 ≥7.5 小时，各固定 +15 XP/+40 金币、每任务每日至多一笔、达标在结算时自动入账（不吃领域加成）。主任务单日 ≥8000 步基础 +10 XP（吃体力与装备加成，环上标的是基础值），数据完整后入账。进度条 = min(100%, 进度÷目标)。",
+    missing: "今日步数/睡眠未同步时进度为空不按 0 判失败；健康每日明细只到数据日期时今日行常缺席，昨天的结果看账本。",
+  },
+  gameLedger: {
+    kind: "原始记录",
+    values: "【原始记录】账本逐笔 XP/金币/规则版本；【派生值】待结算预览与缺失条目。",
+    source: "本 app 游戏账本（日期+类别+明细为一笔）+ 本次结算按快照算出的预览（至多 60 条）。",
+    formula: `${GAME_XP_FORMULA} 预览为覆盖未完整或今日未完整日的应得经验（不入账），缺失条目为完整日无步数、或近 7 天内无主睡眠的日期。奖励兑换以负金币流水入同一账本。`,
+    missing: "账本不存健康原值，逐笔背后的原始步数/睡眠只能回快照核对，快照滚出后未知；预览超过 60 条只显最近 60 条。",
+  },
+};
+
+export function provenanceLines(spec: ProvenanceSpec, missingNow?: string): string[] {
+  const lines = [
+    `值别：${spec.values}`,
+    `来源：${spec.source}`,
+    `公式/假设：${spec.formula}`,
+    `缺失项：${spec.missing}`,
+  ];
+  if (missingNow) lines.push(`当前缺失：${missingNow}`);
+  return lines;
+}
+
+export function provenanceSummary(spec: ProvenanceSpec): string {
+  return `来源、公式与缺失项 · 【${spec.kind}】`;
+}
+
+function ProvenanceNote({ id, missingNow }: { id: string; missingNow?: string }) {
+  const spec = PROVENANCE_SPECS[id];
+  if (!spec) return null;
+  return (
+    <details className="provenance-note" data-provenance={id}>
+      <summary>{provenanceSummary(spec)}</summary>
+      <ul>
+        {provenanceLines(spec, missingNow).map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 // H4.4 status-mode symbols, mirroring the server's preset set
 // (server/src/status-mode.ts STATUS_MODE_SYMBOLS). The client only
 // looks marks up by date and renders symbol + mode text together —
@@ -445,6 +770,7 @@ function SleepPanel({ sleep, sessionDate, readinessDate }: { sleep: Snapshot["sl
         </>
       ) : <p className="empty-inline">本次同步暂未返回睡眠分期。</p>}
       <div className="sleep-stats"><div><span>质量</span><strong>{numberLabel(sleep.quality)}</strong></div><div><span>效率</span><strong>{sleep.efficiency === null ? "—" : `${sleep.efficiency.toFixed(1)}%`}</strong></div><div><span>醒来</span><strong>{sleep.awakenings === null ? "—" : `${sleep.awakenings} 次`}</strong></div></div>
+      <ProvenanceNote id="sleepPanel" missingNow={[hasStages ? null : "睡眠分期不全", sleep.efficiency === null ? "效率" : null, sleep.awakenings === null ? "醒来次数" : null, sleep.quality === null ? "质量" : "质量公式未记录", sessionDate === readinessDate ? null : "今晨主睡眠"].filter(Boolean).join("；")} />
     </section>
   );
 }
@@ -1123,6 +1449,7 @@ function StrengthPanel({ strength, onSync, syncing }: { strength: Snapshot["stre
           </details>
         </>
       ) : <p className="empty-inline">{strength.note}</p>}
+      <ProvenanceNote id="strengthPanel" missingNow={[strength.updatedAt ? null : "训练快照尚未同步", currentWeek ? null : "本周周汇总", previousWeek ? null : "上周周汇总", comparisonReason].filter(Boolean).join("；") || "无已知的（20 场样本外未知）"} />
     </section>
   );
 }
@@ -1238,6 +1565,7 @@ function MuscleStatusPanel({ strength }: { strength: StrengthTraining }) {
       <p className="muscle-note">数据来自最近同步的力量快照{strength.updatedAt ? `（更新于 ${updatedLabel(strength.updatedAt)}）` : ""}，只含快照内的训练记录，可能不完整。</p>
       <p className="muscle-note">点任意肌群行，可在原行展开它的来源场次：场次 ID、日期、动作、主要/次要归属与完成组数。近 7 天之外的来源标为「本窗口外」，不计入近 7 天组数。</p>
       <p className="muscle-note">近7天容量按肌群汇总：只计重量与次数双全的已完成组，重量先统一换算再相加（1 lb = 0.45359237 kg），主要与次要分开计；同一动作关联多个肌群时在每个肌群重复计入，各肌群容量不可相加当作全身总容量。缺重量或次数的组只记组数、容量记未知，不当 0。</p>
+      <ProvenanceNote id="muscle" missingNow={[status.unmappedKeys.length ? `无映射动作 ${status.unmappedKeys.length} 个` : null, status.sections.unseen.length ? `本快照未见 ${status.sections.unseen.length} 个肌群` : null, "修复进度规则未定"].filter(Boolean).join("；")} />
       {status.hasCompletedTraining ? (
         <>
           {sectionBlock("recent")}
@@ -3379,6 +3707,7 @@ function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, 
         </div>
         <button className="whoop-source-action" type="button" aria-label={source.action.label} onClick={handleSourceAction} disabled={actionSyncing}>{actionSyncing ? "同步中…" : source.action.label}</button>
       </div>
+      <ProvenanceNote id="heroSource" missingNow={[dataStatus ? null : "两源持久刷新状态", snapshot.fieldCoverage ? null : "逐字段覆盖（旧快照无此字段）", dataStatus && !dataStatus.health.refresh.lastSuccessAt ? "健康最后成功同步未记录" : null, dataStatus && !dataStatus.strength.refresh.lastSuccessAt ? "训练最后成功同步未记录" : null].filter(Boolean).join("；") || "无已知的（上游采集时刻本就不记录）"} />
       <div className="whoop-scores">
         <ScoreRing label="恢复" score={recovery} suffix="%" bandKind="recovery" />
         <ScoreRing label="睡眠" score={sleep} suffix="%" bandKind="recovery" />
@@ -3424,6 +3753,7 @@ function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, 
         ) : null}
         <button type="button" className="whoop-anchor-btn" aria-label="查看周复盘依据/反馈" onClick={() => { if (onViewWeekReview) onViewWeekReview(); else scrollToId("week-review-panel"); }}>查看周复盘依据/反馈</button>
       </div>
+      <ProvenanceNote id="heroScores" missingNow={[recovery.pct === null ? `恢复分（${recovery.bandLabel}）` : null, sleep.pct === null ? `睡眠分（${sleep.detail || sleep.bandLabel}）` : null, strain.computable ? (strain.totalSessions > strain.scoredSessions ? `${strain.totalSessions - strain.scoredSessions} 次运动缺心率/时长未计入负荷` : null) : `负荷分（${strain.missingReason ?? "不可算"}）`].filter(Boolean).join("；") || "无"} />
     </section>
   );
 }
@@ -3467,6 +3797,7 @@ function WeekLoadBlock({ snapshot, readiness, readinessHistory, statusMode }: {
             </>
           ) : null}
         </details>
+          <ProvenanceNote id="weekLoad" missingNow={[load.sufficient ? null : `完整性门禁未过：${load.reasons.join("；")}`, readinessHistory.filter((point) => point.score === null).length ? `readiness 存档缺 ${readinessHistory.filter((point) => point.score === null).length}/7 天` : null].filter(Boolean).join("；") || "无"} />
       </div>
     </div>
   );
@@ -3557,6 +3888,7 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
           <div><dt>来源 · 更新</dt><dd>Apple 健康 · 快照更新于 {updatedLabel(snapshot.updatedAt)}</dd></div>
         </dl>
       ) : null}
+      <ProvenanceNote id="sevenDayFacts" missingNow={facts.days.length ? `${facts.metric.label}缺口 ${facts.days.filter((d) => !d.conflict && d.value === null).length} 天、冲突 ${facts.days.filter((d) => d.conflict).length} 天${facts.boundaryNote ? `；${facts.boundaryNote}` : ""}` : "窗口无法确定"} />
     </div>
   );
 }
@@ -3672,6 +4004,7 @@ function SleepRegularityPanel({ snapshot }: { snapshot: Snapshot }) {
           >查看睡眠记录</button>
         </div>
       ) : null}
+      <ProvenanceNote id="sleepRegularity" missingNow={`窗口内缺 ${result.windowDays - result.sampleCount} 晚${result.partialReason ? `；${result.partialReason}` : ""}`} />
     </div>
   );
 }
@@ -4652,6 +4985,7 @@ function WeekReviewPanel({ snapshot, focusFeedback, focusReadFailed, onViewTrain
   return (
     <section className="week-review" id="week-review-panel" aria-labelledby="week-review-title">
       <h2 id="week-review-title" className="week-review-title">上周复盘 · 滚动 7 天</h2>
+      <ProvenanceNote id="weekReview" missingNow={review.valid ? [review.coverageIncomplete === false ? null : review.coverageStatusNote, ...review.metrics.filter((m) => m.reviewValue === null || !m.baselineSufficient).map((m) => `${m.label}${m.reviewValue === null ? "复盘值未知" : ""}${m.baselineSufficient ? "" : "基线不足/未确认"}`), focusReadFailed ? "反馈读取失败" : null].filter(Boolean).join("；") || "无已知的（快照上限外未知）" : "数据日期不合法，窗口无法确定"} />
       {!review.valid ? <p className="week-review-warn">{review.note}</p> : null}
       {review.valid && review.coverageIncomplete === true ? (
         <p className="week-review-warn">来源覆盖不完整：以下为已存事实，完整性未确认。</p>
@@ -4894,6 +5228,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
         <h2 className="status-mode-active-title"><span aria-hidden="true">{STATUS_MODE_SYMBOLS[activePeriod.mode]}</span> 状态期 · {activePeriod.mode}</h2>
         <p className="status-mode-active-note">{statusMode.note}</p>
         <p className="status-mode-active-sub">状态期内不显示训练等级与今日结论；状态日期不进入基线，趋势与逐日记录带状态标记，结论按缺口处理。在下方「状态模式」里可以修改或删除这段状态期。</p>
+        <ProvenanceNote id="readiness" missingNow="状态期内分数、组件与雷达按规则置空" />
       </section>
     );
   }
@@ -4981,6 +5316,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
         <p>修正规则：HRV 被压制且静息心率升高，或睡眠债超过 3 小时，都会直接降一档；今晨无睡眠 session 时睡眠组件缺失、置信度封顶非高、最终不给「全力以赴」；主观晨检只能保守下调。腕温不纳入；今晨参考的平均心率不是静息心率，不进入评分。HRV、静息心率、呼吸频率是上一完整日的测量，日期见组件详情。</p>
         <p>置信度{readiness.confidence}的依据：{readiness.confidenceBasis}。分数看趋势不看单日。这只是健康参考，不做诊断，身体不适请及时看医生。</p>
       </details>
+      <ProvenanceNote id="readiness" missingNow={[readiness.components.filter((c) => c.score === null).length ? `未纳入组件：${readiness.components.filter((c) => c.score === null).map((c) => c.label).join("、")}` : null, readiness.morningFeeling === null ? "主观晨检未填" : null, ...readiness.gateFailures].filter(Boolean).join("；") || "无"} />
     </details>
   );
 }
@@ -5047,6 +5383,7 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
           </div>
         ))}
       </div>
+      <ProvenanceNote id="dataStatus" missingNow={rows.flatMap((row) => [row.updatedAt ? null : `${row.label}快照`, row.refresh.lastSuccessAt ? null : `${row.label}最后成功同步未记录`, row.refresh.lastAttemptAt ? null : `${row.label}本次尝试未记录`]).filter(Boolean).join("；") || "无已知的（上游采集时刻未记录）"} />
       <div className="data-status-actions">
         <button className="sync-button" type="button" aria-label="检查数据状态" onClick={() => diagnose.mutate()} disabled={diagnose.isPending}>{diagnose.isPending ? "检查中…" : "一键体检"}</button>
       </div>
@@ -5074,6 +5411,7 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
         <div className="unified-timeline" aria-label="统一时间线">
           <h3>统一时间线 · 最近 {Math.min(unifiedTimeline.length, 7)} 天</h3>
           <p className="unified-note">仅汇总有记录的时长，缺失不按0</p>
+          <ProvenanceNote id="unifiedTimeline" missingNow={`时间线只有有记录的 ${unifiedTimeline.length} 天；步数缺 ${unifiedTimeline.filter((d) => d.steps === null).length} 天、睡眠缺 ${unifiedTimeline.filter((d) => d.sleepHours === null).length} 天`} />
           <div className="unified-list">
             {unifiedTimeline.slice(0, 7).map((day) => {
               const mark = marks?.get(day.date);
@@ -5204,6 +5542,7 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
           {formMessage ? <p className="status-mode-form-note" role="status">{formMessage}</p> : null}
         </fieldset>
       </form>
+      <ProvenanceNote id="statusMode" missingNow={statusMode.periods.length ? "无（期间为本人声明）" : "尚未设置任何状态期"} />
     </section>
   );
 }
@@ -5235,6 +5574,7 @@ function ReadinessAdviceCard({ advice }: { advice: ReadinessAdvice }) {
         <button type="button" className="readiness-advice-entry-btn" aria-label="打开训练记录" aria-expanded={entryNoteOpen} onClick={() => setEntryNoteOpen((open) => !open)}>打开训练记录</button>
         {entryNoteOpen ? <p className="readiness-advice-entry-note" role="status">「训练记录」是另一个独立应用，本看板无法直接跳转（平台暂不支持应用间深链，这里不编造链接）。请从应用列表打开「训练记录」查看或记录训练；这条建议只作参考，不会写入训练记录。</p> : null}
       </div>
+      <ProvenanceNote id="readinessAdvice" missingNow={advice.missingSignals.length ? advice.missingSignals.join("；") : "无"} />
     </section>
   );
 }
@@ -5290,6 +5630,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
             <div><span>平均心率</span><strong>{numberLabel(snapshot.morningReference.avgHrBpm, 1)} bpm</strong></div>
           </div>
         ) : null}
+        <ProvenanceNote id="kpi" missingNow={[snapshot.steps.value === null ? `步数（${fieldMissingLabel(snapshot, "steps")}）` : null, snapshot.restingHr.value === null ? `静息心率（${fieldMissingLabel(snapshot, "restingHr")}）` : null, snapshot.hrv.value === null ? `HRV（${fieldMissingLabel(snapshot, "hrv")}）` : null, snapshot.steps.baseline === null ? "步数基线" : null, snapshot.morningReference ? null : "今晨参考", "正常/偏低/偏高阈值未记录"].filter(Boolean).join("；")} />
       </section>
       <StrengthPanel strength={snapshot.strengthTraining} onSync={onSyncStrength} syncing={strengthSyncing} />
       <div className="dark-panel">
@@ -5309,6 +5650,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
           <summary aria-label={`展开最近 ${recentWorkoutCount} 次运动记录`}>最近 {recentWorkoutCount} 次运动记录</summary>
           <RecentWorkouts snapshot={snapshot} />
         </details>
+        <ProvenanceNote id="todayWorkouts" missingNow={[snapshot.historyWorkouts.length ? null : "已存 HealthKit 运动", swimSummary.unknownDistanceCount ? `${swimSummary.unknownDistanceCount} 次游泳距离未知` : null, "近 7 天运动次数口径未记录"].filter(Boolean).join("；")} />
       </section>
     </div>
   );
@@ -5364,6 +5706,7 @@ function AcwrPanel({ acwr }: { acwr: Acwr }) {
       <section className="acwr-panel" aria-labelledby="acwr-title">
         <div className="history-intro"><p className="section-kicker">训练记录</p><h2 id="acwr-title">训练负荷平衡（ACWR）</h2></div>
         <p className="empty-inline">训练记录同步后，这里会显示近 7 天急性负荷与近 28 天慢性负荷之比。</p>
+        <ProvenanceNote id="acwr" missingNow="训练快照或已完成场次" />
       </section>
     );
   }
@@ -5404,6 +5747,7 @@ function AcwrPanel({ acwr }: { acwr: Acwr }) {
         <summary className="acwr-method-summary" aria-label="展开 ACWR 计算口径与阈值来源">计算口径与阈值来源</summary>
         <p className="acwr-method">计算口径：急性负荷 = 近 7 天日均（窗口总量 ÷ 实际观察天数）；慢性负荷 = 近 28 天日均（窗口总量 ÷ 实际观察天数）；ACWR = 急性日均 ÷ 慢性日均，训练量与时长分别计算。训练量口径与力量汇总一致：已完成组的重量 × 次数，按场次单位换算（1 lb = 0.45359237 kg）后以 {acwr.displayUnit} 汇总；只计已完成训练。阈值来源：Garmin 公开 Training Load 口径 — ACWR &lt; 0.8 不足（▼）、0.8–1.3 适宜（●）、1.3–1.5 偏高（▲）、&gt; 1.5 过高（◆）。状态始终以符号＋文字＋数字呈现，不只靠颜色区分。本指标借鉴公开概念，不是 Garmin 官方分数，也不是医学测量。</p>
       </details>
+      <ProvenanceNote id="acwr" missingNow={[acwr.historyNote, acwr.chronicDurationMissing ? `慢性窗 ${acwr.chronicDurationMissing} 场缺时长` : null, acwr.hasData ? null : "近 28 天已完成训练"].filter(Boolean).join("；") || "无已知的（20 场样本外未知）"} />
     </section>
   );
 }
@@ -5421,6 +5765,7 @@ function SleepDebtPanel({ sleepDebt }: { sleepDebt: SleepDebt }) {
       <section className="sleep-debt-panel" aria-labelledby="sleep-debt-title">
         <div className="history-intro"><p className="section-kicker">睡眠 · 近14天</p><h2 id="sleep-debt-title">睡眠债与今晚睡眠需求</h2></div>
         <p className="empty-inline">睡眠记录同步后，这里会显示近 14 天累计睡眠债与今晚的建议睡眠。</p>
+        <ProvenanceNote id="sleepDebt" missingNow="睡眠记录" />
       </section>
     );
   }
@@ -5459,6 +5804,7 @@ function SleepDebtPanel({ sleepDebt }: { sleepDebt: SleepDebt }) {
         <summary className="sleep-debt-method-summary" aria-label="展开睡眠债计算公式与说明">计算公式与说明</summary>
         <p className="sleep-debt-method">公式（全部公开）：个人基线 = 最近 14 晚实际睡眠（核心＋深睡＋REM，不含清醒）均值，少于 8 晚不计算；累计睡眠债 = Σ（基线 − 当晚实际睡眠），只对近 14 天窗口内有记录的夜晚求和，可为负（睡眠盈余）；今晚建议睡眠 = 基线 + min（1.5 小时，未偿睡眠债 × 25%）；建议就寝时间 = 常用起床时间 − 今晚建议睡眠。本面板借鉴 Whoop Sleep Need 概念，是作息参考，不是 Whoop 官方数值，也不是医疗建议。状态始终以符号＋文字＋数字呈现，不只靠颜色区分。</p>
       </details>
+      <ProvenanceNote id="sleepDebt" missingNow={[sleepDebt.missingNights ? `窗口缺 ${sleepDebt.missingNights} 晚` : null, sleepDebt.baselineHours === null ? `基线（只有 ${sleepDebt.baselineNights} 晚）` : null, sleepDebt.usualWakeFromDefault ? "常用起床样本（用了默认 07:00）" : null].filter(Boolean).join("；") || "无"} />
     </section>
   );
 }
@@ -5525,6 +5871,7 @@ function BehaviorImpactPanel({ behaviorImpact }: { behaviorImpact: BehaviorImpac
         </div>
       )}
       <p className="behavior-method">计算口径：有标签日 = 晨检里选了该行为的日期；对照取该日期的次日（+1 天）HRV（健康快照每日明细）与次日准备度（评分存档）；基线 = 其余晨检日（未贴该标签）的同类次日均值。次日数据缺失的配对直接剔除并计入样本说明，缺失不按 0 计。任一行为累计有标签日少于 {threshold} 天只显示样本不足，不显示差值。</p>
+      <ProvenanceNote id="behaviorImpact" missingNow={items.length ? items.filter((i) => !i.sufficient).map((i) => `${i.label}只有 ${i.taggedDays} 天`).join("；") || "无（各标签已满门槛，剔除数见样本说明）" : "晨检行为记录"} />
     </section>
   );
 }
@@ -5552,6 +5899,7 @@ function SleepTrainingPanel({ sleepTraining }: { sleepTraining: SleepTraining })
       <section className="sleep-training-panel" aria-labelledby="sleep-training-title">
         <div className="history-intro"><p className="section-kicker">训练记录 · 前一晚睡眠</p><h2 id="sleep-training-title">睡眠与训练表现的关联</h2></div>
         <p className="empty-inline">力量训练与睡眠记录同步后，这里会把每次训练与前一晚的睡眠配对，探索两者的关联。</p>
+        <ProvenanceNote id="sleepTraining" missingNow="已完成力量训练或睡眠记录" />
       </section>
     );
   }
@@ -5604,6 +5952,7 @@ function SleepTrainingPanel({ sleepTraining }: { sleepTraining: SleepTraining })
         </>
       )}
       <p className="sleep-training-method">计算口径：配对 = 一次已完成力量训练 + 其前一晚的主睡眠（以训练日为起床日的主睡眠，实际睡眠 = 核心＋深睡＋REM，与睡眠债同一口径）；训练容量沿用力量汇总口径（已完成组的重量 × 次数，按场次单位以 1 lb = 0.45359237 kg 换算到 {sleepTraining.displayUnit}），时长为该次训练的记录时长。有效配对少于 {threshold} 次只显示样本不足，不显示任何差值。方向始终以符号＋文字＋数字呈现，不只靠颜色区分。</p>
+      <ProvenanceNote id="sleepTraining" missingNow={[unpairedCount ? `${unpairedCount} 次缺前一晚睡眠` : null, sleepTraining.durationMissingPairs ? `${sleepTraining.durationMissingPairs} 个配对缺时长` : null, sleepTraining.readinessMissingPairs ? `${sleepTraining.readinessMissingPairs} 个配对无准备度存档` : null, baselineHours === null ? `睡眠基线（${baselineNights} 晚）` : null].filter(Boolean).join("；") || "无已知的（20 场样本外未知）"} />
     </section>
   );
 }
@@ -5634,6 +5983,7 @@ function MonthReviewPanel({ monthReview }: { monthReview: MonthReview }) {
       <section className="month-review-panel" aria-labelledby="month-review-title">
         <div className="history-intro"><p className="section-kicker">月度回顾 · 长期基线</p><h2 id="month-review-title">月度回顾与长期基线漂移</h2></div>
         <p className="empty-inline">健康数据同步后，这里会显示上一个完整自然月的月均值与长期基线的偏移。</p>
+        <ProvenanceNote id="monthReview" missingNow="健康快照" />
       </section>
     );
   }
@@ -5677,6 +6027,7 @@ function MonthReviewPanel({ monthReview }: { monthReview: MonthReview }) {
         <summary className="month-review-method-summary" aria-label="展开月度回顾的基线口径与覆盖说明">基线口径与覆盖说明</summary>
         <p className="month-review-method">回顾窗：上一个完整自然月（{monthReview.monthLabel}，{dateLabel(monthReview.monthStart)}–{dateLabel(monthReview.monthEnd)}）。月均值只计回顾窗内的有效日：有完整记录且不在状态期内的日期；当天未结束的部分数据不计入（沿用每日明细的完整日口径），状态期日期经状态模式剔除。各指标的有效天数独立计数；缺失日期不按 0 填充，逐日列在各指标行内。长期基线（截至回顾月末计算）：HRV、静息心率取近 ≤28 天有效日的中位数（稳健统计，至少 14 个有效日，不足则基线不足）；步数取近 ≤28 天完整日步数的中位数（至少 14 个有效日）；睡眠沿用睡眠债的既有口径——最近 ≤14 晚实际睡眠（核心＋深睡＋REM）的均值，至少 8 晚。状态期日期同样不进入任何基线窗口。方向阈值与周复盘共用：HRV ±10%、静息心率 ±3 bpm、睡眠 ±30 分钟、步数 ±20%（相对基线）；达到阈值才标「偏高／偏低」，未达到只标「与基线接近」并照常给出偏移数字。基线不足或回顾月有效天数少于 {monthReview.minValidDays} 天时标「无法判断」，不编造偏移。</p>
       </details>
+      <ProvenanceNote id="monthReview" missingNow={monthReview.metrics.map((m) => `${m.label}缺 ${m.missingDates.length} 天${m.judgeable ? "" : "、无法判断"}`).join("；")} />
     </section>
   );
 }
@@ -5736,6 +6087,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
             <MetricBars title="HRV" unit="ms" points={snapshot.trends} getValue={(point) => point.hrvMs} baseline={snapshot.hrv.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
           </>
         )}
+        <ProvenanceNote id="trends" missingNow={activeWindow ? [activeWindow.historyNote, ...activeWindow.metrics.filter((m) => m.baseline === null).map((m) => `${m.label}基线不足（${m.baselineDays} 天/晚）`), activeWindow.missingSegments.length ? `缺失段 ${activeWindow.missingSegments.length} 段` : null, `readiness 存档缺 ${activeWindow.readiness.filter((pt) => pt.value === null).length}/${activeWindow.readiness.length} 天`].filter(Boolean).join("；") : "服务端趋势缺席，正在用快照自带 7 天 trends 兜底"} />
       </section>
 
       <section className="strength-trend-section" aria-labelledby="strength-trend-title">
@@ -5745,6 +6097,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
             <ResponsiveContainer width="100%" height="100%"><BarChart data={snapshot.strengthTraining.weeklyTrend.map((week) => ({ ...week, label: dateLabel(week.weekStart) }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><CartesianGrid stroke="var(--grid)" vertical={false} /><XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><YAxis domain={[0, "auto"]} width={50} tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="volume" name="训练量" unit={` ${snapshot.strengthTraining.displayUnit}`} fill="var(--strength)" radius={[3,3,0,0]} /></BarChart></ResponsiveContainer>
           </ChartPanel>
         ) : <p className="empty-inline">完成训练记录并同步后，这里会按周显示训练量趋势。</p>}
+        <ProvenanceNote id="strengthTrend" missingNow={snapshot.strengthTraining.weeklyTrend.length ? `${snapshot.strengthTraining.weeklyTrend.filter((w) => w.coverageComplete !== true).length}/${snapshot.strengthTraining.weeklyTrend.length} 周无整周覆盖确认` : "周汇总为空"} />
       </section>
 
       <AcwrPanel acwr={acwr} />
@@ -5782,6 +6135,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
               <ResponsiveContainer width="100%" height="100%"><LineChart data={history} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><CartesianGrid stroke="var(--grid)" vertical={false} /><XAxis dataKey="label" interval="preserveStartEnd" tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><YAxis domain={["dataMin - 0.5", "dataMax + 0.5"]} width={42} tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><Tooltip contentStyle={tooltipStyle} /><Line type="linear" dataKey="weightKg" name="体重" unit=" kg" stroke="var(--blue)" strokeWidth={2.25} dot={{ r: 3 }} connectNulls={false} /></LineChart></ResponsiveContainer>
             </ChartPanel>
           </div>
+          <ProvenanceNote id="dailyCharts" missingNow={`窗内已有行 ${history.length} 天；步数缺 ${history.filter((r) => r.steps === null).length}、HRV 缺 ${history.filter((r) => r.hrvMs === null).length}、体重缺 ${history.filter((r) => r.weightKg === null).length}（无行日期不占横轴）`} />
         </details>
       ) : <p className="empty-inline">完成一次同步后，这里会显示每日趋势。</p>}
     </div>
@@ -5825,6 +6179,7 @@ function SeasonSwimView({ snapshot }: { snapshot: Snapshot }) {
           <p className="section-kicker">季节专项 · 当前：游泳</p>
           <h2 id="season-swim-title">游泳专项</h2>
           <p className="season-caliber">数据来源：Apple Health 游泳 workout · 池长 25 米（每趟 25 米）· 配速 = 时长 ÷ 距离 × 100（分/100米）· 单趟平均划数 = 总划数 ÷ 趟数 · 逐趟用时只含游进时间，趟间靠墙休息不计入任何一趟。泳姿为按本人数据定标的推测（用时为主、划数为辅）：游得快者判为自由泳、慢者判为蛙泳；Apple Health 无原生泳姿标签。</p>
+          <ProvenanceNote id="seasonSwim" missingNow={sessions.length ? [sessions.filter((s) => !s.segments?.length).length ? `${sessions.filter((s) => !s.segments?.length).length} 次无逐趟明细` : null, sessions.filter((s) => s.paceMinPer100m === null).length ? `${sessions.filter((s) => s.paceMinPer100m === null).length} 次无配速` : null, sessions.filter((s) => s.strokesPerLap === null).length ? `${sessions.filter((s) => s.strokesPerLap === null).length} 次无单趟划数` : null].filter(Boolean).join("；") || "无已知的（快照上限外未知）" : "已存游泳场次"} />
         </div>
         {sessions.length ? (
           <>
@@ -5849,6 +6204,7 @@ function SeasonSwimView({ snapshot }: { snapshot: Snapshot }) {
                   ))}
                 </dl>
                 {strokeTotals.unclassifiedCount > 0 ? <p className="season-stroke-note">另有未分类 {strokeTotals.unclassifiedCount} 趟（用时与划数都缺失，无法推断）。</p> : null}
+                <ProvenanceNote id="swimStroke" missingNow={strokeTotals.unclassifiedCount ? `未分类 ${strokeTotals.unclassifiedCount} 趟` : "无未分类趟（泳姿本身仍是推测）"} />
               </div>
             ) : null}
             <div className="chart-grid">
@@ -6074,6 +6430,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
             </div>
           ) : null}
           <p className="unified-note">以下只呈现快照内已存的明细，两来源分列，不合并为一个总数。{showAllHistory ? "下方已展开全部历史。" : "全量历史各区已收起，点「查看全部历史」才展开。"}</p>
+          <ProvenanceNote id="focusRange" missingNow={[focusStrengths.length ? null : "范围内已存力量明细", focusWorkouts.length ? null : "范围内已存 HealthKit 明细", focusWeeks.length ? null : "重叠自然周的已确认整周汇总"].filter(Boolean).join("；") || "无已知的（样本外未知）"} />
           {focusContext ? <h3 className="history-focus-subtitle">当前可核对的记录</h3> : null}
           <h3 className="history-focus-subtitle">力量训练（来源：训练记录）· 已存明细样本 {focusStrengths.length} 次（已完成 {focusCompletedCount} 次{focusActiveCount ? ` · 进行中 ${focusActiveCount} 次，进行中不计入完成` : ""}）</h3>
           {focusStrengths.length ? (
@@ -6133,6 +6490,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
         <section aria-labelledby="unified-history-title">
           <div className="section-heading"><div><p className="section-kicker">一体时间线</p><h2 id="unified-history-title">每天合在一起看</h2></div><span className="record-count">{unifiedTimeline.length} 天</span></div>
           <p className="unified-note">仅汇总有记录的时长，缺失不按0</p>
+          <ProvenanceNote id="unifiedTimeline" missingNow={`时间线只有有记录的 ${unifiedTimeline.length} 天；步数缺 ${unifiedTimeline.filter((d) => d.steps === null).length} 天、睡眠缺 ${unifiedTimeline.filter((d) => d.sleepHours === null).length} 天`} />
           <div className="unified-list">
             {(showAllUnified ? unifiedTimeline : unifiedTimeline.slice(0, 7)).map((day) => {
               const mark = marks?.get(day.date);
@@ -6159,6 +6517,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
         </summary>
       <section aria-labelledby="strength-history-title">
         <div className="section-heading"><div><p className="section-kicker">训练记录</p><h2 id="strength-history-title">力量训练历史</h2></div><span className="record-count">{strengths.length} 次</span></div>
+        <ProvenanceNote id="strengthHistory" missingNow={strengths.length ? "20 场样本之外的更早历史不在本 app" : "已存力量场次"} />
         {strengths.length ? <div className="strength-history-list">{strengths.map((workout) => (
           <details className="strength-history-row" key={workout.id}>
             <summary>
@@ -6196,6 +6555,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
           <button type="button" aria-pressed={workoutFilter === "all"} aria-label="显示全部运动记录" className={workoutFilter === "all" ? "selected" : ""} onClick={() => setWorkoutFilter("all")}>全部</button>
           <button type="button" aria-pressed={workoutFilter === "swim"} aria-label="只看游泳记录" className={workoutFilter === "swim" ? "selected" : ""} onClick={() => setWorkoutFilter("swim")}>只看游泳</button>
         </div>
+        <ProvenanceNote id="allWorkouts" missingNow={allWorkouts.length ? `${allWorkouts.filter((w) => w.distanceMeters === null).length} 次缺距离、${allWorkouts.filter((w) => w.averageHr === null).length} 次缺平均心率；场次起止时刻未记录` : "已存 HealthKit 运动"} />
         {filteredWorkouts.length ? <div className="record-list">{filteredWorkouts.map((workout) => <article className="record-row" key={workout.id}><div><strong>{dateLabel(workout.date)} · {workoutTypeLabel(workout.type)}</strong><span>{workout.distanceMeters === null ? "—" : workout.distanceMeters === 0 ? "0 米" : `${numberLabel(workout.distanceMeters)} 米`}</span></div><dl><div><dt>时长</dt><dd>{workout.durationMinutes === null ? "—" : `${workout.durationMinutes.toFixed(1)} 分`}</dd></div><div><dt>平均心率</dt><dd>{workout.averageHr === null ? "—" : `${workout.averageHr.toFixed(0)} bpm`}</dd></div><div><dt>消耗</dt><dd>{workout.energyKcal === null ? "—" : `${workout.energyKcal.toFixed(0)} kcal`}</dd></div></dl></article>)}</div> : <p className="empty-inline">{workoutFilter === "swim" ? "近30天没有游泳 workout 记录。" : "近30天没有 HealthKit 运动记录。"}</p>}
       </section>
       </details>
@@ -6208,6 +6568,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
         </summary>
       <section aria-labelledby="weight-history-title">
         <div className="section-heading"><div><p className="section-kicker">近30天</p><h2 id="weight-history-title">体重记录</h2></div><span className="record-count">{weights.length} 次</span></div>
+        <ProvenanceNote id="weightHistory" missingNow={weights.length ? "称重时刻与当日次数未记录" : "体重记录"} />
         {weights.length ? <div className="weight-list">{weights.map((row) => <div key={row.date}><span>{dateLabel(row.date)}</span><strong>{row.weightKg.toFixed(2)} kg</strong></div>)}</div> : <p className="empty-inline">近30天没有体重记录。</p>}
       </section>
       </details>
@@ -6220,6 +6581,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
         </summary>
       <section aria-labelledby="sleep-history-title">
         <div className="section-heading"><div><p className="section-kicker">最近记录</p><h2 id="sleep-history-title">睡眠历史</h2></div><span className="record-count">{sleeps.length} 晚</span></div>
+        <ProvenanceNote id="sleepHistory" missingNow={sleeps.length ? "质量公式未记录；35 晚之前已滚出" : "睡眠历史"} />
         {sleeps.length ? <div className="sleep-list">{sleeps.map((sleep) => <article key={`${sleep.date}-${sleep.start}`}><div><strong>{dateLabel(sleep.date)}</strong><span>{sleep.start}–{sleep.end}</span></div><div><strong>{sleep.totalHours.toFixed(1)} 小时</strong><span>质量 {numberLabel(sleep.quality)}</span></div></article>)}</div> : <p className="empty-inline">暂无睡眠历史记录。</p>}
       </section>
       </details>
@@ -6508,6 +6870,7 @@ function NextRewardGoal() {
         <p className="game-note">选一项你想先实现的奖励：在下方奖励清单里点「设为下一奖励」。</p>
       )}
     </div>
+      <ProvenanceNote id="rewards" missingNow={[data && !data.ok ? "可核实金币余额" : null, goalReward ? null : "下一奖励目标未设或目标奖励已不在清单"].filter(Boolean).join("；") || "无"} />
     </>
   );
 }
@@ -6844,6 +7207,7 @@ function RewardsPanel() {
             <p className="game-note">今日健康数据尚未完整{data.healthDataDate ? `（来源日期 ${fullDateLabel(data.healthDataDate)}）` : ""}：清单与回执照常可看；当天未结算的预览经验不是可消费金币，余额只含已入账金币。</p>
           ) : null}
           <p className="game-note">余额只计算已结算入账的金币；当天未结算的预览经验不在可兑换余额内。兑换只记个人回执，不代购、不下单，不动任何真实账户。</p>
+          <ProvenanceNote id="rewards" missingNow={[balanceVerified ? null : "可核实金币余额", data.rewards.length ? null : "自设奖励", data.goalRewardId === null ? "下一奖励目标未设" : null, data.receipts.filter((r) => r.verification !== "verified").length ? `${data.receipts.filter((r) => r.verification !== "verified").length} 张回执未核实` : null].filter(Boolean).join("；") || "无"} />
           {note ? <p className="game-action-note" role="status">{note}</p> : null}
 
           {lastReceipt ? (
@@ -7049,6 +7413,7 @@ function GameView() {
           <p className="game-rules">经验规则 v{data.ruleVersion}：步数每 1000 步 1 XP（单日封顶 20）；主睡眠满 7 小时 10 XP，不足按比例向下取整；力量训练每完成一场 10 XP；主任务达标另 +10 XP。等级每 100 XP 一级，每升一级得 3 点属性点。属性每点使对应领域结算经验 +2%（属性部分单领域封顶 +50%），装备效果叠加在属性之上；加成只对分配 / 装备之后的新结算生效，旧账本不重算（v1 账本保持原样）。金币：余额最初按累计 XP 一次性 1:1 折算，此后每次经验结算按实得 XP 1:1 增发（装备金币加成会放大增发）。每日任务奖励固定 XP 与金币，不吃领域加成，每任务每日限领一次。打开页面时按洛杉矶本地日结算，只结算数据完整的日期；缺失数据如实显示、不发经验；同一天同一类别只结算一次。</p>
           <p className="game-rules">数据完整后才结算；来源修订会自动按差额修正账本。</p>
         </details>
+        <ProvenanceNote id="gameCharacter" missingNow={[data.healthState === "ok" ? null : `健康数据${data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}`, data.previews.length ? `待结算/缺失 ${data.previews.length} 条（见下方）` : null].filter(Boolean).join("；") || "无已知的"} />
         {data.healthState !== "ok" ? <p className="game-note">健康数据{data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}：步行与睡眠经验暂时无法结算，已入账的经验与金币不受影响。</p> : null}
         {actionNote ? <p className="game-action-note" role="status">{actionNote}</p> : null}
       </section>
@@ -7079,6 +7444,7 @@ function GameView() {
           })}
         </div>
         <p className="game-note">每点 +2% 对应领域经验，属性部分单领域封顶 +50%（25 点）；分配后不可撤销（v1 无洗点），只影响之后的新结算。</p>
+        <ProvenanceNote id="gameAttributes" missingNow={data.unspentPoints ? `未分配 ${data.unspentPoints} 点（未选不是缺数据）` : "无"} />
       </section>
       </details>
 
@@ -7133,6 +7499,7 @@ function GameView() {
           })}
         </div>
         <p className="game-note">每槽位只能装备一件，换装直接替换；装备效果与属性加成叠加，只对之后的新结算生效。无抽卡、无随机词缀、无真实付费。</p>
+        <ProvenanceNote id="gameEquipment" missingNow={GAME_SLOT_META.filter((s) => !data.equipment.some((i) => i.slot === s.slot && i.equipped)).map((s) => `${s.label}槽空`).join("；") || "无"} />
       </section>
       </details>
 
@@ -7147,6 +7514,7 @@ function GameView() {
 
       <section className="game-panel" aria-labelledby="game-daily-title">
         <div className="section-line"><h3 id="game-daily-title">每日额外任务</h3><span>每日 3 个 · 达标自动入账</span></div>
+        <ProvenanceNote id="gameTasks" missingNow={data.dailyTasks.filter((t) => t.progress === null).map((t) => `${t.label}进度未同步`).join("；") || "无"} />
         <div className="game-tasks">
           {data.dailyTasks.map((task) => {
             const chip = task.state === "claimed"
@@ -7187,6 +7555,7 @@ function GameView() {
             : `今日已走 ${numberLabel(quest.steps)} / ${numberLabel(quest.targetSteps)} 步（${questPct}%）`}
           {" "}· 达标奖励 +{quest.rewardXp} XP
         </p>
+        <ProvenanceNote id="gameTasks" missingNow={quest.steps === null ? "今日步数尚未同步（每日明细只到数据日期时今日行常缺席）" : "无"} />
       </section>
 
       <section className="game-panel game-camp" aria-labelledby="game-camp-title">
@@ -7198,6 +7567,7 @@ function GameView() {
       {data.previews.length ? (
         <section className="game-panel" aria-labelledby="game-preview-title">
           <div className="section-line"><h3 id="game-preview-title">待结算与缺失</h3><span>预览不入账</span></div>
+          <ProvenanceNote id="gameLedger" missingNow={`${data.previews.filter((x) => x.state === "missing").length} 条缺失、${data.previews.filter((x) => x.state !== "missing").length} 条预览未入账`} />
           <div className="game-ledger">
             {data.previews.map((preview) => {
               const meta = GAME_CATEGORY_META[preview.category];
@@ -7224,6 +7594,7 @@ function GameView() {
         </summary>
       <section aria-labelledby="game-ledger-title">
         <div className="section-line"><h3 id="game-ledger-title">经验账本</h3><span>逐日逐类 · 规则 v{data.ruleVersion}</span></div>
+        <ProvenanceNote id="gameLedger" missingNow={data.settlements.length ? "账本不存健康原值，快照滚出后逐笔原值未知" : "结算记录"} />
         {data.settlements.length ? (
           <div className="game-ledger">
             {data.settlements.map((entry) => {

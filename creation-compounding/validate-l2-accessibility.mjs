@@ -92,8 +92,10 @@ function evaluate(appSrc, cssRaw) {
       tabLine.includes("font-semibold") &&
       tabLine.includes("underline") &&
       appSrc.includes("aria-selected={tab === t.key}"),
-    // Stage reached / not: symbol + words + date.
-    stageCue: appSrc.includes("✓ 已达成") && appSrc.includes("○ 未达成"),
+    // Stage reached / not: symbol + words + date. Pinned to the ruler's
+    // own render strings — L2.1 provenance copy quotes the same words.
+    stageCue:
+      appSrc.includes("`✓ 已达成 · ${date}`") && appSrc.includes(': "○ 未达成"'),
     allDoneCue: appSrc.includes("✓ 阶段 5 / 5"),
     weekBadgeCue:
       appSrc.includes("✓ 本周 +") && appSrc.includes("○ 本周暂无产出"),
@@ -188,7 +190,7 @@ const mutations = [
   {
     name: "stage reached loses symbol+words",
     property: "stageCue",
-    app: app.replace("✓ 已达成", "已达成"),
+    app: app.replace("`✓ 已达成 · ${date}`", "`已达成 · ${date}`"),
     css,
   },
   {

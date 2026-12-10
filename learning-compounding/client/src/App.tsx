@@ -84,6 +84,120 @@ function newRequestId(): string {
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/* ---------------- L2.1 来源、公式与缺失项 ----------------
+   Every conclusion / summary / chart / status surface carries one of
+   these specs in an adjacent expandable note. The copy restates the
+   formulas the production code actually runs (server getDashboard +
+   this client), cross-locked by validate-l2-provenance.mjs; anything
+   the app does not record is said plainly, never invented. This app
+   has no inferred or planned values: rows are 【原始记录】 and every
+   number computed from them is a 【派生值】. */
+
+export type ProvenanceSpec = {
+  kind: string;
+  values: string;
+  source: string;
+  formula: string;
+  missing: string;
+};
+
+export const PROVENANCE_SPECS: Record<string, ProvenanceSpec> = {
+  totals: {
+    kind: "派生值",
+    values: "【派生值】连续天数、「今天已记录/还没记」、累计输入、累计转化产出、总转化率、已知投入时长，以及页签上的「○ N」待转化数；本 app 没有推断值或计划值。",
+    source: "服务端 getDashboard 现读本 app 数据库的全部学习输入行，没有外部数据源、没有同步；「今天」是 America/Los_Angeles 的当天。窗口是全部时间，含日期填在今天之后的行（若有）。",
+    formula: "连续天数 = 输入日期集合里从今天（今天没记则从昨天）逐日往前不断的天数，今天和昨天都没输入为 0，同一天多条只算一天，转化和尝试都不产生学习日；「今天已记录」= 存在输入日等于今天的行；累计输入 = 全部行数，累计转化 = 转化时刻非空的行数，总转化率 = 累计转化 ÷ 累计输入（无输入显示「—」，百分比四舍五入到整数）；已知投入时长 = 各行时长的合计，时长未知的行不计入、0 分计 0；页签「○ N」= 累计输入 − 累计转化。",
+    missing: "时长未知不估算、只另报条数；0 分钟是来源不明的旧值。每条是谁录入的（本人在表单记的还是 Muse 代记的）未记录；输入日期可以补记或填未来，服务端只校验日期格式，学习是否真的在那天发生本页无法校验。",
+  },
+  curve: {
+    kind: "派生值",
+    values: "【派生值】累计输入线（实线）、累计转化线（虚线）、图例条数与活跃学习日；图只画条数，不画时长。",
+    source: "与总账同一批输入行，服务端逐日累计：起点是「最早输入日、最早转化洛杉矶日、今天」三者最早的一个，终点是今天（洛杉矶日期），最多走 3700 天。",
+    formula: "输入在它的输入日 +1，产出在首次转化时刻的洛杉矶日 +1，两条线各自累计；历史输入今天才转化只抬升今天，过去的日期不改写；撤销转化后那个产出从曲线消失，重新标记按新的转化日计。活跃学习日 = 不同输入日期的个数（含填在未来的日期）。纵轴上限 = 两条线最大值与 1 取大。",
+    missing: "日期在今天之后的输入、以及转化日还没到的产出不进曲线，所以曲线末端可能小于上方总账；这不是丢数据，是窗口不同。没有记录的日子就是平线，本页不插值、不推断那天学没学。",
+  },
+  actionCard: {
+    kind: "原始记录＋派生值",
+    values: "【原始记录】挑出的输入主题、输入日、来源类型、技能、产出类型与说明；【派生值】待转化条数、尝试/转化状态与保存回执。没有推荐分、优先级或推断值。",
+    source: "本 app 数据库的输入行；待转化 = 转化时刻为空的行，可按技能筛选。服务端按账本编号从大到小返回（后记入的在前）。",
+    formula: "当前这条 = 筛选后待转化列表的第「跳过次数 mod 条数」条——没有评分、推荐或随机算法，就是记入顺序倒着轮。「开始尝试」只记首次尝试时刻、不算转化；「保存为产出」由服务端原子仲裁首次转化，同一请求重试不重复计数，回执里是服务端记录的事实（已转化过时显示首次转化的类型与说明，不是本次草稿）。没有待转化时列的「最近已转化」实为账本编号最大的 3 条已转化，按记入顺序、不是按转化时间排序。",
+    missing: "输入没有优先级、难度、预计耗时字段，哪条最值得先做本页未知；「跳过」不留痕，刷新或换筛选就从头轮。产出说明是录入的文字，产出本身是否真实存在本页无法校验。",
+  },
+  skillRows: {
+    kind: "原始记录＋派生值",
+    values: "【原始记录】技能名称；【派生值】每行的连续天数、转化率与最近输入日。展开后的卡片另有自己的说明。",
+    source: "技能表 + 关联到该技能的输入行（未关联技能的输入不进任何技能行）；「今天」是洛杉矶当天，窗口是全部时间、含未来日期的行。",
+    formula: "连续天数与总账同一规则（从今天或昨天逐日往前数），只算该技能的输入日期；转化率 = 该技能已转化行数 ÷ 该技能输入行数（无输入显示「—」，百分比四舍五入到整数）；最近输入 = 该技能最大的输入日期，填了未来日期就会显示未来。",
+    missing: "技能没有等级、熟练度或目标进度字段，连续天数和转化率只是账本计数、不是能力评估；没记进账本的学习本页未知。",
+  },
+  skillCard: {
+    kind: "原始记录＋派生值",
+    values: "【原始记录】技能名称与备注（备注里写的目标是录入的文字，不参与任何计算、不是系统计划值）；【派生值】连续天数、已知投入时长、已转化/输入、转化率、近 30 天批次行、最近输入与小曲线。",
+    source: "只算关联到这个技能的输入行；「今天」是洛杉矶当天。全部批次是全部时间（含未来日期行），近 30 天是输入日在「今天往前 29 天至今天」共 30 天内。",
+    formula: "已知投入时长 = 该技能各行时长合计（未知不计入、0 分计 0）；转化率（全部批次）= 已转化行数 ÷ 输入行数；近 30 天批次：有效输入 = 输入日在窗口内的行，已转化 = 其中转化时刻非空且转化洛杉矶日不晚于今天的行，转化率 = 两者相除，窗口内没输入显示「无法计算」；百分比都四舍五入到整数。小曲线与总览曲线同一规则（输入按输入日、产出按首次转化洛杉矶日累计到今天），未来日期的行不进小曲线。",
+    missing: "时长未知只另报条数、不估算；0 分钟来源不明。没有等级/熟练度模型，这些数字只是账本计数；未关联到本技能、或根本没记账的学习不在里面。",
+  },
+  cohort: {
+    kind: "派生值",
+    values: "【派生值】折叠行上的总转化率与窗口，展开后每行的已转化/有效输入与转化率；没有推断值。",
+    source: "本 app 数据库的输入行，观察截至今天（洛杉矶日期）。「全部时间」的起点是该行那批输入的最早输入日（每个技能各不相同，页脚只显示「全部输入」那行的窗口；没有输入时窗口就是今天至今天）；「近 30 天」是今天往前 29 天至今天、共 30 天。",
+    formula: "有效输入 = 输入日落在窗口内的行（日期在今天之后的行被排除，这点与含未来行的总账转化率不同）；已转化 = 其中转化时刻非空且转化洛杉矶日不晚于今天的行；转化率 = 已转化 ÷ 有效输入，窗口内没输入显示「无法计算」、不写 0% 或 100%，百分比四舍五入到整数。折叠行的总转化率就是「全部输入 · 全部时间」那一格。",
+    missing: "各技能「全部时间」的各自起点页面没有逐行显示（只显示全部输入的窗口）；批次还没来得及转化的部分不会被预测，转化率只说截至今天的事实。",
+  },
+  ledger: {
+    kind: "原始记录＋派生值",
+    values: "【原始记录】每条的主题、输入日、来源类型、技能关联、时长、产出类型与说明，都是录入时原样存下的；【派生值】状态徽章（已转化/尝试中/待转化，符号加文字）、转化日、尝试日、分组与筛选计数，页签「○ N」= 全部输入 − 已转化。",
+    source: "本 app 数据库的输入行与技能表，没有外部数据源；技能名按当前技能表现查（技能改名后旧行显示新名，技能已删除或未关联显示「未关联技能」）。",
+    formula: "状态：转化时刻非空 = 已转化，否则尝试时刻非空 = 尝试中，否则待转化；转化日/尝试日 = 对应时刻换算的洛杉矶日期。列表按输入日从新到旧分组、同日账本编号大的在前；筛选按状态与技能，搜索是主题或产出说明的小写子串匹配；计数就是筛选后条数与账本总条数。",
+    missing: "每条是谁录入的（本人还是 Muse 代记）未记录，录入时刻数据库里有、但本页未显示；输入日期只校验格式、可补记可填未来。时长留空 = 未知，0 分钟 = 来源不明的旧值；产出说明可选、可能为空，早期转化可能没有产出类型。主题与说明的真实性本页无法校验。",
+  },
+  skillManager: {
+    kind: "原始记录＋派生值",
+    values: "【原始记录】技能名称与备注（备注里的目标是录入文字、不参与计算）；【派生值】每行的输入条数、产出个数、已知时长与时长未知条数。",
+    source: "技能表 + 关联到该技能的输入行，全部时间、含未来日期的行。首次打开且技能表为空时，系统预置过两个技能（单板 Snowboard、AI / 多智能体工作流），之后都是账本里的现行记录，可改名可删除。",
+    formula: "输入 = 关联行数，产出 = 其中转化时刻非空的行数，已知时长 = 各行时长合计（未知不计入、0 分计 0），与总览技能卡同一口径。删除技能只解除关联，账本行保留为「未关联技能」。",
+    missing: "技能没有等级、目标进度或截止日字段；时长未知只报条数。没记账的学习、未关联的输入都不进这些计数。",
+  },
+};
+
+export function provenanceLines(spec: ProvenanceSpec, missingNow?: string): string[] {
+  const lines = [
+    `值别：${spec.values}`,
+    `来源：${spec.source}`,
+    `公式/假设：${spec.formula}`,
+    `缺失项：${spec.missing}`,
+  ];
+  if (missingNow) lines.push(`当前缺失：${missingNow}`);
+  return lines;
+}
+
+export function provenanceSummary(spec: ProvenanceSpec): string {
+  return `来源、公式与缺失项 · 【${spec.kind}】`;
+}
+
+// Dynamic 当前缺失: keep the parts that apply right now, or say so.
+function joinMissing(parts: Array<string | null>): string {
+  const kept = parts.filter((p): p is string => p != null && p !== "");
+  return kept.length > 0 ? kept.join("；") : "无已知的";
+}
+
+function ProvenanceNote({ id, missingNow }: { id: string; missingNow?: string }) {
+  const spec = PROVENANCE_SPECS[id];
+  if (!spec) return null;
+  return (
+    <details className="mt-2" data-provenance={id}>
+      <summary className="flex min-h-[44px] cursor-pointer items-center text-xs text-[var(--dim)]">
+        {provenanceSummary(spec)}
+      </summary>
+      <ul className="space-y-1.5 pb-2 text-xs leading-relaxed text-[var(--dim)]">
+        {provenanceLines(spec, missingNow).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /* ---------------- charts ---------------- */
 
 function CompoundChart({ series }: { series: SeriesPoint[] }) {
@@ -233,6 +347,16 @@ function SkillCard({ skill }: { skill: SkillStat }) {
         </p>
         <Sparkline series={skill.series} />
       </div>
+      <ProvenanceNote
+        id="skillCard"
+        missingNow={joinMissing([
+          skill.inputCount === 0 ? "这个技能还没有输入记录，转化率与曲线都无从计算" : null,
+          skill.unknownMinutesCount > 0 ? `${skill.unknownMinutesCount} 条时长未知、未计入已知时长` : null,
+          skill.inputCount > 0 && skill.cohorts.days30.eligibleInputs === 0
+            ? "近 30 天窗口内没有输入，批次转化率无法计算"
+            : null,
+        ])}
+      />
     </section>
   );
 }
@@ -487,6 +611,13 @@ function ActionCard({ data }: { data: Dashboard }) {
       <p className="mt-1 text-sm text-[var(--dim)]">
         把一条旧输入变成一个真实产出。「开始尝试」只进入尝试状态、不算转化；填好实际结果点「保存为产出」才计一次转化。补记历史输入的产出只计入转化发生的今天，不会奖励今天的连续天数。
       </p>
+      <ProvenanceNote
+        id="actionCard"
+        missingNow={joinMissing([
+          pending.length === 0 ? "当前筛选范围里没有待转化输入" : null,
+          data.inputs.length === 0 ? "账本还是空的" : null,
+        ])}
+      />
 
       {phase === "done" ? (
         <div className="mt-4 border-t border-[var(--border)] pt-3">
@@ -740,33 +871,44 @@ function SkillAssetRow({ skill }: { skill: SkillStat }) {
 function CohortFold({ data }: { data: Dashboard }) {
   const [open, setOpen] = useState(false);
   const all = data.totals.cohorts.all;
-  if (!open) {
-    return (
-      <button
-        type="button"
-        aria-expanded={false}
-        onClick={() => setOpen(true)}
-        className="block w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-left"
-      >
-        <span className="font-display text-base font-bold">输入批次转化率（依据层）</span>
-        <span className="tnum mt-1 block text-sm text-[var(--dim)]">
-          总转化率 {cohortPct(all.rate)} · 窗口 {all.windowStart} 至 {all.windowEnd} ·{" "}
-          <span className="text-[var(--accent)]">▸ 展开明细</span>
-        </span>
-      </button>
-    );
-  }
+  const emptySkills = data.skills.filter((s) => s.cohorts.all.eligibleInputs === 0).length;
+  const futureRows = data.inputs.filter((r) => r.date > data.today).length;
   return (
     <div>
-      <CohortView data={data} />
-      <button
-        type="button"
-        aria-expanded={true}
-        onClick={() => setOpen(false)}
-        className="mt-2 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)]"
-      >
-        ▾ 收起批次转化率
-      </button>
+      {!open ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+          className="block w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-left"
+        >
+          <span className="font-display text-base font-bold">输入批次转化率（依据层）</span>
+          <span className="tnum mt-1 block text-sm text-[var(--dim)]">
+            总转化率 {cohortPct(all.rate)} · 窗口 {all.windowStart} 至 {all.windowEnd} ·{" "}
+            <span className="text-[var(--accent)]">▸ 展开明细</span>
+          </span>
+        </button>
+      ) : (
+        <div>
+          <CohortView data={data} />
+          <button
+            type="button"
+            aria-expanded={true}
+            onClick={() => setOpen(false)}
+            className="mt-2 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)]"
+          >
+            ▾ 收起批次转化率
+          </button>
+        </div>
+      )}
+      <ProvenanceNote
+        id="cohort"
+        missingNow={joinMissing([
+          all.eligibleInputs === 0 ? "全部时间窗口内没有有效输入，总转化率无法计算" : null,
+          emptySkills > 0 ? `${emptySkills} 个技能在全部时间窗口内没有有效输入` : null,
+          futureRows > 0 ? `${futureRows} 条输入日期在今天之后、被批次窗口排除` : null,
+        ])}
+      />
     </div>
   );
 }
@@ -974,8 +1116,25 @@ function Ledger({ data }: { data: Dashboard }) {
   const selectCls =
     "rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
 
+  const unknownMinutes = data.inputs.filter((r) => r.minutes == null).length;
+  const zeroMinutes = data.inputs.filter((r) => r.minutes === 0).length;
+  const unlinked = data.inputs.filter((r) => r.skillId == null).length;
+  const futureRows = data.inputs.filter((r) => r.date > data.today).length;
+  const bareConverted = data.inputs.filter((r) => r.converted && r.outputType == null).length;
+
   return (
     <div>
+      <ProvenanceNote
+        id="ledger"
+        missingNow={joinMissing([
+          data.inputs.length === 0 ? "账本还是空的" : null,
+          unknownMinutes > 0 ? `${unknownMinutes} 条时长未知` : null,
+          zeroMinutes > 0 ? `${zeroMinutes} 条时长 0 分钟（来源不明）` : null,
+          unlinked > 0 ? `${unlinked} 条未关联技能` : null,
+          futureRows > 0 ? `${futureRows} 条输入日期在今天之后` : null,
+          bareConverted > 0 ? `${bareConverted} 条已转化但没有产出类型` : null,
+        ])}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="按转化状态筛选" className="flex overflow-hidden rounded-lg border border-[var(--border)]">
           {(
@@ -1117,6 +1276,19 @@ function SkillManager({ data }: { data: Dashboard }) {
         {skillError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">⚠ {skillError}</p> : null}
       </form>
 
+      {data.skills.length > 0 ? (
+        <ProvenanceNote
+          id="skillManager"
+          missingNow={joinMissing([
+            data.skills.some((s) => s.inputCount === 0)
+              ? `${data.skills.filter((s) => s.inputCount === 0).length} 个技能还没有输入记录`
+              : null,
+            data.totals.unknownMinutesCount > 0
+              ? `账本共 ${data.totals.unknownMinutesCount} 条时长未知（未关联的也在内）`
+              : null,
+          ])}
+        />
+      ) : null}
       <div className="mt-4 space-y-3">
         {data.skills.map((skill) => (
           <section key={skill.id} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -1305,6 +1477,21 @@ export function App() {
                   时长口径：已知合计 {formatMinutes(data.totals.totalMinutes)} · 另有 {data.totals.unknownMinutesCount} 条时长未知（未计入合计）
                 </p>
               ) : null}
+              <ProvenanceNote
+                id="totals"
+                missingNow={joinMissing([
+                  data.totals.totalInputs === 0 ? "账本还是空的，转化率无从计算" : null,
+                  data.totals.unknownMinutesCount > 0
+                    ? `${data.totals.unknownMinutesCount} 条时长未知、未计入已知时长`
+                    : null,
+                  data.inputs.some((r) => r.minutes === 0)
+                    ? `${data.inputs.filter((r) => r.minutes === 0).length} 条时长 0 分钟（来源不明）`
+                    : null,
+                  data.inputs.some((r) => r.date > data.today)
+                    ? `${data.inputs.filter((r) => r.date > data.today).length} 条输入日期在今天之后（总账含、曲线与批次不含）`
+                    : null,
+                ])}
+              />
               <div className="mt-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
                 <h2 className="font-display text-base font-bold">视图一 · 发生时间累计曲线</h2>
                 <p className="mt-1 text-sm text-[var(--dim)]">
@@ -1316,6 +1503,15 @@ export function App() {
                 <p className="mt-2 text-xs text-[var(--faint)]">
                   活跃学习日 {data.totals.activeDays} 天
                 </p>
+                <ProvenanceNote
+                  id="curve"
+                  missingNow={joinMissing([
+                    data.series.length === 0 ? "还没有记录，曲线为空" : null,
+                    data.inputs.some((r) => r.date > data.today)
+                      ? `${data.inputs.filter((r) => r.date > data.today).length} 条未来日期输入不在曲线里`
+                      : null,
+                  ])}
+                />
               </div>
             </section>
 
@@ -1333,6 +1529,19 @@ export function App() {
 
             <section aria-label="技能资产" className="mt-6">
               <h2 className="font-display text-xl font-bold">技能资产</h2>
+              {data.skills.length > 0 ? (
+                <ProvenanceNote
+                  id="skillRows"
+                  missingNow={joinMissing([
+                    data.skills.some((s) => s.inputCount === 0)
+                      ? `${data.skills.filter((s) => s.inputCount === 0).length} 个技能还没有输入记录`
+                      : null,
+                    data.inputs.some((r) => r.skillId == null)
+                      ? `${data.inputs.filter((r) => r.skillId == null).length} 条未关联技能的输入不在任何技能行里`
+                      : null,
+                  ])}
+                />
+              ) : null}
               <div className="mt-3 space-y-3">
                 {data.skills.map((skill) => (
                   <SkillAssetRow key={skill.id} skill={skill} />

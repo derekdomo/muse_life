@@ -65,6 +65,177 @@ function isUrl(text: string): boolean {
 const inputCls =
   "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
 
+/* ---------------- L2.1 provenance notes ---------------- */
+
+// L2.1: beside every conclusion, count, judgement, chart and status
+// surface, an expandable 「来源、公式与缺失项」 note. Every formula
+// below restates code that already exists in this artifact (the
+// getDashboard derivations in server/src/actions.ts, or the named
+// client rendering rule in this file) — including the awkward edges
+// (skipped stages, future dates, duplicate rows still counted, the
+// 520-week chart cap). This app holds no inference, estimate or
+// score at all, and the specs say so instead of inventing one.
+// 【原始记录】 is a value stored as entered; 【派生值】 is
+// deterministic counting / judgement over stored rows; 【计划值】 is
+// the owner's own written next milestone. Meaning is in these text
+// labels, never in colour alone.
+export type ProvenanceSpec = {
+  kind: string;
+  values: string;
+  source: string;
+  formula: string;
+  missing: string;
+};
+
+const RAW_SOURCE =
+  "全部来自本 app 数据库里所有者手动记下的三张表（项目、阶段日期、推进记录），服务端 getDashboard 一次全量读出（无条数上限、无外部账号/仓库/服务、无同步或刷新任务）；「今天」按 America/Los_Angeles 取，记录日期是填写时选的日历日期，服务端只校验 YYYY-MM-DD 格式。";
+const NO_INFERENCE =
+  "本 app 没有推断值、估算值或评分：没有模型、没有权重，工作时长只在备注里、永不折算进度；证据引用不抓取不核验，阶段标记不要求证据，真伪由记录者负责。";
+const STAGE_POSITION_FORMULA =
+  "当前阶段 x / 5 = 五级标尺（构思 → 已做出首版 → 内部提交 / 上线 → 首位实际使用 → 首笔付费）里第一个未标记阶段的位置（0–5），不是已标记个数：跳着标记（只标了后面的阶段）时，数字仍停在第一个空缺，下一阶段也是那个空缺。";
+
+export const PROVENANCE_SPECS: Record<string, ProvenanceSpec> = {
+  weekSummary: {
+    kind: "派生值",
+    values: `【派生值】本周大数字、旁边的推进判定句、四格汇总与页签上的「+N」；【原始记录】底下的推进记录与阶段日期行。${NO_INFERENCE}`,
+    source: `${RAW_SOURCE}本周窗口 = 本周一至周日（含两端）。`,
+    formula:
+      "本周新增 = 日期落在本周一至周日内的推进记录条数（页签「+N」是同一个数，只在本周大于 0 时显示；阶段标记不进这个数）。判定句：累计事件为 0 显示「从第一个里程碑开始滚」，否则本周大于 0 为「✓ 本周已经推进了」、等于 0 为「○ 本周还没记产出」。累计里程碑 + 产出 = 推进记录行数 + 阶段日期行数；已达成阶段 = 阶段日期行数；推进记录 = 记录行数；有记录的周 = 积累曲线里当周新增大于 0 的周数（曲线窗口见曲线自己的说明）。",
+    missing:
+      "没记下的产出就是没有，不补、不估。未来日期的记录照样计入总数（落在周一至周日内也计入本周），但本周之后的周不进曲线，所以「有记录的周」可能少于实际有记录的周；重复行在手动清理前仍计入每一个总数（见重复记录对账）。",
+  },
+  weekProject: {
+    kind: "派生值＋计划值",
+    values:
+      "【原始记录】项目名；【计划值】自己填写的下一里程碑；【派生值】本周条数徽章、未填里程碑时顶替显示的下一阶段、当前阶段 x / 5。",
+    source: `${RAW_SOURCE}本卡只数这一个项目的行。`,
+    formula: `本周 +N = 该项目日期在本周一至周日内的推进记录条数，为 0 显示「○ 本周暂无产出」。${STAGE_POSITION_FORMULA}下一里程碑优先显示填写的计划值；没填才显示下一阶段名，五级全标则显示「五个阶段已全部达成」。`,
+    missing:
+      "下一里程碑没填时显示的是标尺派生值、不是你定的计划（值后标了【派生值】）；本周为 0 只说明本周没记下记录，不区分没推进与忘了记。",
+  },
+  thisWeekEntries: {
+    kind: "原始记录＋派生值",
+    values:
+      "【原始记录】每条的产出描述、日期、证据与备注（原样显示）；【派生值】「本周共 N 条」的条数、日期旁的星期与「今天」标记。",
+    source: `${RAW_SOURCE}本节只取日期在本周一至周日内的推进记录。`,
+    formula:
+      "按记录编号从大到小排（写入顺序新 → 旧，不是按记录日期排序），这里最多列最近写入的 5 条；「最近」指写入次序，补记的旧日期记录会排在前面。证据整串是无空格的 http(s):// 链接才做成可点链接，否则按纯文本显示。",
+    missing:
+      "本周超过 5 条时其余条数会写明、要去推进账本看全；备注可选，没填就不显示；证据不抓取不核验，链接打不打得开页面不知道（未知）。",
+  },
+  chart: {
+    kind: "派生值",
+    values: `【派生值】两条累计线、当周 +N、纵轴刻度与图例条数；【原始记录】底下的推进记录日期与阶段日期。${NO_INFERENCE}`,
+    source: `${RAW_SOURCE}曲线窗口 = 最早一个事件所在周到本周，逐周一点，最多 520 周。`,
+    formula:
+      "事件按其记录日期所在的周一分桶，两条线各数各的、分别累计：实线 = 推进记录条数，虚线 = 阶段日期行数；+N 是当周新增，只在新增大于 0 的周标注。纵轴从 0 到两线累计的最大值（中线刻度四舍五入），横轴按周序等距、首尾标那周的周一日期。撤销阶段标记会删掉那一行，虚线随之回落；删推进记录同理回落。同一周内哪天发生不区分。",
+    missing:
+      "没有新增的周两条线都走平，不补数据。本周之后的未来周不画（但总数含未来日期的记录，所以曲线末端可能低于上方总数）；全部事件都在未来周时曲线为空、会显示「还没有记录」的空态文案，尽管总数不是 0。最早事件距今超过 520 周时只画从最早起的 520 周，可能到不了本周。重复行清理前照样进曲线。",
+  },
+  projectCard: {
+    kind: "原始记录＋计划值＋派生值",
+    values:
+      "【原始记录】项目名与备注；【计划值】自己填写的下一里程碑；【派生值】阶段徽章、标尺摘要行、推进记录条数、本周条数、最近一条日期，未填里程碑时顶替的下一阶段也是派生值。",
+    source: `${RAW_SOURCE}本卡只数这一个项目的行；项目按创建编号从小到大排。`,
+    formula: `${STAGE_POSITION_FORMULA}推进记录条数 = 该项目全部记录行（含未来日期与重复行）；本周 +N 只数日期在本周一至周日内的；「最近一条」是该项目记录的最大日期，不是最近写入的那条。下一里程碑优先显示计划值，没填则显示下一阶段名，五级全标显示「五个阶段已走完」。`,
+    missing:
+      "备注与下一里程碑都可选，没填就不显示或按标尺顶替（值后标了值别）；没有记录时不显示「最近一条」；项目名不查重复，同名项目可以并存、靠编号区分。",
+  },
+  stageRuler: {
+    kind: "原始记录＋派生值",
+    values:
+      "【原始记录】每级标下的达成日期（自报，不要求证据）；【派生值】✓ 已达成 / ○ 未达成；阶段名与灰色提示是写死的五级定义，不是数据。",
+    source: RAW_SOURCE,
+    formula:
+      "某级有日期行就是「✓ 已达成」并显示该日期，没有就是「○ 未达成」加定义提示。每级独立、顺序不强制，可以跳着标；改日期只改这一级（若该级存有重复行，改的是最早写入的一行，而页面显示的是最晚写入一行的日期）；撤销只删一行，重复行要逐次撤销。标记或撤销不产生推进记录，只动曲线的虚线。",
+    missing:
+      "未标记一律按未达成显示，不区分没做到与忘了标；日期可以填未来，服务端只校验格式、不校验是否合理；阶段达成没有证据字段，页面无从核验（未知）。",
+  },
+  ledger: {
+    kind: "原始记录＋派生值",
+    values:
+      "【原始记录】每条的产出描述、日期、证据、备注与所属项目名；【派生值】「共 N 条」、日期分组标题、星期与「今天」标记。",
+    source: `${RAW_SOURCE}账本是全部推进记录，筛选只在页面内按项目编号过滤。`,
+    formula:
+      "共 N 条 = 当前筛选后的条数。排序按记录编号从大到小（写入顺序新 → 旧，不是按记录日期排序），相邻同日期的合并成一组，所以补记会让同一天出现多组、旧日期也可能排在新日期前面。「今天」= 记录日期等于服务端的今天（America/Los_Angeles）。证据整串是无空格的 http(s):// 链接才做成可点链接，否则纯文本。",
+    missing:
+      "备注可选；证据不抓取不核验。正常删项目会连记录一起删，若库里仍有无主记录，项目名显示「（已删除项目）」。没记下的产出不在账本里，页面无从知道（未知）。",
+  },
+  reconciliation: {
+    kind: "派生值",
+    values:
+      "【派生值】重复组数、每组 ×N 与记录编号；【原始记录】组里列出的项目名、日期、产出描述、证据与阶段日期。",
+    source: RAW_SOURCE,
+    formula:
+      "产出的身份 = 项目 + 日期 + 产出描述 + 证据（备注不算在内），阶段的身份 = 项目 + 阶段；同一身份存有不止一行就成一组，×N 是行数，# 是记录编号。现在的保存路径原子防重、不会再写出同身份的新行；这里列的是库里现存的重复行。匹配是保存时去首尾空格后的精确相同，描述或证据差一个字就不算重复。",
+    missing:
+      "重复行不自动删除或合并，清理前仍计入所有总数、本周条数与曲线；哪一行该留页面不知道（未知），由你逐条删或逐次撤销。",
+  },
+  addProgress: {
+    kind: "原始记录（写入规则）",
+    values:
+      "填进去的项目、日期、产出描述、证据、备注都是【原始记录】；「已经记过一次」的重复拒绝是【派生值】判定。",
+    source: "全部手动填写，没有外部来源；日期默认填服务端的今天（America/Los_Angeles），可改。",
+    formula:
+      "证据必填，没有证据存不进去。同一项目 + 同一日期 + 相同产出描述 + 相同证据（去首尾空格后精确相同，备注不算）判为重复、拒绝再记，同一成果只累计一次；差一个字就是另一条。备注里的投入时长永不折算成进度或分数。日期只校验 YYYY-MM-DD 格式，可以补记过去，也可以填未来（未来日期照样计入总数）。",
+    missing: "证据真伪不核验、链接不抓取；不填备注没有影响，备注不参与任何统计。",
+  },
+  addProject: {
+    kind: "原始记录＋计划值",
+    values: "【原始记录】项目名与备注；【计划值】下一里程碑。",
+    source: "全部手动填写，没有外部来源，也不从任何仓库或账号导入项目。",
+    formula:
+      "新项目的阶段标尺全空（阶段 0 / 5），不会自动标「构思」；项目名不查重复，同名可以并存、靠编号区分；各项目标尺各记各的，互不折算、没有跨项目评分。",
+    missing: "备注与下一里程碑都可选；里程碑没填时，卡片上按阶段标尺显示下一阶段并标【派生值】。",
+  },
+  forbidden: {
+    kind: "权限状态",
+    values: "【派生值】无权查看这一判定本身；本页不含任何原始记录。",
+    source:
+      "服务端 getDashboard 的所有者门：访问身份不是所有者（含未登录）时直接返回空总览加无权标记，根本不读数据库。",
+    formula: "是所有者才返回数据；不是就整页换成本提示。没有访客、只读或分享例外，写入与删除接口用同一道门。",
+    missing: "数据是否存在、有多少，一概不返回（对当前身份未知）；页面也不显示身份细节。",
+  },
+  loadError: {
+    kind: "加载状态",
+    values: "【派生值】加载失败这一状态；失败时本页不显示任何记录或数字。",
+    source: "只读接口 getDashboard 的请求结果：请求出错、或没有返回数据。",
+    formula:
+      "服务端内部失败只抛一个固定类别，页面只显示固定的「加载失败」，不显示上游错误原文；「重试」是重新请求同一个只读接口，不写任何数据。出错时整页换成失败提示，不拿缓存的旧数据冒充新数据。",
+    missing: "失败原因（网络还是服务端）页面不知道（未知）；失败期间数据是否变化也无从确认。",
+  },
+};
+
+export function provenanceLines(spec: ProvenanceSpec, missingNow?: string): string[] {
+  const lines = [
+    `值别：${spec.values}`,
+    `来源：${spec.source}`,
+    `公式/假设：${spec.formula}`,
+    `缺失项：${spec.missing}`,
+  ];
+  if (missingNow) lines.push(`当前缺失：${missingNow}`);
+  return lines;
+}
+
+export function provenanceSummary(spec: ProvenanceSpec): string {
+  return `来源、公式与缺失项 · 【${spec.kind}】`;
+}
+
+function ProvenanceNote({ id, missingNow }: { id: string; missingNow?: string }) {
+  const spec = PROVENANCE_SPECS[id];
+  if (!spec) return null;
+  return (
+    <details className="provenance-note" data-provenance={id}>
+      <summary>{provenanceSummary(spec)}</summary>
+      <ul>
+        {provenanceLines(spec, missingNow).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /* ---------------- accumulation chart ---------------- */
 
 function AccumulationChart({ series }: { series: WeekPoint[] }) {
@@ -238,6 +409,8 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
   });
 
   const dateByStage = new Map(project.stages.map((s) => [s.stage, s.date]));
+  const unmarked = STAGE_ORDER.filter((s) => !dateByStage.has(s));
+  const duplicateStageRows = project.stages.length - dateByStage.size;
 
   return (
     <div>
@@ -372,6 +545,19 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
       {saveFailed || setStage.isError || clearStage.isError ? (
         <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败：阶段记录没有变动，请重试。</p>
       ) : null}
+      <ProvenanceNote
+        id="stageRuler"
+        missingNow={
+          [
+            unmarked.length > 0
+              ? `未标记：${unmarked.map((s) => STAGE_LABEL[s]).join("、")}（没做到还是忘了标，页面不知道）`
+              : null,
+            duplicateStageRows > 0 ? `这个项目存有 ${duplicateStageRows} 行重复阶段日期，仍计入阶段总数` : null,
+          ]
+            .filter(Boolean)
+            .join("；") || "无（五级都标了日期）"
+        }
+      />
     </div>
   );
 }
@@ -465,6 +651,9 @@ function ProjectCard({
         <span className="text-[var(--dim)]">下一里程碑：</span>
         {project.nextMilestone ??
           (allDone ? "五个阶段已走完 — 下一步由你定义" : STAGE_LABEL[project.nextStage as StageKey])}
+        <span className="ml-1.5 text-xs text-[var(--faint)]">
+          {project.nextMilestone ? "【计划值】" : "【派生值】"}
+        </span>
       </p>
       <p className="tnum mt-1 text-sm text-[var(--dim)]">
         推进记录 {project.entryCount} 条
@@ -576,6 +765,19 @@ function ProjectCard({
           删除失败：项目、阶段日期与推进记录都还完整保留，一条也没有删掉。点「确认删除项目」可直接重试。
         </p>
       ) : null}
+      <ProvenanceNote
+        id="projectCard"
+        missingNow={
+          [
+            project.note ? null : "备注未填",
+            project.nextMilestone ? null : "下一里程碑未填（上面显示的是标尺派生值）",
+            project.entryCount === 0 ? "还没有推进记录" : null,
+            project.stages.length === 0 ? "还没有阶段标记" : null,
+          ]
+            .filter(Boolean)
+            .join("；") || "无已知的（没记下的推进页面无从知道）"
+        }
+      />
     </section>
   );
 }
@@ -713,6 +915,7 @@ function AddProgressForm({
       >
         {add.isPending ? "保存中…" : "＋ 记入账本"}
       </button>
+      <ProvenanceNote id="addProgress" />
     </form>
   );
 }
@@ -740,7 +943,10 @@ function EntryCard({ row, today }: { row: EntryRow; today: string }) {
           {row.projectName}
         </span>
       </div>
-      <p className="mt-1.5 text-sm text-[var(--dim)]">{formatDay(row.date, today)}</p>
+      <p className="mt-1.5 text-sm text-[var(--dim)]">
+        {formatDay(row.date, today)}
+        <span className="ml-1.5 text-xs text-[var(--faint)]">【原始记录】</span>
+      </p>
       <p className="mt-2 break-words text-sm">
         <span className="text-[var(--dim)]">证据：</span>
         {isUrl(row.evidence) ? (
@@ -814,6 +1020,23 @@ function Ledger({ data, projectFilter, onFilterChange }: { data: Dashboard; proj
         </select>
         <p className="tnum text-sm text-[var(--dim)]">共 {filtered.length} 条</p>
       </div>
+      <ProvenanceNote
+        id="ledger"
+        missingNow={
+          [
+            data.entries.length === 0 ? "账本还是空的" : null,
+            projectFilter !== "all" ? `当前只看一个项目（全部共 ${data.entries.length} 条）` : null,
+            data.entries.some((e) => e.projectName === "(已删除项目)")
+              ? `${data.entries.filter((e) => e.projectName === "(已删除项目)").length} 条记录的项目已不存在`
+              : null,
+            filtered.some((e) => !e.note)
+              ? `${filtered.filter((e) => !e.note).length} 条没填备注（可选，不影响统计）`
+              : null,
+          ]
+            .filter(Boolean)
+            .join("；") || "无已知的（没记下的产出页面无从知道）"
+        }
+      />
       {data.entries.length === 0 ? (
         <p className="mt-6 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--dim)]">
           账本还是空的。用上面的「记一条产出」记下第一个项目的第一次推进。
@@ -930,6 +1153,7 @@ function AddProjectForm() {
       >
         ＋ 添加项目
       </button>
+      <ProvenanceNote id="addProject" />
     </form>
   );
 }
@@ -969,6 +1193,9 @@ export function App() {
             <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
               这里记录的是所有者的自有产品推进账本，当前访问身份无权查看，也不能写入或删除任何记录。
             </p>
+            <div className="mx-auto max-w-sm text-left">
+              <ProvenanceNote id="forbidden" missingNow="数据是否存在、有多少，对当前身份未知" />
+            </div>
           </div>
         </main>
       </div>
@@ -1030,6 +1257,10 @@ export function App() {
                 </li>
               ))}
             </ul>
+            <ProvenanceNote
+              id="reconciliation"
+              missingNow={`${data.reconciliation.length} 组重复行仍计入所有总数与曲线，未自动清理；哪一行该留页面不知道`}
+            />
           </section>
         ) : null}
 
@@ -1045,6 +1276,9 @@ export function App() {
             >
               重试
             </button>
+            <div className="mx-auto max-w-sm text-left">
+              <ProvenanceNote id="loadError" missingNow="失败原因未知；失败期间数据是否变化无从确认" />
+            </div>
           </div>
         ) : tab === "week" ? (
           <div>
@@ -1053,7 +1287,7 @@ export function App() {
                 <div>
                   <p className="tnum font-display text-6xl font-black leading-none">{data.totals.thisWeekCount}</p>
                   <p className="mt-2 text-sm text-[var(--dim)]">
-                    本周新增可验证产出（条）· {formatWeek(data.weekStart)}起
+                    本周新增可验证产出（条）【派生值】· {formatWeek(data.weekStart)}起
                   </p>
                 </div>
                 <p className="max-w-[180px] text-right text-sm leading-relaxed text-[var(--dim)]">
@@ -1077,14 +1311,37 @@ export function App() {
                   </div>
                 ))}
               </dl>
+              <ProvenanceNote
+                id="weekSummary"
+                missingNow={
+                  [
+                    data.projects.length === 0 ? "还没有项目" : null,
+                    data.totals.totalEntries === 0 ? "还没有推进记录" : null,
+                    data.totals.totalStagesReached === 0 ? "还没有阶段标记" : null,
+                    data.entries.filter((e) => e.date > data.today).length +
+                      data.projects.flatMap((p) => p.stages).filter((s) => s.date > data.today).length >
+                    0
+                      ? `${data.entries.filter((e) => e.date > data.today).length + data.projects.flatMap((p) => p.stages).filter((s) => s.date > data.today).length} 项记录日期在今天之后（计入总数，本周之后的周不进曲线）`
+                      : null,
+                    data.reconciliation.length > 0
+                      ? `${data.reconciliation.length} 组重复记录仍计入总数`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join("；") || "无已知的（没记下的产出页面无从知道）"
+                }
+              />
             </section>
 
             <section aria-label="本周各项目" className="mt-6">
               <h2 className="font-display text-xl font-bold">本周各项目</h2>
               {data.projects.length === 0 ? (
-                <p className="mt-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--dim)]">
-                  还没有任何项目。去「项目」添加第一个自有产品 / 项目，账本从那里开始。
-                </p>
+                <div className="mt-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6">
+                  <p className="text-center text-sm text-[var(--dim)]">
+                    还没有任何项目。去「项目」添加第一个自有产品 / 项目，账本从那里开始。
+                  </p>
+                  <ProvenanceNote id="weekProject" missingNow="还没有项目，本节没有可数的行" />
+                </div>
               ) : (
                 <div className="mt-3 space-y-3">
                   {data.projects.map((p) => (
@@ -1105,11 +1362,27 @@ export function App() {
                         <span className="text-[var(--dim)]">下一里程碑：</span>
                         {p.nextMilestone ??
                           (p.nextStage ? STAGE_LABEL[p.nextStage] : "五个阶段已全部达成 ✓")}
+                        <span className="ml-1.5 text-xs text-[var(--faint)]">
+                          {p.nextMilestone ? "【计划值】" : "【派生值】"}
+                        </span>
                       </p>
                       <p className="tnum mt-1 text-xs text-[var(--faint)]">
                         当前阶段 {p.currentStageIndex} / {STAGE_ORDER.length}
                         {p.nextStage ? ` · 下一阶段「${STAGE_LABEL[p.nextStage]}」` : ""}
                       </p>
+                      <ProvenanceNote
+                        id="weekProject"
+                        missingNow={
+                          [
+                            p.thisWeekCount === 0 ? "本周没有记下产出（没推进还是忘了记，页面不知道）" : null,
+                            p.nextMilestone ? null : "下一里程碑未填（上面显示的是标尺派生值）",
+                            p.entryCount === 0 ? "还没有推进记录" : null,
+                            p.stages.length === 0 ? "还没有阶段标记" : null,
+                          ]
+                            .filter(Boolean)
+                            .join("；") || "无已知的"
+                        }
+                      />
                     </section>
                   ))}
                 </div>
@@ -1138,6 +1411,14 @@ export function App() {
                     </button>
                   </div>
                 ) : null}
+                <ProvenanceNote
+                  id="thisWeekEntries"
+                  missingNow={
+                    data.thisWeekEntries.length > 5
+                      ? `本周共 ${data.thisWeekEntries.length} 条，这里只列最近写入的 5 条，其余 ${data.thisWeekEntries.length - 5} 条在推进账本`
+                      : "无（本周条数全列在这里；证据是否有效页面不知道）"
+                  }
+                />
               </section>
             ) : null}
 
@@ -1147,6 +1428,30 @@ export function App() {
                 <div className="mt-2">
                   <AccumulationChart series={data.series} />
                 </div>
+                <ProvenanceNote
+                  id="chart"
+                  missingNow={
+                    [
+                      data.series.length === 0 && data.totals.totalEvents > 0
+                        ? "记录全在未来周，曲线为空（上面的空态文案不代表没有记录）"
+                        : null,
+                      data.series.length === 0 && data.totals.totalEvents === 0 ? "还没有任何事件可画" : null,
+                      data.series.filter((w) => w.newCount === 0).length > 0
+                        ? `窗口里有 ${data.series.filter((w) => w.newCount === 0).length} 周没有新增（走平，未补数据）`
+                        : null,
+                      data.entries.filter((e) => e.date > data.today).length +
+                        data.projects.flatMap((p) => p.stages).filter((s) => s.date > data.today).length >
+                      0
+                        ? "有未来日期的记录：本周之后的周不画，曲线末端可能低于上方总数"
+                        : null,
+                      data.reconciliation.length > 0
+                        ? `${data.reconciliation.length} 组重复记录仍在曲线里`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join("；") || "无已知的"
+                  }
+                />
               </div>
             </section>
           </div>
@@ -1159,9 +1464,12 @@ export function App() {
               ))}
             </div>
             {data.projects.length === 0 ? (
-              <p className="mt-4 text-center text-sm text-[var(--dim)]">
-                还没有项目。点上面的「＋ 新增项目」添加第一个 — 名称、当前阶段、下一里程碑都从它开始。
-              </p>
+              <div className="mt-4">
+                <p className="text-center text-sm text-[var(--dim)]">
+                  还没有项目。点上面的「＋ 新增项目」添加第一个 — 名称、当前阶段、下一里程碑都从它开始。
+                </p>
+                <ProvenanceNote id="projectCard" missingNow="还没有项目，本页没有可数的行" />
+              </div>
             ) : null}
           </div>
         ) : (

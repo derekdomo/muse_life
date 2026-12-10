@@ -912,3 +912,14 @@ details.game-panel > section { margin-top: 10px; }
    summaries and the readiness fold （展开/收起 text) keep theirs. */
 :is(.week-review-previous > summary, .strength-details-fold > summary, .acwr-method-summary, .sleep-debt-method-summary, .month-review-method-summary, .workout-recent-fold > summary, .game-rules-fold > summary, .trends-daily-summary, .history-fold-summary, .game-fold-summary)::after { content: "▸"; flex: 0 0 auto; margin-left: auto; font-size: 12px; }
 details[open] > :is(.acwr-method-summary, .sleep-debt-method-summary, .month-review-method-summary, .trends-daily-summary, .history-fold-summary, .game-fold-summary)::after, :is(.week-review-previous[open], .strength-details-fold[open], .workout-recent-fold[open], .game-rules-fold[open]) > summary::after { content: "▾"; }
+
+/* L2.1 provenance notes: collapsed text label (kind in words, never
+   colour alone), 44px touch target, inherits the panel's colours so
+   dark panels and light panels both stay readable. */
+.provenance-note { margin-top: 10px; color: inherit; }
+.provenance-note > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; font-weight: 750; list-style: none; }
+.provenance-note > summary::-webkit-details-marker { display: none; }
+.provenance-note > summary::after { content: "▾"; margin-left: auto; font-size: 12px; }
+.provenance-note[open] > summary::after { content: "▴"; }
+.provenance-note ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 5px; font-size: 12px; line-height: 1.6; opacity: .88; }
+.provenance-note li { overflow-wrap: anywhere; }

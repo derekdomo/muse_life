@@ -6,8 +6,9 @@
 // (no database, no mutation, no personal data — the real app.db is
 // never opened):
 //   1. Interactive inventory: every interactive element in the client
-//      is a native button/input/select (no links, no textarea, no
-//      summary/details, no custom clickable/focusable controls), and
+//      is a native button/input/select or details/summary (the L2.1
+//      provenance notes, 2026-12-10; no links, no textarea, no
+//      custom clickable/focusable controls), and
 //      the global :focus-visible ring covers all of those plus the
 //      element kinds that could appear later (a/textarea/summary/
 //      [tabindex]/[role=button]/[role=tab]).
@@ -90,9 +91,13 @@ function runChecks(appSrc, cssSrc) {
   out["inventory: native buttons/inputs/selects present"] =
     count(appSrc, "<button") >= 20 && count(appSrc, "<input") >= 8 &&
     count(appSrc, "<select") >= 5;
-  out["inventory: no links, textarea, details/summary"] =
+  // L2.1 (2026-12-10) added native details/summary provenance notes;
+  // summary is in the global :focus-visible rule above, so the ring
+  // covers them. Links/textarea still do not exist.
+  out["inventory: no links or textarea; details/summary are native"] =
     !/<a[\s>]/.test(appSrc) && !appSrc.includes("<textarea") &&
-    !appSrc.includes("<details") && !appSrc.includes("<summary");
+    appSrc.includes("<details") && appSrc.includes("<summary") &&
+    !!focusRule && focusRule.selectors.includes("summary:focus-visible");
   out["inventory: no custom clickable/focusable controls"] =
     !appSrc.includes("tabIndex") && !appSrc.includes('role="button"') &&
     !/<(div|span|li|p|section|article)\b[^>]*onClick/.test(appSrc) &&

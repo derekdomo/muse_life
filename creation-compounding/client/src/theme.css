@@ -82,3 +82,44 @@ summary:focus-visible,
 button:disabled {
   cursor: not-allowed;
 }
+
+/* L2.1: the expandable 「来源、公式与缺失项」 note beside every
+   conclusion surface. The value class (【原始记录】/【派生值】/…) is
+   text in the summary itself, never colour alone; the summary keeps a
+   44px touch target and the global :focus-visible ring above. */
+.provenance-note {
+  margin-top: 10px;
+  color: var(--dim);
+}
+.provenance-note > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  list-style: none;
+}
+.provenance-note > summary::-webkit-details-marker {
+  display: none;
+}
+.provenance-note > summary::after {
+  content: "▾";
+  margin-left: auto;
+  font-size: 12px;
+}
+.provenance-note[open] > summary::after {
+  content: "▴";
+}
+.provenance-note ul {
+  margin: 0 0 6px;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.provenance-note li {
+  overflow-wrap: anywhere;
+}
