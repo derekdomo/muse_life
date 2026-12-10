@@ -334,7 +334,7 @@ check("ingest normalizes before building", src.includes("const normalization = n
 check("ingest gates on normalization failure", src.includes("if (!normalization.ok)"));
 check("gate preserves prior data and says so", src.includes("已保留上次成功数据，修正后可重新更新"));
 check("gate returns the typed issue", src.includes("issue: normalization.issue"));
-check("ingest failure branch returns issue:null", src.includes('return { ok: false, savedMonths: 0, issue: null };'));
+check("ingest failure branch returns issue:null", src.includes('return { access: "granted", ok: false, savedMonths: 0, issue: null };'));
 check("buildDashboard latestRaw is the normalized latest month", src.includes("const latestRaw = normalizedMonths.at(-1);"));
 check("buildDashboard no longer re-sorts raw months for latestRaw", !src.includes("const latestRaw = [...rawMonths]"));
 check("aggregateMonths consumes the normalized selection", src.includes("function aggregateMonths(\n  normalizedMonths: NormalizedMonth[],"));

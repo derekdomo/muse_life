@@ -409,8 +409,8 @@ check("wiring: the feed is written from all three publish legs (full / finalize 
   && actionsSrc.includes('recordTxReviewRows(ctx, txns, "upsert")'));
 check("wiring: rule actions are owner-gated before any write",
   actionsSrc.includes("saveCategoryRule: defineAction({") && actionsSrc.includes("deleteCategoryRule: defineAction({")
-  && actionsSrc.includes('if (!isOwner(ctx)) return { ok: false, issue: "forbidden", rule: null }')
-  && actionsSrc.includes('if (!isOwner(ctx)) return { ok: false, issue: "forbidden", deleted: false }'));
+  && actionsSrc.includes('if (!isOwner(ctx)) return { access: accessForIssue("forbidden"), ok: false, issue: "forbidden", rule: null }')
+  && actionsSrc.includes('if (!isOwner(ctx)) return { access: accessForIssue("forbidden"), ok: false, issue: "forbidden", deleted: false }'));
 const schemaSrc = readFileSync(join(APP_DIR, "server/src/schema.ts"), "utf8");
 const migration = readFileSync(join(APP_DIR, "drizzle/0010_add_tx_review_queue.sql"), "utf8");
 check("wiring: schema + migration carry both F3.5 tables, merchant unique, pure CREATE TABLE",

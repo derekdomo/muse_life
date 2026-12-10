@@ -10007,3 +10007,13 @@
 - 局限：旧快照只有 ≤14 晚时睡眠基线多半不足 14 个有效晚，睡眠组件诚实缺失、可用权重下降，直到下一次真实同步带回 35 晚；新鲜度以快照 read-start 年龄计，>24h 封顶中属明示保守口径；训练负荷无自有 coverage 字段；晨检 handler upsert 以源码钉住+生产函数实跑，未以 owner 实点；审计无 owner viewer，真实数据目视以用户本人打开为准。H1.1–H1.8 仅标实现方交付，非 PM 验收。
 - 顺延：L0.3/L0.5、L1.1–L1.5 其他 app 外部源、H-FRESH-001 余项等，因本轮同 app 高复杂度构建顺延至后续轮次；需用户拍板/所有权在他人条目不动。
 - 回滚：反向应用本轮 diff 并删 DATA-PLAN 追加章与新验证器；无 migration、无数据回滚，加法字段旧代码可忽略；注意若快照已按 35 晚同步，回滚须同时保留 max(35) 或等下一次旧口径同步，否则旧 schema 整包拒绝该快照（保留更旧快照）。
+
+## 2026-12-10 04:55 PST plans-sync（muse_life）：L0.3/L0.5 space-2 + space-3 切片
+
+- 任务与队列：基线 `a7c426cd80ba262323eb8f794b95bcc762281946`，pull 后 0 新提交、无新 PM 评审（PM 仍按 PAUSE-LIFE-PM-001 暂停）；接上一轮顺延的 P0 L0.3/L0.5，先做看房（space-2）与财务总览（space-3）。muse_incubator 未碰。
+- 改了什么：space-2 全部写/触发 action 无权限均为稳定 `status: "forbidden"`，`initializeReport`/`ingestResearch` 加法补全 typed status，守卫在 DB/spawn 前，公开读继续服务端裁剪 owner 字段；研究失败自由文本丢弃、只落固定类别文案，存量刷新消息经白名单，agent 不可用异常不外泄。space-3 线上 19 个 action 全部有 typed 权限状态（14 个响应新增 `access: granted|forbidden`，既有 guest_denied/refresh enum 保留），无权限在私密读写/spawn/fetch 前拒绝，URL/finalize/disk 不再记 attempt 行，daily forbidden 不回显 caller 日期，summary 区分 forbidden 与已授权空数据；仓库现有 14 个 action 中 11 个响应同契约回灌。两 app 授权语义、业务口径、公式、刷新状态机、schema/migration 与 UI 结构未改；未触发真实刷新/同步，未写真实数据。
+- 涉及文件：house-hunting/server/src/actions.ts、client/src/theme.css、DATA-PLAN.md、新增 validate-l0-access-errors.mjs；weekly-finance/server/src/actions.ts、client/src/theme.css、DATA-PLAN.md、新增 validate-l0-access-errors.mjs，契约必要处同步 validate-arch-daily-spend.ts、validate-monthly-facts.mjs、validate-tx-review.mjs。未提交 app.db、.env、密钥或真实个人/财务数据；新增行敏感扫描零命中（合成夹具除外）。
+- 验证证据：space-2 构建审计 pass、typecheck 通过，仓库副本 `bun validate-l0-access-errors.mjs` PASS（5 action 权限矩阵、typed forbidden 零 db/spawn、公开读裁剪、固定错误文案、L0.5 扫描、3/3 变异翻转）。space-3 构建方验证 46/46、typecheck 与相关回归通过、审计 pass；仓库验证器 73/73（14 action guest 实跑零 db/spawn/fetch/invalidation、granted-empty、L0.5 扫描、4 项变异翻转），32 个既有验证器全过。仓库 finance typecheck 仍有改前基线相同的 13 个 recurringCharges.ts 既有错误，actions.ts 零错误，如实保留不称全绿。
+- 局限：L0.3/L0.5 不整项勾选——space-4/space-6 尚未以本轮验证器全量审计；space-3 仓库仍只有 14 个 action，5 个线上独有 action（probe/stage/finalize/disk/observations 类别）未回灌，本轮未凭空重建。权限运行证据为真实 handler + 双替身/内存 DB，未制造真实浏览器身份会话；L0.5 为源码模式审计与固定文案钉住，非平台日志采样；owner 实机以本人打开为准。仅实现方交付，非 PM 验收。
+- 顺延：L0.3/L0.5 space-4/space-6、L1.1–L1.5 其他 app 外部源、H-FRESH-001 余项等，因本轮双 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
+- 回滚：反向应用本轮 diff 并删两份新验证器与 DATA-PLAN 追加章；无 migration、无数据回滚，加法响应字段旧调用方可忽略。

@@ -1283,6 +1283,18 @@ type HoldingInput = z.infer<typeof holdingInputSchema>;
 type PlaidTransaction = z.infer<typeof plaidTransactionSchema>;
 type TransactionCoverage = z.infer<typeof transactionCoverageSchema>;
 
+// L0.3: one typed permission state for responses that previously
+// exposed only ok/issue/counts. This is presentation of the
+// existing gates, never a second authorization decision:
+// isOwner / isOwnerOrSyncChannel below remain the only gates, and
+// getDashboard / getRefreshObservations keep owner|guest_denied
+// while refreshFinanceData keeps its status enum.
+const accessStateSchema = z.enum(["granted", "forbidden"]);
+
+function accessForIssue(issue: string | null | undefined): z.infer<typeof accessStateSchema> {
+  return issue === "forbidden" ? "forbidden" : "granted";
+}
+
 const refreshResponse = z.object({
   ok: z.boolean(),
   status: z.enum(["started", "already_running", "error", "forbidden"]),
@@ -1290,6 +1302,7 @@ const refreshResponse = z.object({
 });
 
 const ingestResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   savedMonths: z.number(),
   issue: z.string().nullable().default(null),
@@ -1327,6 +1340,7 @@ const ingestArchNetWorthRequest = z.object({
 });
 
 const ingestArchNetWorthResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   issue: z.string().nullable(),
   rows: z.number().int().nonnegative(),
@@ -1423,6 +1437,7 @@ const ingestArchDailySpendRequest = z.object({
 });
 
 const ingestArchDailySpendResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   issue: z.string().nullable(),
   days: z.number().int().nonnegative(),
@@ -1454,6 +1469,7 @@ function dailySpendFailure(
   chunksExpected = 0,
 ): IngestArchDailySpendResult {
   return {
+    access: accessForIssue(issue),
     ok: false,
     issue,
     days: 0,
@@ -1567,6 +1583,7 @@ const ingestArchDailyIncomeRequest = z.object({
 });
 
 const ingestArchDailyIncomeResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   issue: z.string().nullable(),
   days: z.number().int().nonnegative(),
@@ -1591,6 +1608,7 @@ function dailyIncomeFailure(
   chunksExpected = 0,
 ): IngestArchDailyIncomeResult {
   return {
+    access: accessForIssue(issue),
     ok: false,
     issue,
     days: 0,
@@ -1648,6 +1666,7 @@ const ingestArchDailyInvestRequest = z.object({
 });
 
 const ingestArchDailyInvestResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   issue: z.string().nullable(),
   days: z.number().int().nonnegative(),
@@ -1657,7 +1676,7 @@ const ingestArchDailyInvestResponse = z.object({
 type IngestArchDailyInvestResult = z.infer<typeof ingestArchDailyInvestResponse>;
 
 function dailyInvestFailure(issue: string): IngestArchDailyInvestResult {
-  return { ok: false, issue, days: 0, readBackVerified: false };
+  return { access: accessForIssue(issue), ok: false, issue, days: 0, readBackVerified: false };
 }
 
 // Submitted-days vs server-recompute comparison, shared by the
@@ -1893,6 +1912,7 @@ async function ingestDailySpendChunk(
     if (chunkPayloadsEquivalent(sameIndex, chunkPayload)) {
       const received = new Set(staged.map((prior) => prior.chunkIndex)).size;
       return {
+        access: accessForIssue(null),
         ok: true,
         issue: null,
         days: days.length,
@@ -1915,6 +1935,7 @@ async function ingestDailySpendChunk(
   if (!dailyDaysMatch(recomputed, days)) {
     await deleteBatch();
     return {
+      access: accessForIssue("daily_mismatch"),
       ok: false,
       issue: "daily_mismatch",
       days: 0,
@@ -1956,6 +1977,7 @@ async function ingestDailySpendChunk(
   }
   if (!readBackVerified) {
     return {
+      access: accessForIssue("read_back_mismatch"),
       ok: false,
       issue: "read_back_mismatch",
       days: 0,
@@ -1971,6 +1993,7 @@ async function ingestDailySpendChunk(
   }
   const received = new Set([...staged.map((prior) => prior.chunkIndex), chunkIndex]).size;
   return {
+    access: accessForIssue(null),
     ok: true,
     issue: null,
     days: days.length,
@@ -2087,6 +2110,7 @@ async function finalizeDailySpendBatch(
   if (!countsMatch || !totalsMatch || recomputed.fullCoverageStart !== args.fullCoverageStart) {
     await deleteBatch();
     return {
+      access: accessForIssue("finalize_mismatch"),
       ok: false,
       issue: "finalize_mismatch",
       days: 0,
@@ -2116,6 +2140,7 @@ async function finalizeDailySpendBatch(
   const published = await publishDailySpend(ctx, pulledAtMs, payload);
   if (!published.readBackVerified) {
     return {
+      access: accessForIssue(published.issue),
       ok: false,
       issue: published.issue,
       days: 0,
@@ -2135,6 +2160,7 @@ async function finalizeDailySpendBatch(
   await recordTxReviewRows(ctx, allTxns, "replace");
   await deleteBatch();
   return {
+    access: accessForIssue(null),
     ok: true,
     issue: null,
     days: payload.days.length,
@@ -2341,6 +2367,7 @@ async function ingestDailySpendIncremental(
   const published = await publishDailySpend(ctx, pulledAtMs, payload);
   if (!published.readBackVerified) {
     return {
+      access: accessForIssue(published.issue),
       ok: false,
       issue: published.issue,
       days: 0,
@@ -2359,6 +2386,7 @@ async function ingestDailySpendIncremental(
   // (best-effort, never affects the publish result).
   await recordTxReviewRows(ctx, txns, "upsert");
   return {
+    access: accessForIssue(null),
     ok: true,
     issue: null,
     days: mergedDays.length,
@@ -2580,6 +2608,7 @@ async function ingestDailyIncomeChunk(
     if (incomeChunkPayloadsEquivalent(sameIndex, chunkPayload)) {
       const received = new Set(staged.map((prior) => prior.chunkIndex)).size;
       return {
+        access: accessForIssue(null),
         ok: true,
         issue: null,
         days: days.length,
@@ -2600,6 +2629,7 @@ async function ingestDailyIncomeChunk(
   if (!incomeDaysMatch(recomputed, days)) {
     await deleteBatch();
     return {
+      access: accessForIssue("daily_mismatch"),
       ok: false,
       issue: "daily_mismatch",
       days: 0,
@@ -2641,6 +2671,7 @@ async function ingestDailyIncomeChunk(
   }
   if (!readBackVerified) {
     return {
+      access: accessForIssue("read_back_mismatch"),
       ok: false,
       issue: "read_back_mismatch",
       days: 0,
@@ -2656,6 +2687,7 @@ async function ingestDailyIncomeChunk(
   }
   const received = new Set([...staged.map((prior) => prior.chunkIndex), chunkIndex]).size;
   return {
+    access: accessForIssue(null),
     ok: true,
     issue: null,
     days: days.length,
@@ -2760,6 +2792,7 @@ async function finalizeDailyIncomeBatch(
   if (!countsMatch || !totalsMatch || recomputed.fullCoverageStart !== args.fullCoverageStart) {
     await deleteBatch();
     return {
+      access: accessForIssue("finalize_mismatch"),
       ok: false,
       issue: "finalize_mismatch",
       days: 0,
@@ -2789,6 +2822,7 @@ async function finalizeDailyIncomeBatch(
   const published = await publishDailyIncome(ctx, pulledAtMs, payload);
   if (!published.readBackVerified) {
     return {
+      access: accessForIssue(published.issue),
       ok: false,
       issue: published.issue,
       days: 0,
@@ -2804,6 +2838,7 @@ async function finalizeDailyIncomeBatch(
   }
   await deleteBatch();
   return {
+    access: accessForIssue(null),
     ok: true,
     issue: null,
     days: payload.days.length,
@@ -2988,6 +3023,7 @@ async function ingestDailyIncomeIncremental(
   const published = await publishDailyIncome(ctx, pulledAtMs, payload);
   if (!published.readBackVerified) {
     return {
+      access: accessForIssue(published.issue),
       ok: false,
       issue: published.issue,
       days: 0,
@@ -3002,6 +3038,7 @@ async function ingestDailyIncomeIncremental(
     };
   }
   return {
+    access: accessForIssue(null),
     ok: true,
     issue: null,
     days: mergedDays.length,
@@ -3094,7 +3131,7 @@ async function publishDailyInvest(
 }
 
 function archIngestFailure(issue: string): IngestArchNetWorthResult {
-  return { ok: false, issue, rows: 0, included: 0, missing: 0, totalMatches: false, readBackVerified: false };
+  return { access: accessForIssue(issue), ok: false, issue, rows: 0, included: 0, missing: 0, totalMatches: false, readBackVerified: false };
 }
 
 // F-ARCH-001·SAVE-1 version arbitration. The CURRENT version of
@@ -5463,17 +5500,20 @@ async function casSpawnTailState(
 // events[], stats{all, options, stocks}, by_ticker,
 // dividends_total, max_drawdown_pct, data_start, journal[].
 const saveTradingDataResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   generated_at: z.string().nullable(),
 });
 
 const appendTradingJournalResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   journal_count: z.number(),
   generated_at: z.string().nullable(),
 });
 
 const getTradingSummaryResponse = z.object({
+  access: accessStateSchema,
   generated_at: z.string().nullable(),
   current_total: z.number().nullable(),
   journal_count: z.number(),
@@ -5482,6 +5522,7 @@ const getTradingSummaryResponse = z.object({
 });
 
 const ingestTradingDataFromUrlResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   journal_count: z.number(),
   closed_count: z.number(),
@@ -5723,6 +5764,7 @@ async function buildTxReviewQueue(ctx: Ctx): Promise<TxReviewQueueView | null> {
 }
 
 const saveCategoryRuleResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   issue: z.string().nullable(),
   rule: z
@@ -5735,6 +5777,7 @@ const saveCategoryRuleResponse = z.object({
 });
 
 const deleteCategoryRuleResponse = z.object({
+  access: accessStateSchema,
   ok: z.boolean(),
   issue: z.string().nullable(),
   deleted: z.boolean(),
@@ -6959,7 +7002,7 @@ export const Actions = {
     async handler(ctx, args): Promise<z.infer<typeof ingestResponse>> {
       // Finance stays strictly owner: the identity check is
       // unchanged and no viewer-less channel is admitted here.
-      if (!isOwner(ctx)) return { ok: false, savedMonths: 0, issue: null };
+      if (!isOwner(ctx)) return { access: "forbidden", ok: false, savedMonths: 0, issue: null };
       // Generation binding + idempotency (F0.7), in order:
       //  1. Generation gate: a callback arriving while a refresh
       //     runs must echo the stored generation; a missing or
@@ -7032,7 +7075,7 @@ export const Actions = {
           incomingAsOf: args.success ? args.asOf : null,
         });
       const ignoredResult = (): z.infer<typeof ingestResponse> =>
-        ({ ok: args.success, savedMonths: 0, issue: null });
+        ({ access: "granted", ok: args.success, savedMonths: 0, issue: null });
       // F0.7 observability: exactly one result event per callback
       // that passed arrival recording. `detail` names the branch
       // that produced the outcome — a short code only.
@@ -7169,7 +7212,7 @@ export const Actions = {
           await recordIgnored("settle_superseded");
         }
         ctx.invalidateQueries();
-        return { ok: false, savedMonths: 0, issue: null };
+        return { access: "granted", ok: false, savedMonths: 0, issue: null };
       }
       // F0.3 gate: invalid calendar dates and conflicting same-day
       // snapshots are input problems. The stored payload and its asOf
@@ -7194,7 +7237,7 @@ export const Actions = {
           await recordIgnored("settle_superseded");
         }
         ctx.invalidateQueries();
-        return { ok: false, savedMonths: 0, issue: normalization.issue };
+        return { access: accessForIssue(normalization.issue), ok: false, savedMonths: 0, issue: normalization.issue };
       }
       const dashboard = buildDashboard(
         args.asOf,
@@ -7218,7 +7261,7 @@ export const Actions = {
           await recordIgnored("settle_superseded");
         }
         ctx.invalidateQueries();
-        return { ok: false, savedMonths: 0, issue: null };
+        return { access: "granted", ok: false, savedMonths: 0, issue: null };
       }
       // F3.3 additive: attach the future cash-flow forecast,
       // computed by the pure forecastCashFlow module from this
@@ -7248,7 +7291,7 @@ export const Actions = {
         // newer generation's data and this callback reports an
         // honest savedMonths=0.
         await recordIgnored("settle_superseded");
-        return { ok: true, savedMonths: 0, issue: null };
+        return { access: "granted", ok: true, savedMonths: 0, issue: null };
       }
       await recordObservation(ctx, {
         generation: incomingGeneration,
@@ -7256,7 +7299,7 @@ export const Actions = {
         outcome: "success_flag",
         detail: `saved_months:${dashboard.months.length}`,
       });
-      return { ok: true, savedMonths: dashboard.months.length, issue: null };
+      return { access: "granted", ok: true, savedMonths: dashboard.months.length, issue: null };
     },
   }),
 
@@ -7425,6 +7468,7 @@ export const Actions = {
       }
       if (Math.abs(total - args.total) > 0.01) {
         return {
+          access: accessForIssue("total_mismatch"),
           ok: false,
           issue: "total_mismatch",
           rows: rows.length,
@@ -7569,6 +7613,7 @@ export const Actions = {
         }
       }
       return {
+        access: accessForIssue(readBackVerified ? null : "read_back_mismatch"),
         ok: readBackVerified,
         issue: readBackVerified ? null : "read_back_mismatch",
         rows: rows.length,
@@ -7585,7 +7630,7 @@ export const Actions = {
     request: ingestArchDailySpendRequest,
     response: ingestArchDailySpendResponse,
     async handler(ctx, args): Promise<IngestArchDailySpendResult> {
-      if (!isOwnerOrSyncChannel(ctx)) return dailySpendFailure("forbidden", args.coverageStart ?? "", args.throughDate ?? "");
+      if (!isOwnerOrSyncChannel(ctx)) return dailySpendFailure("forbidden");
       // Chunk protocol dispatch: every leg passes the same write
       // gate above; staged chunks are never visible to any read
       // path, and only finalize publishes — through the same
@@ -7623,6 +7668,7 @@ export const Actions = {
       });
       if (!dailyDaysMatch(recomputed, submittedDays, args.fullCoverageStart)) {
         return {
+          access: accessForIssue("daily_mismatch"),
           ok: false,
           issue: "daily_mismatch",
           days: 0,
@@ -7665,6 +7711,7 @@ export const Actions = {
       // result above or below).
       if (published.readBackVerified) await recordTxReviewRows(ctx, txns, "replace");
       return {
+        access: accessForIssue(published.issue),
         ok: published.readBackVerified,
         issue: published.issue,
         days: payload.days.length,
@@ -7691,7 +7738,7 @@ export const Actions = {
     request: ingestArchDailyIncomeRequest,
     response: ingestArchDailyIncomeResponse,
     async handler(ctx, args): Promise<IngestArchDailyIncomeResult> {
-      if (!isOwnerOrSyncChannel(ctx)) return dailyIncomeFailure("forbidden", args.coverageStart ?? "", args.throughDate ?? "");
+      if (!isOwnerOrSyncChannel(ctx)) return dailyIncomeFailure("forbidden");
       const mode = args.mode ?? "full";
       if (mode === "chunk") return ingestDailyIncomeChunk(ctx, args);
       if (mode === "finalize") return finalizeDailyIncomeBatch(ctx, args);
@@ -7722,6 +7769,7 @@ export const Actions = {
       });
       if (!incomeDaysMatch(recomputed, submittedDays, args.fullCoverageStart)) {
         return {
+          access: accessForIssue("daily_mismatch"),
           ok: false,
           issue: "daily_mismatch",
           days: 0,
@@ -7758,6 +7806,7 @@ export const Actions = {
       if (published.issue === "stale_version") return dailyIncomeFailure("stale_version", args.coverageStart, args.throughDate);
       if (published.issue === "version_conflict") return dailyIncomeFailure("version_conflict", args.coverageStart, args.throughDate);
       return {
+        access: accessForIssue(published.issue),
         ok: published.readBackVerified,
         issue: published.issue,
         days: payload.days.length,
@@ -7811,9 +7860,9 @@ export const Actions = {
       };
       const published = await publishDailyInvest(ctx, pulledAtMs, payload);
       if (!published.readBackVerified) {
-        return { ok: false, issue: published.issue, days: 0, readBackVerified: false };
+        return { access: accessForIssue(published.issue), ok: false, issue: published.issue, days: 0, readBackVerified: false };
       }
-      return { ok: true, issue: null, days: payload.days.length, readBackVerified: true };
+      return { access: accessForIssue(null), ok: true, issue: null, days: payload.days.length, readBackVerified: true };
     },
   }),
 
@@ -7828,12 +7877,13 @@ export const Actions = {
     response: saveTradingDataResponse,
     async handler(ctx, args): Promise<z.infer<typeof saveTradingDataResponse>> {
       if (!isOwnerOrSyncChannel(ctx)) {
-        return { ok: false, generated_at: null };
+        return { access: "forbidden", ok: false, generated_at: null };
       }
       await writeTradingDataset(ctx, args.dataset);
       ctx.invalidateQueries();
       const generatedAt = args.dataset["generated_at"];
       return {
+        access: "granted",
         ok: true,
         generated_at: typeof generatedAt === "string" ? generatedAt : null,
       };
@@ -7852,7 +7902,7 @@ export const Actions = {
     response: appendTradingJournalResponse,
     async handler(ctx, args): Promise<z.infer<typeof appendTradingJournalResponse>> {
       if (!isOwnerOrSyncChannel(ctx)) {
-        return { ok: false, journal_count: 0, generated_at: null };
+        return { access: "forbidden", ok: false, journal_count: 0, generated_at: null };
       }
       const dataset = (await readTradingDataset(ctx)) ?? emptyTradingDataset();
       const existingJournal = Array.isArray(dataset["journal"])
@@ -7864,6 +7914,7 @@ export const Actions = {
       ctx.invalidateQueries();
       const generatedAt = dataset["generated_at"];
       return {
+        access: "granted",
         ok: true,
         journal_count: nextJournal.length,
         generated_at: typeof generatedAt === "string" ? generatedAt : null,
@@ -7879,13 +7930,14 @@ export const Actions = {
     response: getTradingSummaryResponse,
     async handler(ctx): Promise<z.infer<typeof getTradingSummaryResponse>> {
       const empty: z.infer<typeof getTradingSummaryResponse> = {
+        access: "granted",
         generated_at: null,
         current_total: null,
         journal_count: 0,
         closed_count: 0,
         positions_count: 0,
       };
-      if (!isOwnerOrSyncChannel(ctx)) return empty;
+      if (!isOwnerOrSyncChannel(ctx)) return { ...empty, access: "forbidden" };
       let dataset: Record<string, unknown> | null = null;
       try {
         dataset = await readTradingDataset(ctx);
@@ -7896,6 +7948,7 @@ export const Actions = {
       const generatedAt = dataset["generated_at"];
       const currentTotal = dataset["current_total"];
       return {
+        access: "granted",
         generated_at: typeof generatedAt === "string" ? generatedAt : null,
         current_total:
           typeof currentTotal === "number" && Number.isFinite(currentTotal)
@@ -7921,6 +7974,7 @@ export const Actions = {
     response: ingestTradingDataFromUrlResponse,
     async handler(ctx, args): Promise<z.infer<typeof ingestTradingDataFromUrlResponse>> {
       const failure: z.infer<typeof ingestTradingDataFromUrlResponse> = {
+        access: "granted",
         ok: false,
         journal_count: 0,
         closed_count: 0,
@@ -7928,7 +7982,7 @@ export const Actions = {
         current_total: null,
         generated_at: null,
       };
-      if (!isOwnerOrSyncChannel(ctx)) return failure;
+      if (!isOwnerOrSyncChannel(ctx)) return { ...failure, access: "forbidden" };
       let parsedUrl: URL;
       try {
         parsedUrl = new URL(args.url);
@@ -7979,6 +8033,7 @@ export const Actions = {
       const generatedAt = dataset["generated_at"];
       const currentTotal = dataset["current_total"];
       return {
+        access: "granted",
         ok: true,
         journal_count: tradingArrayLength(dataset["journal"]),
         closed_count: tradingArrayLength(dataset["closed_trades"]),
@@ -8006,11 +8061,11 @@ export const Actions = {
     }),
     response: saveCategoryRuleResponse,
     async handler(ctx, args): Promise<z.infer<typeof saveCategoryRuleResponse>> {
-      if (!isOwner(ctx)) return { ok: false, issue: "forbidden", rule: null };
+      if (!isOwner(ctx)) return { access: accessForIssue("forbidden"), ok: false, issue: "forbidden", rule: null };
       const normalizedMerchant = normalizeTxMerchant(args.normalizedMerchant);
-      if (normalizedMerchant === null) return { ok: false, issue: "missing_merchant", rule: null };
+      if (normalizedMerchant === null) return { access: accessForIssue("missing_merchant"), ok: false, issue: "missing_merchant", rule: null };
       const category = typeof args.category === "string" ? args.category.trim() : "";
-      if (category === "") return { ok: false, issue: "missing_category", rule: null };
+      if (category === "") return { access: accessForIssue("missing_category"), ok: false, issue: "missing_category", rule: null };
       try {
         const db = ctx.db<typeof schema>();
         const inserted = await db
@@ -8024,6 +8079,7 @@ export const Actions = {
         const row = inserted[0];
         ctx.invalidateQueries();
         return {
+          access: accessForIssue(null),
           ok: true,
           issue: null,
           rule: row
@@ -8031,7 +8087,7 @@ export const Actions = {
             : null,
         };
       } catch {
-        return { ok: false, issue: "write_failed", rule: null };
+        return { access: accessForIssue("write_failed"), ok: false, issue: "write_failed", rule: null };
       }
     },
   }),
@@ -8045,7 +8101,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive() }),
     response: deleteCategoryRuleResponse,
     async handler(ctx, args): Promise<z.infer<typeof deleteCategoryRuleResponse>> {
-      if (!isOwner(ctx)) return { ok: false, issue: "forbidden", deleted: false };
+      if (!isOwner(ctx)) return { access: accessForIssue("forbidden"), ok: false, issue: "forbidden", deleted: false };
       try {
         const db = ctx.db<typeof schema>();
         const deleted = await db
@@ -8053,9 +8109,9 @@ export const Actions = {
           .where(eq(schema.txCategoryRules.id, args.id))
           .returning();
         ctx.invalidateQueries();
-        return { ok: true, issue: null, deleted: deleted.length > 0 };
+        return { access: accessForIssue(null), ok: true, issue: null, deleted: deleted.length > 0 };
       } catch {
-        return { ok: false, issue: "write_failed", deleted: false };
+        return { access: accessForIssue("write_failed"), ok: false, issue: "write_failed", deleted: false };
       }
     },
   }),

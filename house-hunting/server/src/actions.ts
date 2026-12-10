@@ -425,6 +425,31 @@ function newClaimToken(): string {
 
 type RefreshStateRow = typeof schema.refreshState.$inferSelect;
 
+// L0.5: refresh messages shown to any reader come only from this fixed
+// set (plus the bounded "已更新 N 套房源" count this server itself
+// writes). A research callback's free-text error is never stored or
+// displayed, and a legacy row carrying unknown free text is mapped to
+// a fixed category message on read — raw upstream text, exception
+// messages, paths, and personal data cannot reach the UI through here.
+export const RESEARCH_FAILURE_MESSAGE = "研究刷新未完成，保留上一期报告";
+const FIXED_REFRESH_MESSAGES = new Set([
+  "已载入 9 月 19 日快照",
+  "正在核对房源、街道环境、学校与利率",
+  "刷新任务未能启动，请稍后重试",
+  "刷新结果不足 3 套已核实房源，保留上一期报告",
+  "刷新结果存在重复房源，保留上一期报告",
+  "报告保存失败，保留上一期报告",
+  RESEARCH_FAILURE_MESSAGE,
+]);
+export function safeRefreshMessage(
+  status: "idle" | "running" | "error" | null | undefined,
+  message: string | null | undefined,
+): string | null {
+  if (message == null) return null;
+  if (FIXED_REFRESH_MESSAGES.has(message) || /^已更新 \d{1,2} 套房源$/.test(message)) return message;
+  return status === "error" ? "刷新未完成，请稍后重试" : null;
+}
+
 // The refresh block getReport returns: a stale "running" row is mapped to
 // a retryable error; taskId stays owner-only as before.
 function presentRefreshState(state: RefreshStateRow | undefined, owner: boolean) {
@@ -432,7 +457,7 @@ function presentRefreshState(state: RefreshStateRow | undefined, owner: boolean)
   return {
     status: stale ? ("error" as const) : (state?.status ?? "idle"),
     taskId: owner ? (state?.taskId ?? null) : null,
-    message: stale ? "上次刷新未完成，可以重新刷新" : (state?.message ?? null),
+    message: stale ? "上次刷新未完成，可以重新刷新" : safeRefreshMessage(state?.status, state?.message),
     updatedAt: state?.updatedAt?.toISOString() ?? null,
   };
 }
@@ -506,7 +531,7 @@ async function refreshOutcomeAfterCasMiss(
     return { ok: true, status: "started", message: "刷新已完成，报告已更新" };
   }
   if (cur?.status === "error") {
-    return { ok: false, status: "error", message: cur.message ?? "刷新未完成，请稍后重试" };
+    return { ok: false, status: "error", message: safeRefreshMessage(cur.status, cur.message) ?? "刷新未完成，请稍后重试" };
   }
   return fallback === "started"
     ? { ok: true, status: "started", message: "已开始刷新，完成后会自动更新" }
@@ -709,12 +734,19 @@ export const Actions = {
   initializeReport: defineAction({
     description: "Owner-only one-time seeding of the initial September 19 snapshot report when the database is still empty.",
     request: z.object({}),
-    response: z.object({ ok: z.boolean(), created: z.boolean() }),
+    // L0.3: additive typed status on every path; ok/created keep
+    // their previous meaning for existing callers.
+    response: z.object({
+      ok: z.boolean(),
+      created: z.boolean(),
+      status: z.enum(["created", "already_initialized", "error", "forbidden"]),
+    }),
     async handler(ctx) {
-      if (!isOwner(ctx)) return { ok: false, created: false };
+      // Owner gate before any database read or write.
+      if (!isOwner(ctx)) return { ok: false, created: false, status: "forbidden" as const };
       const db = ctx.db<typeof schema>();
       const existing = await db.select({ id: schema.reports.id }).from(schema.reports).limit(1);
-      if (existing[0]) return { ok: true, created: false };
+      if (existing[0]) return { ok: true, created: false, status: "already_initialized" as const };
       const inserted = await db.insert(schema.reports).values({
         published: 1,
         asOf: "2026-09-19T12:00:00-07:00",
@@ -725,11 +757,11 @@ export const Actions = {
         summary: "本周优先看 Sunnyvale 的空间与学区平衡，再比较 Santa Clara 的单位面积性价比；Cupertino 学区强，但同预算下房屋普遍更小。",
       }).returning({ id: schema.reports.id });
       const report = inserted[0];
-      if (!report) return { ok: false, created: false };
+      if (!report) return { ok: false, created: false, status: "error" as const };
       await db.insert(schema.listings).values(initialListings.map((item) => ({ ...item, reportId: report.id })));
       await setRefreshState(ctx, "idle", null, "已载入 9 月 19 日快照", { publishedReportId: report.id });
       ctx.invalidateQueries();
-      return { ok: true, created: true };
+      return { ok: true, created: true, status: "created" as const };
     },
   }),
 
@@ -767,10 +799,14 @@ export const Actions = {
         claimedGeneration: null,
       });
       ctx.invalidateQueries();
+      // L0.5 / shared pages: an unavailable agent backend (including
+      // a shared copy, where agent calls never run) settles through
+      // the same fixed error message below; the raw exception is
+      // neither logged nor returned.
       const task = await ctx.agent.spawnTask(
         `为一个南湾每周看房报告做一次完整刷新。研究当前在售的 Santa Clara、Sunnyvale、Cupertino 独栋住宅，预算 $2,000,000–$3,000,000，至少 3 卧。核心排序维度：性价比、安静住宅环境（排除紧邻高速或主要干道）、房龄/翻新状态、室内面积、学校质量或靠谱私校距离。必须打开并核对每个保留房源的真实页面和地图/道路背景，优先 Redfin，保持每个公开 URL 原样。给出 8–15 套有理由的短名单并排序，不能编造缺失字段；已 pending/contingent 可保留但必须标注。另查找有日期的当前 30 年 jumbo 固定按揭利率（若无 jumbo，才使用 30 年固定全国平均，并写清标签和来源 URL）。为每套写简洁中文 schoolSummary、environmentSummary、conditionSummary、verdict、caution。每套必须给出 status（active / contingent / pending / unknown / sold / off_market 之一）和 statusVerifiedAt（你最后一次打开该房源页面确认其挂牌状态的时刻，Unix 毫秒时间戳；确实无法确认时给 null，不得编造）。每套必须给出 subScores 分项分（0–100 整数）：hardCriteria 硬条件（3+ 卧、独栋、预算内等硬性达标程度）、environment 环境（安静程度与道路远近）、school 学校/私校、ageCondition 房龄/状态、space 空间、priceComps 价格/可比成交性价比；某一项确实无法评估时该项给 null，不得用 0 冒充；score 字段给出你的综合参考分即可，最终总分由服务端按公开权重用分项分计算。asOf 使用带时区 ISO 时间。若研究无法完成，回传失败状态与中文错误说明。回传 ingestResearch 时必须原样带回本代标识：在回传参数中包含 generation 字段，值固定为 ${generation}（成功与失败两种回传都必须带；缺失或不一致的回传会被忽略）。另外，每套房源如能确认学校评分的来源，给出 schoolSource（来源名称，如评分机构或学校官网）与 schoolAsOf（该来源数据的日期，ISO 日期）；报告级给出 rateAsOf（所采用按揭利率来源的发布日期，ISO 日期）。确实无法确认时一律给 null，不得编造来源或日期。`,
         { expectsAction: "ingestResearch", dedupeKey: "weekly-south-bay-home-report" },
-      );
+      ).catch(() => null);
       // HH0.2: both post-spawn writes go through the generation CAS.
       // The initial "running" write above stays unconditional (it IS
       // this generation's start), but by the time spawnTask returns
@@ -778,7 +814,7 @@ export const Actions = {
       // callback may already have settled it, or a newer generation
       // may have started over a stale row. A CAS miss writes nothing
       // and the response is derived from the re-read current state.
-      if (!task.ok) {
+      if (!task || !task.ok) {
         const applied = await casSpawnTailState(ctx, generation, "error", null, "刷新任务未能启动，请稍后重试");
         ctx.invalidateQueries();
         if (applied) {
@@ -821,14 +857,20 @@ export const Actions = {
         listings: z.array(listingInputSchema).min(3).max(20),
       }),
     ]),
-    response: z.object({ ok: z.boolean(), saved: z.number() }),
+    // L0.3: additive typed status on every path; ok/saved keep their
+    // previous meaning for existing callers.
+    response: z.object({
+      ok: z.boolean(),
+      saved: z.number(),
+      status: z.enum(["saved", "ignored", "error", "forbidden"]),
+    }),
     async handler(ctx, args) {
       // Ingest is a write path: reject before any state write or insert.
       // Admit the owner, or the research task's platform return callback:
       // a task spawned with expectsAction "ingestResearch" returns on the
       // daemon-validated "space-task-return-…" channel with no viewer.
       // Any other viewer-less or non-owner call is denied.
-      if (!isOwner(ctx) && !isTaskReturnCallback(ctx)) return { ok: false, saved: 0 };
+      if (!isOwner(ctx) && !isTaskReturnCallback(ctx)) return { ok: false, saved: 0, status: "forbidden" as const };
       // Generation binding + idempotency (HH0.2) and whole-issue atomic
       // visibility (HH0.3), in order:
       //  1. Generation gate: a task-channel callback may settle only
@@ -884,7 +926,7 @@ export const Actions = {
           incomingSuccess: args.success,
           incomingAsOf: args.success ? args.asOf : null,
         });
-      const ignoredResult = () => (args.success ? { ok: true, saved: 0 } : { ok: false, saved: 0 });
+      const ignoredResult = () => (args.success ? { ok: true, saved: 0, status: "ignored" as const } : { ok: false, saved: 0, status: "ignored" as const });
 
       const firstRead = await readIngestInputs();
       if (gateFor(firstRead.state) === "ignore" || decideFor(firstRead.state, firstRead.latestAsOf) === "ignore") {
@@ -984,9 +1026,12 @@ export const Actions = {
         // superseded (a new generation started), settleClaimed matches
         // zero rows and the new generation's running state is left
         // exactly as it is.
-        await settleClaimed("error", args.error);
+        // L0.5: args.error is free text from the research task; it
+        // is deliberately discarded — only the fixed category
+        // message is stored or shown.
+        await settleClaimed("error", RESEARCH_FAILURE_MESSAGE);
         ctx.invalidateQueries();
-        return { ok: false, saved: 0 };
+        return { ok: false, saved: 0, status: "error" as const };
       }
       const clean = args.listings
         .filter((item) => item.url.startsWith("https://www.redfin.com/"))
@@ -996,7 +1041,7 @@ export const Actions = {
       if (clean.length < 3) {
         await settleClaimed("error", "刷新结果不足 3 套已核实房源，保留上一期报告");
         ctx.invalidateQueries();
-        return { ok: false, saved: 0 };
+        return { ok: false, saved: 0, status: "error" as const };
       }
       // HH0.3 pre-save integrity: a duplicated URL, or a duplicated
       // address after case/whitespace normalization, in the filtered
@@ -1017,7 +1062,7 @@ export const Actions = {
       if (hasDuplicate) {
         await settleClaimed("error", "刷新结果存在重复房源，保留上一期报告");
         ctx.invalidateQueries();
-        return { ok: false, saved: 0 };
+        return { ok: false, saved: 0, status: "error" as const };
       }
       // HH0.3 candidate write: the report and ALL its listings are
       // written as an invisible candidate (published=0, pointer still
@@ -1055,7 +1100,7 @@ export const Actions = {
         const report = inserted[0];
         if (!report) {
           await settleClaimed("error", "报告保存失败，保留上一期报告");
-          return { ok: false, saved: 0 };
+          return { ok: false, saved: 0, status: "error" as const };
         }
         candidateId = report.id;
         // HH0.5: the stored total is computed from the sub-scores by
@@ -1132,7 +1177,7 @@ export const Actions = {
       } catch {
         await settleClaimed("error", "报告保存失败，保留上一期报告");
         ctx.invalidateQueries();
-        return { ok: false, saved: 0 };
+        return { ok: false, saved: 0, status: "error" as const };
       }
       // Publish: one claim/generation/status-conditioned CAS switches
       // the pointer and settles to idle atomically. If it matches zero
@@ -1141,11 +1186,11 @@ export const Actions = {
       // settled, and this callback reports saved=0.
       const published = await settleClaimed("idle", `已更新 ${clean.length} 套房源`, candidateId);
       if (!published) {
-        return { ok: true, saved: 0 };
+        return { ok: true, saved: 0, status: "ignored" as const };
       }
       await db.update(schema.reports).set({ published: 1 }).where(eq(schema.reports.id, candidateId));
       ctx.invalidateQueries();
-      return { ok: true, saved: clean.length };
+      return { ok: true, saved: clean.length, status: "saved" as const };
     },
   }),
 } satisfies ActionsModule;
