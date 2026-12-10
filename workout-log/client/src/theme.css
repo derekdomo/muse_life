@@ -719,3 +719,15 @@ button.current-week-row { cursor: pointer; font: inherit; font-size: 12px; }
 .muscle-diagram-empty { margin: 10px 0 0; color: var(--dim); font-size: 12px; }
 .readiness-tip-sync { margin: 10px 0 0; font-size: 12px; font-weight: 800; line-height: 1.55; }
 .readiness-tip-times { margin: 4px 0 0; padding-left: 18px; color: var(--dim); font-size: 12px; line-height: 1.6; }
+
+/* L2.1: collapsed 来源、公式与缺失项 beside each conclusion.
+   Inherits the surrounding text colour so it reads the same in the
+   dark weekly-review block and on light surfaces; the value kind
+   is a text label in the summary, never colour alone. */
+.provenance-note { margin-top: 10px; color: inherit; }
+.provenance-note > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; font-weight: 750; list-style: none; }
+.provenance-note > summary::-webkit-details-marker { display: none; }
+.provenance-note > summary::after { content: "▾"; margin-left: auto; font-size: 12px; }
+.provenance-note[open] > summary::after { content: "▴"; }
+.provenance-note ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 5px; font-size: 12px; line-height: 1.6; opacity: .86; }
+.provenance-note li { overflow-wrap: anywhere; }

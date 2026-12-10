@@ -126,8 +126,12 @@ check("client has a separate degraded section marked non-actionable",
   clientSrc.includes("report.degradedListings") && clientSrc.includes("非可直接行动") && clientSrc.includes("降级展示 · 非可直接行动"));
 check("client renders sub-score detail with honest missing state",
   clientSrc.includes("未评分") && clientSrc.includes("尚无分项评分") && clientSrc.includes("缺项未按 0 分计"));
-check("client never recomputes a total (no rubric weights client-side)",
-  !clientSrc.includes("hardCriteria: 20") && !clientSrc.includes("RUBRIC_WEIGHTS"));
+// L2.1 (2026-12-10): the client now DISPLAYS the weights beside each
+// dimension (formula must be viewable next to the conclusion;
+// validate-l2-provenance.mjs cross-checks them against the server),
+// but it still never recomputes a total.
+check("client never recomputes a total (weights display-only, no rubric math client-side)",
+  !clientSrc.includes("computeRubricScore") && !clientSrc.includes("weightedSum") && !clientSrc.includes("presentWeight"));
 check("DATA-PLAN publishes the rubric weights/formula and the getReport filter choice",
   dataPlanSrc.includes("硬条件 20%") && dataPlanSrc.includes("重新归一") && dataPlanSrc.includes("getReport 层过滤"));
 

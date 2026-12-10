@@ -698,6 +698,240 @@ const EXERCISE_GUIDES: Record<string, ExerciseGuide> = {
   },
 };
 
+// --- L2.1: provenance beside every conclusion / derived value ---
+// Presentation only: nothing below computes a training verdict,
+// changes a formula, or reads/writes data. Each spec restates the
+// source, formula/assumptions and missing-data handling of code
+// that already exists in this artifact (client derivations in this
+// file, or the named pure server module / loader window). Where
+// this artifact does not hold a formula (the health dashboard's
+// readiness score) or a field is absent, the spec says so instead
+// of inventing one. 【原始记录】 is a value stored as entered;
+// 【派生值】 is deterministic arithmetic / counting over stored
+// rows; 【推断值】 is a rule-based judgement or suggestion;
+// 【计划值】 comes from the stored plan/template. Meaning is in
+// these text labels, never in colour alone.
+export type ProvenanceSpec = {
+  kind: string;
+  values: string;
+  source: string;
+  formula: string;
+  missing: string;
+};
+
+const PROGRESSION_FORMULA =
+  "渐进负荷引擎 v1（server/src/progression-engine.ts）只判同动作最近一次记录，基准重量 = 该次已完成组中最大的正重量（跨单位先按 1 lb = 0.45359237 kg 换算并取最接近的 0.5）：未完成全部计划组则保持；全部完成、每组都有正重量且次数都达到目标上限则增一档（lb +5、kg +2.5，增重时建议次数回到目标下限）；全部完成但有组低于目标下限则降一档（不低于 0）；其余保持。记录了疼痛标记时增重被压回保持。置信度默认「中」：再上一次同向、或增重且已完成组 RIR 全部记录且都 ≥ 2 时可升「高」（有疼痛则不升）；再上一次反向时为「低」；增重但各组 RIR 均为 0、或整场 RPE ≥ 9 时最高「中」。RIR、RPE 与再上一次只影响置信度和理由，不改增/保持/降的基准判定。";
+const PROGRESSION_MISSING =
+  "没有同动作记录、上次没有可比组、没有已完成组、已完成组全无正重量（自重、未记录或记 0），或全部完成但有已完成组缺次数时，结论是「数据不足」、不给重量；未记录的 RIR/RPE 不参与，也不按 0 计算。";
+const SESSION_VOLUME_FORMULA =
+  "单次总训练量 = 该次已完成且重量、次数都记录了的组逐组「重量 × 次数」相加后取整显示（用该次记录自己的单位，不换算）；时长 = 完成时刻（进行中则为现在）减开始时刻，四舍五入到分钟、最小 0。";
+
+export const PROVENANCE_SPECS: Record<string, ProvenanceSpec> = {
+  currentWeek: {
+    kind: "派生值",
+    values: "【派生值】本周次数、完成组数、明细未展开条数；【原始记录】每条记录的训练日与完成时刻。",
+    source: "全周总数来自服务器 week_summaries（最近 21 天全部已完成训练、无条数上限，按洛杉矶周一分桶）；明细来自最近 20 条已完成记录的样本。",
+    formula: "本周 = 本地日历周一至今天，按完成时刻归属；完成组数 = 有重量次数的已完成组 + 其余已完成组；进行中的训练不计入完成数。",
+    missing: "找不到本周的全周分桶时只报样本内数字并标「全周总数未确认」；样本装不下的条数会写明未展开，不当作没有练。",
+  },
+  thisWeek: {
+    kind: "计划值＋派生值",
+    values: "【计划值】周安排与备注；【派生值】「今天」标记、本周次数/组数、单次时长与总训练量；【原始记录】展开明细里的重量×次数。",
+    source: "周安排来自已保存计划的 plan_schedule；全周总数来自服务器 week_summaries（最近 21 天全部已完成训练），会话明细来自最近 20 条已完成记录的样本。",
+    formula: `「今天」按本机星期几对到周一=0…周日=6；本周按完成时刻归属本地周一至今天。${SESSION_VOLUME_FORMULA}`,
+    missing: "计划没读出来时不显示周安排；全周分桶缺失时标「全周未确认」；已完成但缺重量或次数的组不进总训练量，明细里重量缺失显示「自重」、次数缺失显示「—」，页面无法区分自重与漏记重量。",
+  },
+  weeklyReview: {
+    kind: "派生值＋推断值",
+    values: "【派生值】上周次数/组数、每动作完成组数、到上限组数、最高重量、平均次数与周间差；【推断值】「先完成完整一轮/按实际表现微调」、下次重量建议与置信度；【原始记录】各组重量、次数、RIR、RPE 与疼痛标记。",
+    source: "周统计只用页面读到的最近 20 条已完成记录样本（按本机日历的上个完整周与再前一周、按完成时刻分周），样本外的更早记录不进这两周数字；重量建议来自服务器 progression_advice：每个计划动作在所属训练日最近 20 次已完成训练里的最近两次同动作记录，目标次数取最近一次记录自己的目标，每条建议旁的「依据」是来源记录的完成日期与单位。",
+    formula: `完整一轮 = 样本里上周推、拉、腿各至少一次且该次全部组完成。动作统计按动作+单位分开（不跨单位混合）：最高重量 = 已完成组重量的最大值，平均次数 = 已记录次数之和 / 记录了次数的已完成组数（一位小数），到上限 = 次数 ≥ 目标上限的已完成组数。${PROGRESSION_FORMULA}`,
+    missing: `${PROGRESSION_MISSING}服务器没有给某动作建议条目时写「数据不足」且无依据行；前周无同单位记录、未记录重量或次数会在该行写明，不补算。样本只有最近 20 条：两周内若有超过样本的记录，本节数字可能不全，页面没有字段能确认缺了几条（未知）。`,
+  },
+  deload: {
+    kind: "派生值＋推断值",
+    values: "【派生值】三次的完成率、总容量、最佳组与走低序列；【推断值】保守调整建议本身；【原始记录】各组重量、次数、RIR、整场 RPE 与疼痛标记。",
+    source: "服务器 deload_advisory / receipt_deload_advisory（server/src/deload-advisory.ts）：复盘卡用所属训练日最近 20 次里的最近三次同动作记录，回执卡用本次加同训练日严格更早的最近 20 次里的前两次。",
+    formula: "完成率 = 已完成组 / 该次计划组数（两位小数）；总容量 = 已完成且重量次数齐全的组「重量 × 次数」之和（跨单位先换算到最近一次的单位、取最接近的 0.5）；最佳组 = 正重量已完成组里最大的单组重量×次数。同一指标（完成率或总容量）三次严格连续两次走低，且最近一次有高 RPE（≥ 9）、低 RIR（已完成组最小 RIR ≤ 1）或疼痛标记之一才出卡；有疼痛时建议先恢复日，否则建议降重一档或减一组或恢复日。引擎另有低 readiness（< 2）信号，但本页请求没有传入 readiness 分数，所以本页这条信号不会触发。",
+    missing: "不足三次、任一次指标为空（无计划组数，或没有重量次数齐全的已完成组）时该指标不能构成走低；未记录的 RPE/RIR 不按 0 计算。下方「当前缺失」逐项列出这张卡三次指标里为空的项。",
+  },
+  readiness: {
+    kind: "外部派生值",
+    values: "【外部派生值】准备度档位、分数、置信度、可用信号数与建议句（健康看板算好后同步过来）；【派生值】本页的过期提醒；本节没有本 app 的原始健康记录。",
+    source: "健康看板（space-4）的 H2.1 准备度建议，经内部同步通道缓存到本 app；本 app 只按 H2.1 契约校验后原样显示，不保存健康原始值。",
+    formula: "分数与档位怎么从健康信号算出不在本 app 代码里，本页未知、也不重算。本页代码只有状态→档位的契约对照（准备就绪/全力以赴→正常计划，量力而行→降强度，恢复→恢复日，数据不足→数据不足）用于校验收到的建议，不合契约就整体按「数据不足」显示、不改写档位；过期提醒 = 建议的数据日期早于洛杉矶的今天。同步状态与时间是服务器存下的同步记录，不按等待时长推测。",
+    missing: "缺失信号逐条列在上方；分数、置信度、信号数、数据日期或同步时间缺失时写「暂无/未知」，不按 0 计算、不猜时间。下方「当前缺失」汇总这一次实际缺的项。",
+  },
+  receipt: {
+    kind: "派生值＋推断值",
+    values: "【派生值】本次/上次完成组数、未完成组数、肌群组数；【推断值】每动作下次建议；【原始记录】训练日、完成时刻、RPE、疼痛标记与备注；【计划值】所用模板版本。",
+    source: "全部数字来自按本次训练 id 读回的已存记录；「上次」是同训练日严格更早的最近 20 次里最近一次含该动作的记录；建议由服务器就本次记录（加那次更早记录供置信度）计算，目标次数取本次该动作的目标；肌群用静态动作→肌群映射 MUSCLE-MAP v4。",
+    formula: `${PROGRESSION_FORMULA}肌群组数只数已完成组，一个动作同时计入它的每个主要/次要肌群（重复归属），不可相加为总量；自重或缺重量的已完成组仍数组数。`,
+    missing: `${PROGRESSION_MISSING}没有更早可比记录写「暂无可比记录」；无映射动作单列「尚无映射」；旧记录没有模板版本时不显示版本（未知，不猜）。`,
+  },
+  plateWarmup: {
+    kind: "派生值",
+    values: "【派生值】每侧配片、可配总重与热身组重量；【原始记录】你输入的目标重量与杠重（默认目标见上方来源行：引擎建议是【推断值】，上次表现是【原始记录】的换算显示）。",
+    source: "本机计算（client/src/plate-warmup.ts），只用框里的目标重量、杠重、所选比例方案和固定片库，不读训练记录、不写入任何组。",
+    formula: "每侧目标 = (目标 − 杠重) / 2（按百分之一取整），从大到小贪心填片、放得下才放；可配总重 = 杠重 + 2 × 每侧片重之和。目标高于杠重时结果不超过目标，配不出就标「最接近的可配重量」；目标不高于杠重时结果是空杆。热身组 = 目标 × 方案百分比，再用同一配片法落到可配重量（比例重量低于杠重时为空杆）。",
+    missing: "没有引擎建议也没有上次重量时目标框留空等手输；目标为空或不大于 0、杠重为负时不给配片。片库是固定假设，你健身房实际有的片本页未知。",
+  },
+  guidedSet: {
+    kind: "推断值＋派生值",
+    values: "【推断值】开始训练时预填的重量/次数；【派生值】配片行、动作与正式组进度、下一步预览；【计划值】目标次数；【原始记录】你改过并保存的数值。",
+    source: "预填在开始训练时由服务器算好：该训练日最近 20 次已完成训练里的最近两次同动作记录，目标次数取当前模板；配片行只对杠铃动作、用框里当前重量与默认杠重（lb 45 / kg 20）本机计算。",
+    formula: `${PROGRESSION_FORMULA}预填次数：增重时为目标下限，保持/降重时沿用上次对应组（没有就上次最后一组）的次数。配片：每侧 = (重量 − 默认杠重) / 2 后从大到小贪心填片。`,
+    missing: `${PROGRESSION_MISSING}数据不足或无历史时不预填、留空手填。记录里没有「是否预填」的标记：你改过数值后，页面无法只看数值区分预填与你填的（未知）。`,
+  },
+  exerciseBlock: {
+    kind: "派生值",
+    values: "【派生值】完成组数、「上次」标记与预填提示；【计划值】每组目标次数；【原始记录】各组框里的已存数值（初始可能是预填，见当前组卡的口径）。",
+    source: "「上次」来自最近 20 条已完成记录样本：最近一次含该动作已完成组的训练里、存储顺序的最后一个已完成组。",
+    formula: "上次重量与本次单位不同时按 1 lb = 0.45359237 kg 换算、取最接近的 0.5 并标「已换算」，次数不换算；完成组数含本机还没保存成功的勾选状态。",
+    missing: "样本里没有该动作已完成组、或那组没记重量时不显示「上次」；次数缺失显示「—」。样本外的更早记录本页看不到（未知）。",
+  },
+  activeProgress: {
+    kind: "派生值",
+    values: "【派生值】训练时长、正式组完成数/还剩组数、保存状态汇总、热身进度；【原始记录】开始时刻与各组勾选。",
+    source: "本次训练的已存组加本机草稿状态；热身进度只存在这台设备的 sessionStorage，没有写入训练记录。",
+    formula: "时长 = 现在减开始时刻、四舍五入到分钟；完成数 = 勾选完成的组数（含未保存草稿，待服务器确认的新加组不进总数）；保存汇总按固定优先级：失败 > 需补次数/未保存 > 保存中 > 结束中 > 添加中 > 全部已保存。热身项不计入正式组。",
+    missing: "已完成但缺次数的组单列「需补次数」，不算保存干净；刷新后热身进度要你自己确认，页面不假装记着。",
+  },
+  restTimer: {
+    kind: "派生值",
+    values: "【派生值】剩余时间与「休息结束」；【计划值】动作的模板默认休息（有设时）；其余是本机开关状态。",
+    source: "本机时钟与本次训练的计时状态，不写入训练记录；模板默认休息是开始训练时抄到组上的快照。",
+    formula: "结束时刻 = 启动时刻 + 时长；剩余 = 结束时刻减现在、向上取整到秒、最小 0。没设模板默认时用 90 秒，可选 60/90/120 秒；+30 秒把结束时刻推后 30 秒（已结束则从现在起 30 秒）。",
+    missing: "计时没启动或被跳过时没有剩余时间；刷新页面计时器重置，之前的休息多久本页未知。",
+  },
+  painReminder: {
+    kind: "推断值",
+    values: "【推断值】这条保守提醒；【原始记录】你勾选的疼痛/动作异常标记。",
+    source: "只看你本次勾选的标记，不读健康数据、不做诊断。",
+    formula: "只要勾了任意一项就显示同一条固定提醒（降强度、注意动作质量），不按部位或程度分级，也不改计划或重量。",
+    missing: "没勾选就不提醒；疼痛程度、原因本页没有字段（未知）。",
+  },
+  history: {
+    kind: "派生值",
+    values: "【派生值】条数、每条完成组数、时长与总训练量；【原始记录】日期、重量×次数、RPE、疼痛标记、备注；【计划值】所用模板版本。",
+    source: "最近 20 条已完成记录样本里本周之前的部分，默认展开最近 5 条。",
+    formula: SESSION_VOLUME_FORMULA,
+    missing: "样本外更早的记录不在这里（条数只是样本内条数）；已完成但缺重量或次数的组不进总训练量，重量缺失显示「自重」、次数缺失显示「—」，无法区分自重与漏记；旧记录无模板版本/RPE/备注时不显示该行（未记录，不猜）。",
+  },
+  actionTrends: {
+    kind: "派生值＋推断值",
+    values: "【派生值】完成率、总次数、训练量、最佳工作组、训练次数；【推断值】估算 1RM；【原始记录】最佳组与估算来源组的重量、次数、日期。",
+    source: "服务器 buildActionTrends（server/src/action-trends.ts）：每个训练日最近 20 次已完成训练，按训练日+动作分开、不跨动作比较；显示单位取该动作最近一次的单位。",
+    formula: "完成率 = 已完成组 / 记录的全部组（两位小数）；总次数只加记录了次数的已完成组；训练量 = 重量次数齐全的已完成组「重量 × 次数」之和（跨单位先换算、取最接近的 0.5）；最佳组 = 正重量已完成组里单组重量×次数最大者。估算 1RM（Epley）= 重量 × (1 + 次数 / 30)，只用已完成、正重量、次数为 1–12 整数的组，取最大估算并取最接近的 0.5——它是公式估算，不是实测 PR。",
+    missing: "无正重量已完成组时最佳组写「暂无」；无 1–12 次正重量组时写「暂无估算」，自重/记 0/缺重量/缺次数/超过 12 次的组不参与估算。接口没有提供缺重量或缺次数的组数（未知），这类组只是不进对应数字；每训练日 20 次之外的记录不进本节。",
+  },
+  weekFrequency: {
+    kind: "派生值＋推断值",
+    values: "【派生值】每周完成组数、频率、计划组数、基线、训练量与全周吨位；【推断值】「主动减量（推测）」与各周状态判定；【计划值】当前计划的每次组数与每周次数。",
+    source: "服务器 buildWeekFrequency（server/src/week-frequency.ts）：最近 4 个已结束的洛杉矶自然周（周一至周日）的已完成记录，对照当前计划模板与周安排——没有历史计划，过去周也按今天的计划对照。",
+    formula: "频率 = 该周至少完成一组的次数；计划组数 = 当前模板每次组数 × 该训练日每周排的次数；基线 = 其余周里有完成记录的周的完成组数中位数（至少 2 周才有）。完成组数 ≤ 基线 50% 且基线 ≥ 4 组才判「主动减量（推测）」；有记录但低于计划且基线不可用判「无法判断」；计划有安排却 0 完成、或有记录但 0 完成判「没练」；无安排无记录判「没记录」。训练量 = 重量次数齐全的已完成组重量×次数（动作行跨单位换算取 0.5；全周吨位不取 0.5、最后取一位小数），吨位不参与状态判定。",
+    missing: "不在当前计划的动作没有计划组数；基线不足时不显示基线、也不编分类；缺重量或次数的组数组数但不进训练量。漏记与真的没练本页无法区分（未知），「主动减量」已标推测。",
+  },
+  muscleHeatmap: {
+    kind: "派生值",
+    values: "【派生值】各肌群 7 天组数、状态、距上次天数、条形与底色深浅；【原始记录】已完成组与完成日期；映射表是静态假设。",
+    source: "服务器 buildMuscleHeatmap（server/src/muscle-heatmap.ts）：全部已完成历史（无条数上限）加静态动作→肌群映射 MUSCLE-MAP v4；7 天窗口在计算内切。",
+    formula: "窗口 = 洛杉矶最近 7 个自然日含今天；只数已完成组，一个动作同时计入每个主要/协同肌群（重复归属，不可相加）；距上次 = 今天与该肌群最近一次有已完成组（主要或协同）的自然日差，今天为 0。底色按本节最大组数的 1/3、2/3 分档、条长 = 组数/最大组数，只复述数字。不算恢复百分比或评分。",
+    missing: "从未练过的肌群写「从未训练/尚无记录」；无映射动作单列且不计入任何肌群；缺重量次数不影响组数。映射是固定假设，个人动作差异本页未知。",
+  },
+  planCoverage: {
+    kind: "计划值＋派生值",
+    values: "【派生值】各肌群每周计划组数、覆盖状态与未安排个数；【计划值】模板组数、周安排与动作名；映射是静态假设。本节没有实际完成记录。",
+    source: "服务器 buildPlanCoverage（server/src/plan-coverage.ts）：当前计划模板 + 周安排（固定周排期行）+ 静态动作→肌群映射 MUSCLE-MAP v4，不读训练历史。",
+    formula: "每动作每周计划组数 = 模板组数 × 其训练日在周安排里出现的次数；同时计入每个主要/协同肌群（重复归属，不可相加）。主要组数 > 0 为「有主要动作」，只有协同为「仅协同带到」，都为 0 为「未安排」。轮转模式下也仍按周安排行推算，不按轮转队列。",
+    missing: "训练日没排进周安排或组数不为正的动作贡献 0、也不列名；无映射动作单列；未安排肌群逐个列出。实际练没练本节未知。",
+  },
+  bodyTrends: {
+    kind: "原始记录＋派生值",
+    values: "【原始记录】围度、记录日期与表单里的体重；【派生值】图/表里换算到显示单位的体重、周训练量、周最佳工作组、坐标轴范围与「最新」取值。",
+    source: "你手动记录的近 90 天（洛杉矶日期含今天）身体测量，加同窗口各自然周的已完成训练记录；显示单位取最近一次测量的单位（无测量时取最近一次训练，再无则 lb）。",
+    formula: "体重跨单位按 1 lb = 0.45359237 kg 换算、取最接近的 0.5（同单位原样）；围度不换算（cm）。周训练量 = 该周已完成、正重量且次数齐全的组「重量 × 次数」之和，周最佳组 = 其中单组最大值；测量日对到它所在周一的周。折线只连有记录的点，轴范围 = 现有数值最小–最大各外扩 12%（训练面板下限不高于 0）。不给减重或健康结论。",
+    missing: "没记录的日期不出现；未记录围度写「— 未记录」且断线，不插值、不沿用邻日；该周无带重量完成的组时训练对照为「—」。90 天之前的测量不在本节。",
+  },
+  dailyChecklist: {
+    kind: "派生值",
+    values: "【派生值】已完成项数；【计划值】微练项目与说明；【原始记录】你的打卡勾选。",
+    source: "已保存计划的每日微练项目，加服务器存的今天（洛杉矶日期）打卡记录。",
+    formula: "已完成项数 = 今天勾选完成的项目数 / 项目总数；打卡不影响开始训练，也不进任何训练统计。",
+    missing: "没打卡只表示没有勾选记录，做没做本页未知。",
+  },
+  rotation: {
+    kind: "计划值＋派生值",
+    values: "【派生值】下一节、本轮完成节数、动作/组数合计；【计划值】轮转序列、模板与热身项数；【原始记录】各节完成日期。",
+    source: "服务器存的轮转序列与队列状态（server/src/rotation.ts），动作/组数来自当前模板（模板没读到该训练日时用内置文案）。",
+    formula: "下一节 = 本轮第一个未完成的步骤，不绑星期、漏练不跳过；完成训练记到同代码第一个未完成步骤，休息/游泳只能在队首手动标记；一轮做完后下一轮从收尾日的下一个洛杉矶自然日开始，本轮开始日之前的完成不计入。动作数 = 模板动作条数，组数 = 各动作模板组数之和。",
+    missing: "序列或状态读不出/不合法时服务器回退默认序列或今天开始的新一轮，页面没有字段标明是否回退过（未知）；计划读取失败时会注明未经本次核实；本轮全完成时没有下一节。",
+  },
+  todaySchedule: {
+    kind: "计划值＋派生值",
+    values: "【派生值】今天是哪一节、动作/组数合计；【计划值】周安排、备注、模板与热身项数。",
+    source: "已保存计划的周安排与当前模板；模板没读到该训练日时动作/组数用内置文案。",
+    formula: "按本机星期几（周一=0…周日=6）取周安排那一行；动作数 = 模板动作条数，组数 = 各动作模板组数之和；游泳/休息日不替换成力量训练。",
+    missing: "计划没读出来或今天没排期时如实写明、不随便推荐；读取失败时注明是上次读到的排期。",
+  },
+  routineSelector: {
+    kind: "计划值＋派生值",
+    values: "【派生值】各训练日的排期星期、动作/组数合计；【计划值】模板与周安排。",
+    source: "已保存计划；计划没读到或该训练日没排期时，星期与组数回退内置文案。",
+    formula: "星期 = 周安排里排了该训练日的所有天；动作数 = 模板动作条数，组数 = 各动作模板组数之和。",
+    missing: "回退内置文案时页面不另行标注，与你改过的计划可能不一致（以计划页为准）。",
+  },
+  exerciseMuscles: {
+    kind: "静态假设",
+    values: "【静态假设】主要/次要肌群与示意图着色；动作要领是固定参考文案，不是你的记录，也不是按你数据算出的结论。",
+    source: "静态动作→肌群映射 MUSCLE-MAP v4，与热力图、回执同一套；视频来源标在链接旁。",
+    formula: "按动作 key 查表原样显示，示意图只把表里的肌群涂到对应区域；没有个人化计算。",
+    missing: "key 不在表里写「尚无映射」，不按名字猜；肌群名对不到示意图区域时图上不涂。个人感受与动作差异本页未知。",
+  },
+  planConflicts: {
+    kind: "派生值",
+    values: "【派生值】未确认处数与每处副本数；【计划值】各副本的名称、组数与目标。",
+    source: "服务器计划表与升级时归档的冲突副本。",
+    formula: "同一训练日+动作有多份且还没确认的算一处；副本数 = 当前显示的一份 + 归档副本数。确认前不把任何一份当已确认。",
+    missing: "归档时间缺失时不显示；哪份是对的本页未知，等你选。",
+  },
+  planEditor: {
+    kind: "计划值＋派生值",
+    values: "【计划值】模板、周安排、微练与版本时间；【派生值】「当前版本」标记、每版动作数与安排天数。",
+    source: "服务器已保存计划与模板版本登记；编辑中的是本机草稿，保存前不生效。",
+    formula: "当前版本 = 版本号等于当前计划行所带版本号的那一版；动作数/天数 = 该版存下的动作行数与周安排行数。",
+    missing: "没有版本登记时不显示版本历史；草稿与已存计划的差异页面不逐项列出（未知，以保存后读回为准）。",
+  },
+};
+
+export function provenanceLines(spec: ProvenanceSpec, missingNow?: string): string[] {
+  const lines = [
+    `值别：${spec.values}`,
+    `来源：${spec.source}`,
+    `公式/假设：${spec.formula}`,
+    `缺失项：${spec.missing}`,
+  ];
+  if (missingNow) lines.push(`当前缺失：${missingNow}`);
+  return lines;
+}
+
+export function provenanceSummary(spec: ProvenanceSpec): string {
+  return `来源、公式与缺失项 · 【${spec.kind}】`;
+}
+
+function ProvenanceNote({ id, missingNow }: { id: string; missingNow?: string }) {
+  const spec = PROVENANCE_SPECS[id];
+  if (!spec) return null;
+  return (
+    <details className="provenance-note" data-provenance={id}>
+      <summary>{provenanceSummary(spec)}</summary>
+      <ul>
+        {provenanceLines(spec, missingNow).map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", weekday: "short" }).format(new Date(value));
 }
@@ -1408,6 +1642,7 @@ function CurrentWeekProgress({ workouts, weekSummaries, activeWorkout, onOpenWor
       {activeWorkout ? (
         <p className="current-week-active">正在记录：{ROUTINE_META[activeWorkout.routine].title}（未计入完成数）</p>
       ) : null}
+      <ProvenanceNote id="currentWeek" missingNow={summary.hasFullTotals ? (summary.missingDetailCount > 0 ? `明细有 ${summary.missingDetailCount} 条未展开` : "无（全周总数与明细都在）") : "本周全周分桶缺失，只有最近样本"} />
     </section>
   );
 }
@@ -1531,6 +1766,7 @@ function ThisWeekSection({ plan, workouts, weekSummaries, focus }: {
           ) : null}
         </div>
       ) : null}
+      <ProvenanceNote id="thisWeek" missingNow={summary.hasFullTotals ? (summary.missingDetailCount > 0 ? `明细有 ${summary.missingDetailCount} 条未展开` : "无（全周总数与明细都在）") : "本周全周分桶缺失，只有最近样本"} />
     </section>
   );
 }
@@ -1621,6 +1857,7 @@ function WeeklyReview({ workouts, progressionAdvice, deloadAdvisory }: {
           </div>
         </div>
       </details>
+      <ProvenanceNote id="weeklyReview" missingNow={[missing.length > 0 ? `上周样本里缺少 ${missing.map((routine) => ROUTINE_META[routine].label).join("、")}` : null, recommendations.some((r) => r.basis == null) ? `${recommendations.filter((r) => r.basis == null).length} 个动作没有服务器建议条目` : null].filter(Boolean).join("；") || "无已知的（样本外是否还有记录未知）"} />
     </section>
   );
 }
@@ -1707,6 +1944,12 @@ function DeloadAdvisoryCards({ advisories }: { advisories?: DeloadAdvisoryCardDa
                 忽略
               </button>
             </div>
+            <ProvenanceNote id="deload" missingNow={[...advisory.session_metrics.flatMap((metrics, index) => [
+                metrics.completion_rate == null ? `${ADVISORY_SESSION_LABELS[index] ?? `第 ${index + 1} 次`}完成率为空` : null,
+                metrics.volume == null ? `${ADVISORY_SESSION_LABELS[index] ?? `第 ${index + 1} 次`}总容量为空` : null,
+                metrics.best_set_volume == null ? `${ADVISORY_SESSION_LABELS[index] ?? `第 ${index + 1} 次`}最佳组为空` : null,
+                metrics.completed_at == null ? `${ADVISORY_SESSION_LABELS[index] ?? `第 ${index + 1} 次`}完成时间为空` : null,
+              ]).filter(Boolean), "readiness 分数本页未传入"].join("；")} />
           </article>
         );
       })}
@@ -1784,6 +2027,7 @@ function ReadinessTipSection({ tip, sync }: { tip?: ReadinessTipData; sync?: Rea
         {refresh.isPending || sync?.status === "running" ? "正在同步…" : sync?.status === "error" ? "重试同步恢复提示" : "同步恢复提示"}
       </button>
       {syncNote ? <p className="readiness-tip-status" role="status">{syncNote}</p> : null}
+      <ProvenanceNote id="readiness" missingNow={[tip.score == null ? "分数" : null, tip.confidence == null ? "置信度" : null, tip.signal_count == null ? "可用信号数" : null, tip.advice_date == null ? "数据日期" : null, sync?.last_success_at ? null : "最后成功同步时间", sync?.last_attempt_at ? null : "尝试时间", ...tip.missing_signals].filter(Boolean).join("、") || "无"} />
     </section>
   );
 }
@@ -1936,6 +2180,7 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
           查看本次记录
         </button>
       </div>
+      <ProvenanceNote id="receipt" missingNow={[lines.some((line) => line.previous == null) ? `暂无可比记录：${lines.filter((line) => line.previous == null).map((line) => line.name).join("、")}` : null, lines.some((line) => line.suggestion === "数据不足") ? `建议数据不足：${lines.filter((line) => line.suggestion === "数据不足").map((line) => line.name).join("、")}` : null, muscleFacts.unmapped.length > 0 ? `尚无映射：${muscleFacts.unmapped.join("、")}` : null, workout.plan_version == null ? "模板版本未知" : null, workout.session_rpe == null ? "整场 RPE 未记录" : null].filter(Boolean).join("；") || "无"} />
     </section>
   );
 }
@@ -2133,6 +2378,7 @@ function ExerciseGuideDialog({ guide, exerciseKey, trigger, onClose }: { guide: 
                   this same mapping only; renders 暂无肌群图 when the key
                   is unmapped or no muscle name resolves to a region. */}
               <MuscleDiagramView mapping={muscleMapping} />
+              <ProvenanceNote id="exerciseMuscles" />
             </div>
           ) : null}
         </div>
@@ -3178,6 +3424,7 @@ function PlateWarmupTool({ exerciseName, unit, defaultTarget, defaultTargetSourc
           ) : (
             <p className="plate-tool-note">输入目标重量后，这里会生成热身组。</p>
           )}
+          <ProvenanceNote id="plateWarmup" />
           <div className="plate-tool-disabled" role="note" aria-label="一键加入热身组已禁用">
             <p><strong>一键加入热身组已禁用</strong>（数据安全）</p>
             <p>原前插写入会改写已有工作组的身份与已保存表现，非原子写入中途失败可能损坏记录，因此该写入口已撤下。配重计算与上方热身组预览仍可正常查看；需要热身组时，请按预览用「+ 加一组」逐组手动添加并填写。</p>
@@ -3340,6 +3587,7 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
         <button className="add-set" type="button" onClick={handleAddSet} disabled={addSet.isPending || entryLocked}>
           {addSet.isPending ? "添加中…" : "+ 加一组"}
         </button>
+        <ProvenanceNote id="exerciseBlock" />
         <PlateWarmupTool
           exerciseName={exercise.name}
           unit={workout.unit}
@@ -3389,6 +3637,7 @@ function RestTimerPanel({ timer, nowMs, onChange }: {
         <button type="button" onClick={() => onChange((state) => skipRestTimer(state))}>跳过</button>
       </div>
       <p className="rest-timer-note">本次自动休息计时：{timer.autoEnabled ? "开" : "关"} · 刷新页面后计时器会重置</p>
+      <ProvenanceNote id="restTimer" />
     </section>
   );
 }
@@ -4230,6 +4479,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
           countdown and the next set. The full plan table stays
           mounted below in 本次计划， so every SetRow handle, dirty
           draft and finish protection is untouched by this flow. */}
+      <ProvenanceNote id="activeProgress" />
       {guidedPhase === "warmup-recovery" ? (
         <section className="guided-card" aria-label="热身进度恢复">
           <p className="guided-kicker">准备热身 · 上次没做完</p>
@@ -4307,6 +4557,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                 开始计时
               </button>
               <RestAutoToggle timer={restTimer} onChange={updateRestTimer} />
+              <ProvenanceNote id="restTimer" />
             </div>
           )}
           <p className="guided-next">下一组：{guidedCurrent ? guidedSetPreview(guidedCurrent) : "结束训练"}</p>
@@ -4423,6 +4674,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                 </p>
               ) : null}
               <p className="guided-source">{sourceText}</p>
+              <ProvenanceNote id="guidedSet" />
               {guidedError === "missing" ? (
                 <p className="guided-error" role="alert">未保存：先填{timed ? "秒数" : "次数"}——目标范围不会自动当成实际{timed ? "秒数" : "次数"}存档。</p>
               ) : null}
@@ -4610,6 +4862,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
               {painReminderText(painFlags) ? (
                 <p className="pain-reminder">{painReminderText(painFlags)}</p>
               ) : null}
+              {painReminderText(painFlags) ? <ProvenanceNote id="painReminder" /> : null}
             </div>
             <div className="session-field">
               <label className="session-field-label" htmlFor="session-notes-input">备注（可选，最多 500 字）</label>
@@ -4761,6 +5014,7 @@ function History({ workouts, focus }: {
           {showAll ? "收起 ▲" : `查看全部 ▼ · 共 ${workouts.length} 条`}
         </button>
       ) : null}
+      <ProvenanceNote id="history" missingNow={`${workouts.reduce((sum, workout) => sum + workout.sets.filter((set) => set.completed && (set.weight == null || set.reps == null)).length, 0)} 个已完成组缺重量或次数（不进总训练量）`} />
     </section>
   );
 }
@@ -4842,6 +5096,7 @@ function ActionTrends({ trends }: { trends?: ActionTrendEntry[] }) {
           })}
         </div>
       )}
+      <ProvenanceNote id="actionTrends" missingNow={entries.length === 0 ? "还没有动作记录" : `${entries.filter((t) => t.best_set == null).length} 个动作无最佳组，${entries.filter((t) => t.estimated_one_rep_max == null).length} 个动作无估算 1RM；缺重量/次数的组数接口未提供（未知）`} />
     </section>
   );
 }
@@ -4940,6 +5195,7 @@ function WeekFrequency({ data }: { data?: WeekFrequencyData }) {
           })}
         </div>
       )}
+      <ProvenanceNote id="weekFrequency" missingNow={entries.length === 0 ? "还没有动作行" : `${entries.flatMap((e) => e.weeks).filter((c) => c.state === "no_record").length} 个动作周没记录，${entries.flatMap((e) => e.weeks).filter((c) => c.state === "uncertain").length} 个无法判断，${entries.flatMap((e) => e.weeks).filter((c) => c.baseline_sets == null).length} 个没有基线`} />
     </section>
   );
 }
@@ -5048,6 +5304,7 @@ function MuscleHeatmap({ data, muscleMap, muscleMapVersion }: {
           </p>
         </details>
       ) : null}
+      <ProvenanceNote id="muscleHeatmap" missingNow={[muscles.some((e) => e.days_since_last_trained == null) ? `从未训练：${muscles.filter((e) => e.days_since_last_trained == null).map((e) => e.muscle).join("、")}` : null, data && data.unmapped_exercises.length > 0 ? `尚无映射：${data.unmapped_exercises.join("、")}` : null].filter(Boolean).join("；") || (muscles.length === 0 ? "热力图数据还没有" : "无")} />
     </section>
   );
 }
@@ -5126,6 +5383,7 @@ function PlanCoverage({ data }: { data?: PlanCoverageData }) {
           ) : null}
         </>
       )}
+      <ProvenanceNote id="planCoverage" missingNow={[uncoveredNames.length > 0 ? `未安排：${uncoveredNames.join("、")}` : null, data && data.unmapped_exercises.length > 0 ? `尚无映射：${data.unmapped_exercises.join("、")}` : null].filter(Boolean).join("；") || (muscles.length === 0 ? "计划覆盖数据还没有" : "无")} />
     </section>
   );
 }
@@ -5648,6 +5906,7 @@ function BodyTrendsSection({ measurements, trends }: {
         </button>
         <p className="body-form-note">同一日期只保留一条记录；围度留空即未记录，不会用其他日期的数据填充。</p>
       </form>
+      <ProvenanceNote id="bodyTrends" missingNow={points.length === 0 ? "近 90 天没有测量记录" : `${points.reduce((sum, point) => sum + CIRC_SERIES.filter((series) => point[series.key] == null).length, 0)} 个围度格未记录，${points.filter((point) => point.week_volume == null).length} 条记录所在周无训练对照`} />
     </section>
   );
 }
@@ -5701,6 +5960,7 @@ function DailyChecklist({ plan }: { plan: Plan }) {
         })}
       </div>
       <p className="daily-note">工作日都做，起床或工间完成即可；打卡只是记录，不影响开始训练。</p>
+      <ProvenanceNote id="dailyChecklist" />
     </section>
   );
 }
@@ -5801,6 +6061,7 @@ function PlanConflicts({ plan }: { plan: Plan }) {
       })}
       {resolveError ? <p className="error-banner" role="alert">{resolveError}</p> : null}
       <p className="plan-conflict-note">确认前计划照常可用；在你选择之前，不会把任何一份当作已确认的版本。</p>
+      <ProvenanceNote id="planConflicts" />
     </section>
   );
 }
@@ -6111,6 +6372,7 @@ function PlanEditor({ plan }: { plan: Plan }) {
             {save.isPending ? "正在保存…" : "保存计划（生成新版本）"}
           </button>
           <p className="plan-editor-note">修改只保存在这里的草稿里，点保存后才生效，并生成一个新的模板版本；旧版本只读保留。已开始和已完成的训练按它开始时所用版本的快照显示，永远不会被新版本改写。</p>
+          <ProvenanceNote id="planEditor" />
 
           {plan.versions && plan.versions.length > 0 ? (
             <div className="plan-routine plan-versions">
@@ -6277,6 +6539,7 @@ function RotationTodayCard({
         </>
       )}
       <RotationQueueSteps rotation={rotation} />
+      <ProvenanceNote id="rotation" missingNow={nextCode ? "无（队列有下一节）" : "本轮没有下一节"} />
     </section>
   );
 }
@@ -6347,6 +6610,7 @@ function ScheduleModeSection({ plan }: { plan: Plan }) {
         </p>
       ) : null}
       {modeError ? <p className="error-banner" role="alert">{modeError}</p> : null}
+      <ProvenanceNote id="rotation" missingNow={rotation ? (rotation.next_code ? "无（队列有下一节）" : "本轮没有下一节") : "轮转状态没有读到"} />
     </section>
   );
 }
@@ -6573,6 +6837,7 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
                 <p className="today-plan-note">当前计划里今天这一天没有安排。可以在「训练」页签里自己选，或在「计划」页签的「编辑训练计划」里调整周安排。</p>
               </>
             )}
+            <ProvenanceNote id="todaySchedule" />
           </section>
         );
       })()}
@@ -6612,6 +6877,7 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
               );
             })}
           </section>
+          <ProvenanceNote id="routineSelector" />
           {start.isError ? <p className="error-banner">没能开始训练，请再试一次。</p> : null}
           <ThisWeekSection plan={planData} workouts={recent} weekSummaries={weekSummaries} focus={historyFocus} />
         </div>

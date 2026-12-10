@@ -170,7 +170,7 @@ check("client top is filtered[0] only", clientSrc.includes("const top = filtered
 check("client has no global fallback", !clientSrc.includes("?? report.listings[0]"));
 check("empty hero renders when no top", clientSrc.includes("hero hero-empty") && clientSrc.includes("这个筛选下没有房源"));
 check("empty hero shows no listing link/payment", (() => { const s = clientSrc.indexOf("hero hero-empty"); const seg = clientSrc.slice(s, s + 600); return !seg.includes("top.url") && !seg.includes("topPayment") && !seg.includes("top.address"); })());
-check("non-empty hero label unchanged", clientSrc.includes("当前筛选首选 · {top.city}"));
+check("non-empty hero label unchanged", clientSrc.includes("当前筛选首选（派生值）· {top.city}")); // L2.1: derived-value label added
 check("results no-results empty state retained", clientSrc.includes("这个筛选下没有房源") && clientSrc.includes("清除筛选"));
 
 // --- mutation sensitivity: flipping the stale comparison must flip results ---

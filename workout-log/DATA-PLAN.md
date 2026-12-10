@@ -1711,3 +1711,76 @@ days. Only push/pull/legs remain as gym templates (plus Home A).
 - **Rollback:** revert the source files; migration 0017's table is
   additive and inert if left in place (no training/plan/advice row
   was changed by it).
+
+## Rotation progress repositioned by code (2026-12-10, owner-approved)
+
+- **Cause**: migration 0016 rewrote the stored rotation sequence
+  to ["push","pull","legs","rest","swim"] but did not reposition
+  the queue's completed entries. Legs, rest and pull were left at
+  indexes 0/1/4, and `parseRotationState` drops any entry whose
+  index no longer names its code — so the three completions read
+  as no progress at all, and completing push would have restarted
+  the cycle at pull instead of reaching swim.
+- **Repair**: migration 0018 is a one-off, progress-only fix. It
+  updates only the `plan_meta` `rotation_state` row, only while
+  the stored sequence is the three-way default and a pull/legs/
+  rest entry is actually misplaced, repositioning completed
+  entries by code (pull→1, legs→2, rest→3) and preserving every
+  dateKey, workoutId, the cycle, `startsOn` and
+  `lastCycleCompletedOn`. Workout records, sets, templates, the
+  schedule and the sequence itself are untouched; no code or
+  parser rule changed (the index+code preservation rule for
+  sequence edits stands). A fresh database, correct progress, or
+  a different stored sequence is a no-op.
+- **Evidence**: `validate-rotation.mjs` 54/54 — the real 0018 SQL
+  executed on an in-memory database seeded with the diagnosed
+  misplaced shape (synthetic ids/dates): entries land at 1/2/3
+  with all other fields preserved, the real parser then keeps all
+  three, next stays push, completing push goes straight to swim,
+  and workout/template/sequence rows are unchanged; plus
+  correct-progress, different-sequence and fresh-database no-ops.
+  `validate-plan-safe.mjs` 226, `validate-readiness-sync-state.mjs`
+  42 and `validate-plan-versioning.mjs` 34 re-run green with their
+  migration-count expectations updated to 0018.
+
+## L2.1 provenance beside conclusions (2026-12-10, space-6 slice)
+
+- **Audit:** every user-visible conclusion / derived value in the
+  live code was inventoried: current-week and this-week counts,
+  schedule/today, weekly review statistics + progression advice,
+  deload cards, readiness tip + sync times, completion receipt
+  (counts, previous, advice, muscle facts), exercise muscles,
+  plate/warmup, exercise-block previous mark, rest timer, active
+  progress/save aggregate, guided prefill + plate line, pain
+  reminder, history duration/volume, action trends (completion,
+  volume, best set, Epley 1RM), week-frequency states/baselines/
+  tonnage, muscle heatmap, plan coverage, body trends, daily
+  checklist, plan conflicts, plan-editor versions, rotation next
+  step (today card + schedule mode), fixed today schedule and the
+  routine selector. Already-compliant copy (section 口径 lines,
+  advice 依据, missing-signal lists, symbol+text states) was kept
+  verbatim; only the gaps were filled.
+- **Change (presentation only):** one collapsed
+  「来源、公式与缺失项 · 【kind】」 details per surface (25 specs,
+  27 notes in `client/src/App.tsx`, minimal CSS in `theme.css`).
+  Each states value classes with distinct text labels
+  (【原始记录】/【派生值】/【推断值】/【计划值】/【静态假设】/
+  【外部派生值】), the real source window, the formula/assumptions
+  the code actually uses, missing-data handling, and — where the
+  data knows it — the dynamic 当前缺失 (e.g. deload empty metrics,
+  readiness missing fields, receipt exercises without a comparable
+  record). Honest unknowns are stated, not filled: the readiness
+  score formula is not held in this app; the client passes no
+  readiness_score so that deload signal cannot fire here; weekly
+  review statistics read the recent-20 sample; prefill carries no
+  marker; plan coverage uses weekly schedule rows even in rotation
+  mode; selector fallback copy is unlabelled. No formula, plan,
+  rotation, data口径, data, schema, permission or sync state
+  machine changed; no sync or mutation was triggered.
+- **Evidence:** `validate-provenance.mjs` 20/20 (real specs/builders
+  extracted verbatim, wiring table, copy-vs-production-formula
+  cross-checks, 6 mutation flips: label/来源/缺失项/formula/wiring
+  x2); all 29 validators 1,457 checks green (the four handler
+  validators under bun, as their headers specify); typecheck.
+- **Rollback:** revert `client/src/App.tsx`, `client/src/theme.css`
+  and drop the validator; nothing stored was touched.

@@ -98,40 +98,77 @@ const DECISION_META: Record<Decision, { symbol: string; label: string; activeLab
   viewed: { symbol: "✓", label: "已看房", activeLabel: "已看房" },
 };
 
+// L2.1: weights mirror RUBRIC_WEIGHTS in server/src/rubric.ts (the
+// validator cross-checks them); the client still never recomputes a
+// score, it only shows the formula the server actually used.
 const SUBSCORE_FIELDS = [
-  ["hardCriteria", "硬条件"],
-  ["environment", "环境"],
-  ["school", "学校/私校"],
-  ["ageCondition", "房龄/状态"],
-  ["space", "空间"],
-  ["priceComps", "价格/可比成交"],
+  ["hardCriteria", "硬条件", 20],
+  ["environment", "环境", 20],
+  ["school", "学校/私校", 20],
+  ["ageCondition", "房龄/状态", 15],
+  ["space", "空间", 10],
+  ["priceComps", "价格/可比成交", 15],
 ] as const;
+
+const RANKING_NOTE = "排名（派生值）：刷新落库时在售在前、降级在后，组内按总分降序，同分价格低者优先，再按回传顺序。";
 
 function SubScoreDetail({ listing }: { listing: Listing }) {
   if (!listing.subScores) {
     return (
       <div className="subscore-block">
-        <span>分项分</span>
-        <p>本房源尚无分项评分，总分沿用综合评分，未按分项权重计算。</p>
+        <span>分项分（评估分）</span>
+        <p>本房源尚无分项评分（缺失项：六项分项分全部未评分），总分 {listing.score} 分沿用报告回传的综合评估分，未按分项权重公式计算；评估分不是原始挂牌字段。</p>
+        <p>{RANKING_NOTE}</p>
       </div>
     );
   }
+  const missing = SUBSCORE_FIELDS.filter(([key]) => listing.subScores?.[key] === null || listing.subScores?.[key] === undefined).map(([, label]) => label);
   return (
     <div className="subscore-block">
-      <span>分项分（总分 {listing.score} 分）</span>
+      <span>分项分（评估分 · 总分 {listing.score} 分）</span>
       <ul className="subscore-list">
-        {SUBSCORE_FIELDS.map(([key, label]) => (
+        {SUBSCORE_FIELDS.map(([key, label, weight]) => (
           <li key={key}>
-            <span>{label}</span>
+            <span>{label}（权重 {weight}%）</span>
             <strong>{listing.subScores?.[key] ?? "未评分"}</strong>
           </li>
         ))}
       </ul>
+      <p>来源与公式：分项分是研究任务给出的 0–100 评估分，不是原始挂牌字段；总分 = 四舍五入（Σ 已评分项 × 权重 ÷ Σ 已评分项权重），缺项未按 0 分计。</p>
       {listing.scoreComplete ? (
-        <p>六项齐全，总分按公开权重加权计算。</p>
+        <p>六项齐全，缺失项：无。</p>
       ) : (
-        <p>分项不完整（已评 {listing.scorePresentCount}/6），总分按已提供分项加权计算，缺项未按 0 分计。</p>
+        <p>分项不完整（已评 {listing.scorePresentCount}/6），缺失项：{missing.join("、") || "未知"}。</p>
       )}
+      <p>{RANKING_NOTE}</p>
+    </div>
+  );
+}
+
+// L2.1: one provenance block per listing, inside the existing
+// 「查看判断依据」 expander — which visible values are raw report
+// fields, which are research conclusions or derived markers, where
+// they came from, and what this listing is actually missing. Only
+//口径 that exist in the code are stated; unrecorded provenance is
+// said to be unrecorded, never invented.
+function ListingProvenance({ listing }: { listing: Listing }) {
+  const missing: string[] = [];
+  if (listing.lotSqft === null) missing.push("占地面积");
+  if (listing.yearBuilt === null) missing.push("建造年份");
+  if (listing.daysOnMarket === null) missing.push("挂牌天数");
+  if (listing.pricePerSqft === null) missing.push("单价");
+  if (listing.hoaMonthly === null) missing.push("HOA");
+  if (listing.statusVerifiedAt === null) missing.push("状态核验时间");
+  if (!listing.schoolSource) missing.push("学校评分来源");
+  if (!listing.schoolAsOf) missing.push("学校评分日期");
+  if (!listing.caution) missing.push("要确认事项");
+  return (
+    <div className="subscore-block">
+      <span>来源、标签与缺失项</span>
+      <p>原始字段：价格、卧卫、室内/占地面积、建造年份、单价、挂牌天数、HOA 与挂牌状态均按已发布报告的记录原样显示，房源链接见下方「查看 Redfin」；单价是报告字段，本页未用价格 ÷ 面积重算，挂牌天数也不按今天重算。「降价」只在报告的价格变化字段为负时显示其绝对值，不是与上期价格相减。</p>
+      <p>研究结论：推荐理由、居住环境、学校、房屋状态与要确认事项是报告的研究文本，不是原始字段；除上面学校评分的来源与日期外，代码未记录逐段来源与日期。</p>
+      <p>派生值：状态分级只把「在售」算可直接行动，已有条件成交/待成交/状态未确认降级展示，已售出/已下架由服务端过滤、不返回本页；价格/状态变化标记按规范化的地址 + 城市与上一期已发布报告匹配，仅数值不同才显示，无标记可能是未变或首次出现，代码不区分。收藏/排除/已看房是本人标记，不是研究结论。</p>
+      <p>缺失项：{missing.length > 0 ? `${missing.join("、")}未记录（页面显示未知/未标注，不猜测填充）` : "上述可空字段均有记录"}。</p>
     </div>
   );
 }
@@ -175,6 +212,7 @@ function SyncStatus({ refresh, dataDate }: { refresh: RefreshState; dataDate?: s
           <dd>{formatSyncTime(refresh.lastAttemptAt)}</dd>
         </div>
       </dl>
+      <p className="cost-note">来源：服务端持久同步记录；运行超过 2 小时仍未回传时，读取时映射为可重试失败。无记录的时间显示「未知」，不从报告日期推导。</p>
     </div>
   );
 }
@@ -200,11 +238,12 @@ function CostBlock({ listing, costs }: { listing: Listing; costs: CostInputs }) 
         <li><span>地税（估算 · {costs.taxRate.toFixed(2)}%/年）</span><strong>{money.format(cost.propertyTaxMonthly)}</strong></li>
         <li><span>房屋保险（估算 · {costs.insuranceRate.toFixed(2)}%/年）</span><strong>{money.format(cost.insuranceMonthly)}</strong></li>
         <li>
-          <span>HOA</span>
+          <span>HOA（原始字段）</span>
           {cost.hoaKnown ? <strong>{money.format(cost.hoaMonthly ?? 0)}</strong> : <strong className="cost-unknown">无 / 未知 · 未计入合计</strong>}
         </li>
       </ul>
-      {cost.totalMonthly === null ? <p className="cost-note">合计为不含 HOA 的小计：该房源 HOA 无记录或未知，没有按 0 计入。</p> : null}
+      <p className="cost-note">公式（估算值）：贷款额 = 房价 ×（1 − 首付比例）；本金 + 利息按 30 年、360 期固定摊还（月利率 = 年利率 ÷ 12）；地税与保险 = 房价 × 各自年费率 ÷ 12；合计为各分项相加。房价与 HOA 是报告原始字段，年利率的来源与日期见上方筛选区。</p>
+      {cost.totalMonthly === null ? <p className="cost-note">缺失项：HOA 无记录或未知，合计为不含 HOA 的小计，没有按 0 计入。</p> : null}
       <p className="cost-note cost-excludes">估算值 · 不含维修/装修</p>
       <p className="cost-note">贷款 {compactMoney.format(loan)} · {costs.downPayment}% 首付 · 利率 {costs.rate.toFixed(2)}%</p>
     </div>
@@ -228,7 +267,7 @@ function ChecklistBlock({ listing }: { listing: Listing }) {
           </li>
         ))}
       </ul>
-      <p className="checklist-note">标「未核实」的项目报告中没有数据，看房时请亲自确认，不要当作已确认的事实。</p>
+      <p className="checklist-note">标「未核实」的项目报告中没有数据，看房时请亲自确认，不要当作已确认的事实；采光与屋顶 / HVAC / 电气在报告里没有对应字段，恒为未核实。{listing.lotSqft === null || listing.hoaMonthly === null ? `缺失项：${[listing.lotSqft === null ? "占地面积" : null, listing.hoaMonthly === null ? "HOA" : null].filter(Boolean).join("、")}未记录。` : ""}</p>
     </div>
   );
 }
@@ -339,6 +378,7 @@ function ListingRow({
             {listing.caution ? <div className="caution"><span>要确认</span><p>{listing.caution}</p></div> : null}
           </div>
           <SubScoreDetail listing={listing} />
+          <ListingProvenance listing={listing} />
           <ChecklistBlock listing={listing} />
         </details>
 
@@ -369,16 +409,19 @@ function ListingRow({
 
 // HH1.2 fixed comparison columns — the set and order are fixed by
 // spec and not user-customizable. Missing values render "—".
+// L2.1: each fixed column carries its label class and source/formula,
+// rendered under the column heading — raw fields, research text,
+// derived values and estimates never read as the same kind of number.
 const COMPARE_COLUMNS = [
-  { key: "price", label: "价格" },
-  { key: "sqft", label: "居住面积" },
-  { key: "lotSqft", label: "占地面积" },
-  { key: "age", label: "房龄" },
-  { key: "school", label: "学校" },
-  { key: "environment", label: "道路/噪音" },
-  { key: "status", label: "挂牌状态" },
-  { key: "risk", label: "风险" },
-  { key: "monthlyCost", label: "月成本" },
+  { key: "price", label: "价格", provenance: "原始字段 · 已发布报告记录" },
+  { key: "sqft", label: "居住面积", provenance: "原始字段 · 已发布报告记录" },
+  { key: "lotSqft", label: "占地面积", provenance: "原始字段 · 未记录显示「—」" },
+  { key: "age", label: "房龄", provenance: "派生值 · 当前年份 − 建造年份；建造年份未记录显示「—」" },
+  { key: "school", label: "学校", provenance: "研究结论 · 每套附学校评分来源与日期，未记录即写未知" },
+  { key: "environment", label: "道路/噪音", provenance: "研究结论 · 报告居住环境文本，逐段来源未记录" },
+  { key: "status", label: "挂牌状态", provenance: "原始状态 + 派生分级 · 附状态核验时间，未记录即写未知" },
+  { key: "risk", label: "风险", provenance: "研究结论 + 评估分 · 要确认事项与分项分摘要，缺项写未评分" },
+  { key: "monthlyCost", label: "月成本", provenance: "估算值 · 与列表同一公式与假设，HOA 未知时为不含 HOA 的小计" },
 ] as const;
 
 type CompareKey = (typeof COMPARE_COLUMNS)[number]["key"];
@@ -394,14 +437,16 @@ function compareCell(listing: Listing, key: CompareKey, costs: CostInputs, curre
     case "age":
       return listing.yearBuilt ? `${currentYear - listing.yearBuilt} 年（${listing.yearBuilt} 建）` : "—";
     case "school":
-      return listing.schoolSummary || "—";
+      return listing.schoolSummary
+        ? `${listing.schoolSummary}（来源：${listing.schoolSource ?? "来源未知"} · 日期：${formatDateOnly(listing.schoolAsOf) ?? "日期未知"}${listing.schoolFreshness === "stale" ? " · ⚠ stale · 已超过 7 天" : ""}）`
+        : "—";
     case "environment":
       return listing.environmentSummary || "—";
     case "status":
-      return listing.statusTier === "degraded" ? `${listing.statusLabel}（降级展示）` : listing.statusLabel;
+      return `${listing.statusTier === "degraded" ? `${listing.statusLabel}（降级展示）` : listing.statusLabel} · ${listing.statusVerifiedLabel}`;
     case "risk": {
       const parts: string[] = [];
-      if (listing.caution) parts.push(listing.caution);
+      parts.push(listing.caution ?? "要确认事项未记录");
       if (listing.subScores) {
         const detail = SUBSCORE_FIELDS.map(([k, label]) => `${label} ${listing.subScores?.[k] ?? "未评分"}`).join(" · ");
         parts.push(`分项分（已评 ${listing.scorePresentCount}/6）：${detail}`);
@@ -440,6 +485,7 @@ function CompareSection({ listings, costs, onClose }: { listings: Listing[]; cos
       {COMPARE_COLUMNS.map((col) => (
         <div key={col.key} className="compare-attr">
           <h3>{col.label}</h3>
+          <p className="cost-note">{col.provenance}</p>
           <div className="compare-values" data-count={listings.length}>
             {listings.map((listing) => (
               <div key={listing.stableKey} className="compare-value">
@@ -608,6 +654,15 @@ export function App() {
           </div>
           <h1>先看这几套</h1>
           <p className="summary-copy">{report.summary}</p>
+          <details>
+            <summary>查看报告结论的来源与口径</summary>
+            <div className="detail-grid">
+              <div><span>研究结论</span><p>上面这段与每套的推荐理由是已发布报告的研究文本，不是原始挂牌字段；代码未记录逐句来源与日期（缺失项），学校评分与按揭利率的来源和日期另在各处标注，未记录时写未知。</p></div>
+              <div><span>入选口径</span><p>研究任务按 Santa Clara、Sunnyvale、Cupertino 独栋、安静住宅街等条件筛选；代码落库时再校验：仅保留 Redfin 房源链接、价格 $2,000,000–$3,000,000、至少 3 卧，且城市只能是这三城。独栋与街道安静度是研究判断，代码没有对应字段可校验。</p></div>
+              <div><span>日期与新鲜度（派生值）</span><p>报告数据日期、利率来源日期与学校评分日期共用同一口径：距现在严格超过 7 天标「⚠ stale」，恰好 7 天仍算新鲜；日期缺失或无效为未知，不当作新鲜。</p></div>
+              <div><span>标签</span><p>全页按文字区分原始字段、研究结论、评估分、估算值与派生值，状态同时带符号与文字，不只靠颜色；每套的来源、公式与缺失项在它的「查看判断依据」里。</p></div>
+            </div>
+          </details>
           {notice ? <p className="notice" role="status">{notice}</p> : null}
           {reportQuery.data ? <SyncStatus refresh={reportQuery.data.refresh} /> : null}
         </section>
@@ -615,15 +670,16 @@ export function App() {
         {top ? (
           <section className="hero" aria-labelledby="top-pick-heading">
             <div className="hero-copy">
-              <p className="hero-label">当前筛选首选 · {top.city}</p>
+              <p className="hero-label">当前筛选首选（派生值）· {top.city}</p>
               <h2 id="top-pick-heading">{top.address}</h2>
               <p>{top.verdict}</p>
+              <p>首选 = 当前城市、最低面积与已排除筛选之后，在售列表按报告排名的第一套；上面这句是研究结论，来源、公式与缺失项见下方这套房源的「查看判断依据」。</p>
               <a href={top.url} target="_blank" rel="noreferrer">查看房源 <span aria-hidden="true">↗</span></a>
             </div>
             <div className="hero-payment">
               <span>月成本估算 · 本金利息 + 地税 + 保险{topCost?.hoaKnown ? " + HOA" : ""}</span>
               <strong>{money.format(topCost?.totalMonthly ?? topCost?.subtotalExcludingHoa ?? 0)}</strong>
-              <small>每月{topCost && !topCost.hoaKnown ? "（HOA 未知，未计入）" : ""} · {downPayment}% 首付 · {rate.toFixed(2)}% · 估算，不含维修/装修</small>
+              <small>每月{topCost && !topCost.hoaKnown ? "（缺失项：HOA 未知，未计入）" : ""} · {downPayment}% 首付 · {rate.toFixed(2)}% · 估算值，公式同下方月成本分项，不含维修/装修</small>
             </div>
           </section>
         ) : (
@@ -689,7 +745,7 @@ export function App() {
             {report.rateFreshness === "unknown" ? " · 无法判断是否过期" : null}
           </p>
           <p className="assumption-note">
-            月成本为估算：地税默认按 Santa Clara 县约 1.18%/年 × 房价、保险默认约 0.20%/年 × 房价（均可在上方修改，标「默认」即未修改）；HOA 按房源记录，无记录时标「无/未知」且不计入合计。估算不含维修/装修。
+            月成本为估算值：本金 + 利息按 30 年、360 期固定摊还（贷款额 = 房价 ×（1 − 首付比例），月利率 = 年利率 ÷ 12）；地税默认按 Santa Clara 县约 1.18%/年 × 房价、保险默认约 0.20%/年 × 房价（均可在上方修改，标「默认」即未修改，改动后是本人假设、不是实际账单）；年利率标「报告值」时来源与日期见上一行，标「已修改」时是本人假设；HOA 是报告原始字段，无记录时标「无/未知」且不计入合计。新鲜度（派生值）：来源日期严格超过 7 天标 stale，缺失或无效为未知。估算不含维修/装修。
           </p>
         </section>
 
@@ -725,6 +781,7 @@ export function App() {
             <h2 id="results-heading">{filtered.length} 套进入短名单</h2>
             <p>报告日期 {formatAsOf(report.asOf)} · 按综合推荐排序</p>
           </div>
+          <p className="degraded-note">计数（派生值）：当前城市与最低面积筛选后的在售房源数；默认不含本人已排除（可打开上方开关），已售出/已下架由服务端过滤、不计入。排名与评估分公式见每套的「查看判断依据」。</p>
           {filtered.length > 0 ? (
             <div className="listing-list">
               {filtered.map((item) => (
@@ -751,7 +808,7 @@ export function App() {
               <h2 id="degraded-heading">{filteredDegraded.length} 套待成交 / 未确认房源</h2>
               <p>降级展示</p>
             </div>
-            <p className="degraded-note">以下房源为 ◐ 已有条件成交、◐ 待成交或 ◐ 状态未确认，非可直接行动：可能已有买家在推进，或状态尚未核实。它们不进入上面的推荐排名；如仍感兴趣，先向经纪确认最新状态。</p>
+            <p className="degraded-note">以下房源为 ◐ 已有条件成交、◐ 待成交或 ◐ 状态未确认，非可直接行动：可能已有买家在推进，或状态尚未核实。它们不进入上面的推荐排名；如仍感兴趣，先向经纪确认最新状态。计数（派生值）与上面同一筛选口径，分级只按报告挂牌状态派生。</p>
             <div className="listing-list">
               {filteredDegraded.map((item) => (
                 <ListingRow
