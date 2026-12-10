@@ -10027,3 +10027,13 @@
 - 局限：L0.3/L0.5 不整项勾选——其余 compounding app 尚未以本验证器全量审计；space-6 仓库仍只有 13 个 action，updateScheduleMode/completeRotationStep 2 个线上独有 action 未回灌（线上已审计，仓库 refreshReadinessTip 为纯 owner 门、按现状保留未扩大授权），space-3 仓库 5 个线上独有 action 仍未回灌。权限证据为真实 handler + 替身/内存 DB，未制造真实浏览器身份会话；L0.5 为源码模式审计与固定文案钉住，非平台日志采样；owner 实机以本人打开为准。仅实现方交付，非 PM 验收。
 - 顺延：L0.3/L0.5 其余 compounding app、L1.1–L1.5 其他 app 外部源、H-FRESH-001 余项等，因本轮双 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
 - 回滚：反向应用本轮 diff 并删 sync-log-text.ts 与两份新验证器；无 migration、无数据回滚，台账固定类别文案为普通字符串、旧代码可读。
+
+## 2026-12-10 06:55 PST plans-sync（muse_life）：L0.3/L0.5 space-10 + space-12 切片
+
+- 任务与队列：基线 `042f44ae6f31240d27cee3f9b54072310be78967`，pull 后 0 新提交、无新 PM 评审（PM 仍按 PAUSE-LIFE-PM-001 暂停）；接上一轮顺延的 P0 L0.3/L0.5 其余 compounding app，做学习复利（space-10）与创造复利（space-12）。muse_incubator 未碰。
+- 改了什么：space-10 全部 10 个 action、space-12 全部 8 个 action 全量审计——两 app 均无已批准无 viewer 例外、全部严格 owner，守卫在 DB/seed/spawn/fetch/invalidate 之前，无权限稳定 typed forbidden 且不回显 caller 字段/个人 payload，授权语义未扩大。L0.5：space-10 新增 runSanitized 包裹全部 handler、未预期异常只出固定类别 operation_failed、零日志，客户端原始错误渲染与自动失败提示改固定文案；space-12 每 handler 守卫后 try/catch 整体丢弃上游异常、mutation 回固定 typed failure、getDashboard 只抛固定类别 creation_dashboard_unavailable，客户端删除两处原始错误回显、7/7 mutation 固定 onError 文案、SDK 失败提示钉死。两 app 顺带完成平台升级 v26–v33（action descriptions、FIELDS 输入限制、--on-accent 等，不适用项如实标注）。业务口径、公式、schema/migration、UI 结构与正常 owner 流程未改；未触发真实刷新/同步，未读写真实数据，未删除数据。
+- 涉及文件：learning-compounding/server/src/actions.ts、client/src/App.tsx、client/src/theme.css、新增 validate-l0-access-errors.mjs、package.json、VALIDATION-LOG.md、space.json、bun.lock；creation-compounding/server/src/actions.ts、client/src/App.tsx、client/src/main.tsx、client/src/theme.css、新增 validate-l0-access-errors.mjs、space.json。源码由构建方经 artifact 工具原样同步回仓库并逐文件 cmp 一致；未提交 app.db、.env、密钥或真实个人数据，新增行敏感扫描除合成哨兵路径与 app.db 字样外零命中。
+- 验证证据：构建方在 artifact 环境实跑——space-10 validate-l0-access-errors 151/151（三身份矩阵、无权限零 DB/spawn/fetch/invalidate 且三表字节不变、哨兵不出现在响应与错误文案、抛异常 DB 下只出 operation_failed、源码扫描、3 项变异翻转），validate-acl 82/0、validate-metrics 34/0、validate-conversion 53/0、typecheck 通过；space-12 validate-l0-access-errors 127/127（全 8 action 三身份矩阵+伪造 isOwner、精确 typed 状态、行字节不变、上游哨兵异常注入、源码扫描、4 项变异翻转），validate-save-integrity 113/113、typecheck 通过、构建审计 pass。仓库缺 node_modules（@hatch/space-sdk 不可解析），验证器未能在仓库环境复跑，不冒称仓库侧通过。两 app 无预存失败。
+- 局限：L0.3/L0.5 不整项勾选——space-13/14/15 尚未以本验证器全量审计；space-3 仓库 5 个、space-6 仓库 2 个线上独有 action 仍未回灌。权限证据为真实 handler + 合成 ctx/内存 DB，非真实登录会话；SDK 在 handler 前的 schema 校验文案与运行时自身日志不在覆盖内（客户端提示已固定化）；owner 实机以本人打开为准。仅实现方交付，非 PM 验收。
+- 顺延：L0.3/L0.5 space-13/14/15、L1.1–L1.5 其他 app 外部源、H-FRESH-001 余项等，因本轮双 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
+- 回滚：反向应用本轮 diff 并删两份新验证器；无 migration、无数据回滚；注意 platformVersion 已升 33，回滚源码时须保留 FIELDS spread 或同步处理版本。

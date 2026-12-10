@@ -1,7 +1,13 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
+
+// Input limits (maxLength / required) come from the actions' request
+// schemas at build time, so the page and the server cannot disagree.
+const FIELDS = actionFields<typeof Actions>();
 
 type Dashboard = ApiResponse<typeof api, "getDashboard">;
 type Project = Dashboard["projects"][number];
@@ -332,6 +338,7 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
                         达成日期
                       </label>
                       <input
+                        {...FIELDS.setStage.date}
                         id={`stage-date-${project.id}-${stage}`}
                         aria-label={`「${STAGE_LABEL[stage]}」达成日期`}
                         type="date"
@@ -344,7 +351,7 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
                       type="button"
                       disabled={setStage.isPending}
                       onClick={() => setStage.mutate(stage)}
-                      className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[#0b1520] disabled:opacity-50"
+                      className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
                     >
                       {reached ? "保存日期" : "确认达成"}
                     </button>
@@ -388,6 +395,7 @@ function ProjectCard({
   const [editNext, setEditNext] = useState(project.nextMilestone ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  const [updateFailed, setUpdateFailed] = useState(false);
   // Stage ruler is collapsed by default; the fold state is local only,
   // so every fresh open of the page/tab starts collapsed.
   const [rulerOpen, setRulerOpen] = useState(false);
@@ -401,9 +409,16 @@ function ProjectCard({
         nextMilestone: editNext.trim() || null,
       }),
     onSuccess: (res) => {
-      if (!res.forbidden && res.ok) setEditing(false);
+      if (!res.forbidden && res.ok) {
+        setEditing(false);
+        setUpdateFailed(false);
+      } else {
+        setUpdateFailed(true);
+      }
       invalidate();
     },
+    // L0.5: fixed category only — upstream error text is never shown.
+    onError: () => setUpdateFailed(true),
   });
   const del = useMutation({
     mutationFn: () => api.deleteProject({ id: project.id }),
@@ -482,15 +497,15 @@ function ProjectCard({
           <div className="space-y-3">
             <div>
               <label htmlFor={`ep-name-${project.id}`} className="mb-1 block text-sm text-[var(--dim)]">项目名称</label>
-              <input id={`ep-name-${project.id}`} aria-label="编辑项目名称" type="text" className={inputCls} value={editName} onChange={(e) => setEditName(e.target.value)} />
+              <input {...FIELDS.updateProject.name} id={`ep-name-${project.id}`} aria-label="编辑项目名称" type="text" className={inputCls} value={editName} onChange={(e) => setEditName(e.target.value)} />
             </div>
             <div>
               <label htmlFor={`ep-note-${project.id}`} className="mb-1 block text-sm text-[var(--dim)]">备注（可选）</label>
-              <input id={`ep-note-${project.id}`} aria-label="编辑项目备注" type="text" className={inputCls} placeholder="这是什么、给谁用" value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+              <input {...FIELDS.updateProject.note} id={`ep-note-${project.id}`} aria-label="编辑项目备注" type="text" className={inputCls} placeholder="这是什么、给谁用" value={editNote} onChange={(e) => setEditNote(e.target.value)} />
             </div>
             <div>
               <label htmlFor={`ep-next-${project.id}`} className="mb-1 block text-sm text-[var(--dim)]">下一里程碑（可选，留空则按阶段标尺显示）</label>
-              <input id={`ep-next-${project.id}`} aria-label="编辑下一里程碑" type="text" className={inputCls} placeholder="例如：把支付链接接上" value={editNext} onChange={(e) => setEditNext(e.target.value)} />
+              <input {...FIELDS.updateProject.nextMilestone} id={`ep-next-${project.id}`} aria-label="编辑下一里程碑" type="text" className={inputCls} placeholder="例如：把支付链接接上" value={editNext} onChange={(e) => setEditNext(e.target.value)} />
             </div>
           </div>
           <div className="mt-3 flex gap-2">
@@ -498,7 +513,7 @@ function ProjectCard({
               type="button"
               disabled={update.isPending || !editName.trim()}
               onClick={() => update.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#0b1520] disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
             >
               保存
             </button>
@@ -506,7 +521,7 @@ function ProjectCard({
               取消
             </button>
           </div>
-          {update.isError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败，请重试。</p> : null}
+          {updateFailed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败，请重试。</p> : null}
         </div>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
@@ -624,7 +639,8 @@ function AddProgressForm({
       setSaved(true);
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: (e) => setError(`保存失败：${String(e)}`),
+    // L0.5: fixed category only — upstream error text is never shown.
+    onError: () => setError("保存失败，请重试。"),
   });
 
   const submit = (ev: FormEvent) => {
@@ -673,27 +689,27 @@ function AddProgressForm({
         </div>
         <div>
           <label htmlFor="ap-date" className="mb-1 block text-sm text-[var(--dim)]">日期</label>
-          <input id="ap-date" aria-label="日期" type="date" className={inputCls} value={date || data.today} onChange={(e) => setDate(e.target.value)} />
+          <input {...FIELDS.addProgress.date} id="ap-date" aria-label="日期" type="date" className={inputCls} value={date || data.today} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
       <div className="mt-3">
         <label htmlFor="ap-desc" className="mb-1 block text-sm text-[var(--dim)]">产出描述</label>
-        <input id="ap-desc" aria-label="产出描述" type="text" className={inputCls} placeholder="例如：v0.2 上线，落地页可访问" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <input {...FIELDS.addProgress.description} id="ap-desc" aria-label="产出描述" type="text" className={inputCls} placeholder="例如：v0.2 上线，落地页可访问" value={description} onChange={(e) => setDescription(e.target.value)} />
       </div>
       <div className="mt-3">
         <label htmlFor="ap-evidence" className="mb-1 block text-sm text-[var(--dim)]">成果 / 证据引用</label>
-        <input id="ap-evidence" aria-label="成果或证据引用" type="text" className={inputCls} placeholder="链接，或一句话说明成果在哪（如：仓库 tag v0.2）" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
+        <input {...FIELDS.addProgress.evidence} id="ap-evidence" aria-label="成果或证据引用" type="text" className={inputCls} placeholder="链接，或一句话说明成果在哪（如：仓库 tag v0.2）" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
       </div>
       <div className="mt-3">
         <label htmlFor="ap-note" className="mb-1 block text-sm text-[var(--dim)]">备注（可选，如投入时长 — 只作备注，不折算进度）</label>
-        <input id="ap-note" aria-label="备注" type="text" className={inputCls} placeholder="例如：约 2 小时" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input {...FIELDS.addProgress.note} id="ap-note" aria-label="备注" type="text" className={inputCls} placeholder="例如：约 2 小时" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
       {saved && !error ? <p className="mt-3 text-sm text-[var(--accent)]">✓ 已记入账本。</p> : null}
       <button
         type="submit"
         disabled={add.isPending}
-        className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-semibold text-[#0b1520] disabled:opacity-50"
+        className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-semibold text-[var(--on-accent)] disabled:opacity-50"
       >
         {add.isPending ? "保存中…" : "＋ 记入账本"}
       </button>
@@ -706,9 +722,15 @@ function AddProgressForm({
 function EntryCard({ row, today }: { row: EntryRow; today: string }) {
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const del = useMutation({
     mutationFn: () => api.deleteProgress({ id: row.id }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+    onSuccess: (res) => {
+      setDeleteFailed(!(res.ok && !res.forbidden));
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    // L0.5: fixed category only — upstream error text is never shown.
+    onError: () => setDeleteFailed(true),
   });
   return (
     <article className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -756,7 +778,7 @@ function EntryCard({ row, today }: { row: EntryRow; today: string }) {
           </button>
         )}
       </div>
-      {del.isError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">删除失败，请重试。</p> : null}
+      {deleteFailed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">删除失败，请重试。</p> : null}
     </article>
   );
 }
@@ -841,10 +863,13 @@ function AddProjectForm() {
         setNote("");
         setNext("");
         setError(null);
+      } else {
+        setError("保存失败，请重试。");
       }
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: (e) => setError(`保存失败：${String(e)}`),
+    // L0.5: fixed category only — upstream error text is never shown.
+    onError: () => setError("保存失败，请重试。"),
   });
 
   const submit = (ev: FormEvent) => {
@@ -886,22 +911,22 @@ function AddProjectForm() {
       <div className="mt-3 space-y-3">
         <div>
           <label htmlFor="np-name" className="mb-1 block text-sm text-[var(--dim)]">项目名称</label>
-          <input id="np-name" aria-label="项目名称" type="text" className={inputCls} placeholder="例如：我的小工具" value={name} onChange={(e) => setName(e.target.value)} />
+          <input {...FIELDS.addProject.name} id="np-name" aria-label="项目名称" type="text" className={inputCls} placeholder="例如：我的小工具" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
           <label htmlFor="np-note" className="mb-1 block text-sm text-[var(--dim)]">备注（可选）</label>
-          <input id="np-note" aria-label="项目备注" type="text" className={inputCls} placeholder="这是什么、给谁用" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input {...FIELDS.addProject.note} id="np-note" aria-label="项目备注" type="text" className={inputCls} placeholder="这是什么、给谁用" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <div>
           <label htmlFor="np-next" className="mb-1 block text-sm text-[var(--dim)]">下一里程碑（可选）</label>
-          <input id="np-next" aria-label="下一里程碑" type="text" className={inputCls} placeholder="例如：做出第一个能跑的版本" value={next} onChange={(e) => setNext(e.target.value)} />
+          <input {...FIELDS.addProject.nextMilestone} id="np-next" aria-label="下一里程碑" type="text" className={inputCls} placeholder="例如：做出第一个能跑的版本" value={next} onChange={(e) => setNext(e.target.value)} />
         </div>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
       <button
         type="submit"
         disabled={add.isPending || !name.trim()}
-        className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-base font-semibold text-[#0b1520] disabled:opacity-50"
+        className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-base font-semibold text-[var(--on-accent)] disabled:opacity-50"
       >
         ＋ 添加项目
       </button>

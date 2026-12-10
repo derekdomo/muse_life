@@ -28,6 +28,18 @@ function isOwner(ctx: Ctx): boolean {
   return ctx.viewer?.isOwner === true;
 }
 
+// Fixed error category for every unexpected server failure (L0.5).
+// The original exception is deliberately dropped, never logged and
+// never re-thrown: it may carry SQL, bound personal values, local
+// paths or upstream JSON.
+async function runSanitized<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    throw new Error("operation_failed");
+  }
+}
+
 const TZ = "America/Los_Angeles";
 
 const SOURCE_TYPES = ["article", "video", "research", "practice", "course"] as const;
@@ -687,94 +699,98 @@ async function arbitrateConversion(
 
 export const Actions = {
   getDashboard: defineAction({
+    description: "Read the owner's learning dashboard: skills, ledger inputs, totals, cohorts and cumulative series.",
     request: z.object({}),
     response: dashboardResponse,
     async handler(ctx): Promise<Dashboard> {
       if (!isOwner(ctx)) return forbiddenDashboard();
-      await ensureSeeded(ctx);
-      const db = ctx.db<typeof schema>();
-      const today = todayKey();
+      return runSanitized(async () => {
+        await ensureSeeded(ctx);
+        const db = ctx.db<typeof schema>();
+        const today = todayKey();
 
-      const skillRows = await db
-        .select()
-        .from(schema.skills)
-        .orderBy(asc(schema.skills.id));
-      const inputRows = await db
-        .select()
-        .from(schema.learningInputs)
-        .orderBy(asc(schema.learningInputs.date), asc(schema.learningInputs.id));
+        const skillRows = await db
+          .select()
+          .from(schema.skills)
+          .orderBy(asc(schema.skills.id));
+        const inputRows = await db
+          .select()
+          .from(schema.learningInputs)
+          .orderBy(asc(schema.learningInputs.date), asc(schema.learningInputs.id));
 
-      const skillNameById = new Map(skillRows.map((s) => [s.id, s.name]));
+        const skillNameById = new Map(skillRows.map((s) => [s.id, s.name]));
 
-      const allDates = new Set(inputRows.map((r) => r.date));
+        const allDates = new Set(inputRows.map((r) => r.date));
 
-      const skills: Dashboard["skills"] = skillRows.map((skill) => {
-        const mine = inputRows.filter((r) => r.skillId === skill.id);
-        const dates = new Set(mine.map((r) => r.date));
-        const convertedCount = mine.filter((r) => r.convertedAt).length;
+        const skills: Dashboard["skills"] = skillRows.map((skill) => {
+          const mine = inputRows.filter((r) => r.skillId === skill.id);
+          const dates = new Set(mine.map((r) => r.date));
+          const convertedCount = mine.filter((r) => r.convertedAt).length;
+          return {
+            id: skill.id,
+            name: skill.name,
+            note: skill.note ?? null,
+            totalMinutes: mine.reduce((sum, r) => sum + (r.minutes ?? 0), 0),
+            unknownMinutesCount: mine.filter((r) => r.minutes == null).length,
+            inputCount: mine.length,
+            convertedCount,
+            conversionRate:
+              mine.length > 0 ? convertedCount / mine.length : null,
+            cohorts: buildCohorts(mine, today),
+            streakDays: currentStreak(dates, today),
+            lastInputDate: mine.length
+              ? (mine[mine.length - 1]?.date ?? null)
+              : null,
+            series: buildSeries(mine, today),
+          };
+        });
+
+        const inputs: Dashboard["inputs"] = [...inputRows]
+          .sort((a, b) => b.id - a.id)
+          .map((r) => ({
+            id: r.id,
+            date: r.date,
+            sourceType: r.sourceType,
+            topic: r.topic,
+            skillId: r.skillId ?? null,
+            skillName:
+              r.skillId != null ? (skillNameById.get(r.skillId) ?? null) : null,
+            minutes: r.minutes ?? null,
+            converted: r.convertedAt != null,
+            convertedAt: r.convertedAt ? r.convertedAt.toISOString() : null,
+            outputType: r.outputType ?? null,
+            outputNote: r.outputNote ?? null,
+            attemptStartedAt: r.attemptStartedAt
+              ? r.attemptStartedAt.toISOString()
+              : null,
+          }));
+
+        const totalConverted = inputRows.filter((r) => r.convertedAt).length;
         return {
-          id: skill.id,
-          name: skill.name,
-          note: skill.note ?? null,
-          totalMinutes: mine.reduce((sum, r) => sum + (r.minutes ?? 0), 0),
-          unknownMinutesCount: mine.filter((r) => r.minutes == null).length,
-          inputCount: mine.length,
-          convertedCount,
-          conversionRate:
-            mine.length > 0 ? convertedCount / mine.length : null,
-          cohorts: buildCohorts(mine, today),
-          streakDays: currentStreak(dates, today),
-          lastInputDate: mine.length
-            ? (mine[mine.length - 1]?.date ?? null)
-            : null,
-          series: buildSeries(mine, today),
+          forbidden: false,
+          today,
+          skills,
+          inputs,
+          totals: {
+            totalInputs: inputRows.length,
+            totalConverted,
+            totalMinutes: inputRows.reduce((sum, r) => sum + (r.minutes ?? 0), 0),
+            unknownMinutesCount: inputRows.filter((r) => r.minutes == null).length,
+            conversionRate:
+              inputRows.length > 0 ? totalConverted / inputRows.length : null,
+            cohorts: buildCohorts(inputRows, today),
+            streakDays: currentStreak(allDates, today),
+            activeDays: allDates.size,
+            unconvertedCount: inputRows.length - totalConverted,
+          },
+          series: buildSeries(inputRows, today),
         };
       });
-
-      const inputs: Dashboard["inputs"] = [...inputRows]
-        .sort((a, b) => b.id - a.id)
-        .map((r) => ({
-          id: r.id,
-          date: r.date,
-          sourceType: r.sourceType,
-          topic: r.topic,
-          skillId: r.skillId ?? null,
-          skillName:
-            r.skillId != null ? (skillNameById.get(r.skillId) ?? null) : null,
-          minutes: r.minutes ?? null,
-          converted: r.convertedAt != null,
-          convertedAt: r.convertedAt ? r.convertedAt.toISOString() : null,
-          outputType: r.outputType ?? null,
-          outputNote: r.outputNote ?? null,
-          attemptStartedAt: r.attemptStartedAt
-            ? r.attemptStartedAt.toISOString()
-            : null,
-        }));
-
-      const totalConverted = inputRows.filter((r) => r.convertedAt).length;
-      return {
-        forbidden: false,
-        today,
-        skills,
-        inputs,
-        totals: {
-          totalInputs: inputRows.length,
-          totalConverted,
-          totalMinutes: inputRows.reduce((sum, r) => sum + (r.minutes ?? 0), 0),
-          unknownMinutesCount: inputRows.filter((r) => r.minutes == null).length,
-          conversionRate:
-            inputRows.length > 0 ? totalConverted / inputRows.length : null,
-          cohorts: buildCohorts(inputRows, today),
-          streakDays: currentStreak(allDates, today),
-          activeDays: allDates.size,
-          unconvertedCount: inputRows.length - totalConverted,
-        },
-        series: buildSeries(inputRows, today),
-      };
     },
   }),
 
   addSkill: defineAction({
+    description: "Add a skill the owner is building.",
     request: z.object({
       name: z.string().trim().min(1).max(80),
       note: z.string().trim().max(200).optional(),
@@ -782,19 +798,22 @@ export const Actions = {
     response: addSkillResponse,
     async handler(ctx, args): Promise<z.infer<typeof addSkillResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true, id: null, name: null };
-      const db = ctx.db<typeof schema>();
-      const inserted = await db
-        .insert(schema.skills)
-        .values({ name: args.name, note: args.note || null })
-        .returning({ id: schema.skills.id });
-      const row = inserted[0];
-      if (!row) throw new Error("addSkill: insert returned no rows");
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false, id: row.id, name: args.name };
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        const inserted = await db
+          .insert(schema.skills)
+          .values({ name: args.name, note: args.note || null })
+          .returning({ id: schema.skills.id });
+        const row = inserted[0];
+        if (!row) throw new Error("operation_failed");
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false, id: row.id, name: args.name };
+      });
     },
   }),
 
   updateSkill: defineAction({
+    description: "Rename a skill or change its note.",
     request: z.object({
       id: z.number().int().positive(),
       name: z.string().trim().min(1).max(80),
@@ -803,36 +822,42 @@ export const Actions = {
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      const db = ctx.db<typeof schema>();
-      await db
-        .update(schema.skills)
-        .set({ name: args.name, note: args.note ? args.note : null })
-        .where(eq(schema.skills.id, args.id));
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false };
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        await db
+          .update(schema.skills)
+          .set({ name: args.name, note: args.note ? args.note : null })
+          .where(eq(schema.skills.id, args.id));
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false };
+      });
     },
   }),
 
   deleteSkill: defineAction({
+    description: "Delete a skill, keeping its ledger rows unlinked.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      const db = ctx.db<typeof schema>();
-      // Ledger rows survive a deleted skill; they just lose the link.
-      await db
-        .update(schema.learningInputs)
-        .set({ skillId: null })
-        .where(eq(schema.learningInputs.skillId, args.id));
-      await db.delete(schema.skills).where(eq(schema.skills.id, args.id));
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false };
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        // Ledger rows survive a deleted skill; they just lose the link.
+        await db
+          .update(schema.learningInputs)
+          .set({ skillId: null })
+          .where(eq(schema.learningInputs.skillId, args.id));
+        await db.delete(schema.skills).where(eq(schema.skills.id, args.id));
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false };
+      });
     },
   }),
 
   // Shared write path for the quick-add form AND for Muse logging inputs
   // on the owner's behalf (research reports, idea scans, digests).
   recordLearningInput: defineAction({
+    description: "Record one learning input in the ledger, optionally linked to a skill and already converted.",
     request: z.object({
       date: z
         .string()
@@ -856,54 +881,57 @@ export const Actions = {
       // verifiable owner viewer the call fails honestly and writes
       // nothing (no row, and no skill auto-created from skillName).
       if (!isOwner(ctx)) return { ok: false, forbidden: true, id: null };
-      const db = ctx.db<typeof schema>();
-      let skillId: number | null = args.skillId ?? null;
-      if (skillId == null && args.skillName) {
-        const found = await db
-          .select({ id: schema.skills.id })
-          .from(schema.skills)
-          .where(eq(schema.skills.name, args.skillName))
-          .limit(1);
-        if (found[0]) {
-          skillId = found[0].id;
-        } else {
-          const created = await db
-            .insert(schema.skills)
-            .values({ name: args.skillName })
-            .returning({ id: schema.skills.id });
-          skillId = created[0]?.id ?? null;
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        let skillId: number | null = args.skillId ?? null;
+        if (skillId == null && args.skillName) {
+          const found = await db
+            .select({ id: schema.skills.id })
+            .from(schema.skills)
+            .where(eq(schema.skills.name, args.skillName))
+            .limit(1);
+          if (found[0]) {
+            skillId = found[0].id;
+          } else {
+            const created = await db
+              .insert(schema.skills)
+              .values({ name: args.skillName })
+              .returning({ id: schema.skills.id });
+            skillId = created[0]?.id ?? null;
+          }
         }
-      }
-      if (skillId != null) {
-        const exists = await db
-          .select({ id: schema.skills.id })
-          .from(schema.skills)
-          .where(eq(schema.skills.id, skillId))
-          .limit(1);
-        if (exists.length === 0) skillId = null;
-      }
-      const converted = args.converted === true;
-      const inserted = await db
-        .insert(schema.learningInputs)
-        .values({
-          date: args.date ?? todayKey(),
-          sourceType: args.sourceType,
-          topic: args.topic,
-          skillId,
-          minutes: args.minutes ?? null,
-          convertedAt: converted ? new Date() : null,
-          outputType: converted ? (args.outputType ?? null) : null,
-          outputNote: converted ? args.outputNote || null : null,
-        })
-        .returning({ id: schema.learningInputs.id });
-      const row = inserted[0];
-      if (!row) throw new Error("recordLearningInput: insert returned no rows");
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false, id: row.id };
+        if (skillId != null) {
+          const exists = await db
+            .select({ id: schema.skills.id })
+            .from(schema.skills)
+            .where(eq(schema.skills.id, skillId))
+            .limit(1);
+          if (exists.length === 0) skillId = null;
+        }
+        const converted = args.converted === true;
+        const inserted = await db
+          .insert(schema.learningInputs)
+          .values({
+            date: args.date ?? todayKey(),
+            sourceType: args.sourceType,
+            topic: args.topic,
+            skillId,
+            minutes: args.minutes ?? null,
+            convertedAt: converted ? new Date() : null,
+            outputType: converted ? (args.outputType ?? null) : null,
+            outputNote: converted ? args.outputNote || null : null,
+          })
+          .returning({ id: schema.learningInputs.id });
+        const row = inserted[0];
+        if (!row) throw new Error("operation_failed");
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false, id: row.id };
+      });
     },
   }),
 
   markConverted: defineAction({
+    description: "Mark a learning input as converted into an output, arbitrated exactly once.",
     request: z.object({
       id: z.number().int().positive(),
       // Optional idempotency key. The ledger form sends one per
@@ -917,120 +945,125 @@ export const Actions = {
     response: markConvertedResponse,
     async handler(ctx, args): Promise<z.infer<typeof markConvertedResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true, status: "refused" };
-      const db = ctx.db<typeof schema>();
-      // Shares the exact arbitration path with saveOutput: one atomic
-      // conditional claim, receipts, tombstones (CMP-LEARN-SAVE-001).
-      const outcome = await arbitrateConversion(db, {
-        inputId: args.id,
-        requestId:
-          args.requestId ?? `mark-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        outputType: args.outputType,
-        outputNote: args.outputNote || null,
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        // Shares the exact arbitration path with saveOutput: one atomic
+        // conditional claim, receipts, tombstones (CMP-LEARN-SAVE-001).
+        const outcome = await arbitrateConversion(db, {
+          inputId: args.id,
+          requestId:
+            args.requestId ?? `mark-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          outputType: args.outputType,
+          outputNote: args.outputNote || null,
+        });
+        ctx.invalidateQueries();
+        return {
+          ok: outcome.status === "converted" || outcome.status === "alreadyConverted",
+          forbidden: false,
+          status: outcome.status,
+        };
       });
-      ctx.invalidateQueries();
-      return {
-        ok: outcome.status === "converted" || outcome.status === "alreadyConverted",
-        forbidden: false,
-        status: outcome.status,
-      };
     },
   }),
 
   unmarkConverted: defineAction({
+    description: "Revoke an input's conversion, tombstoning its receipts so retries cannot resurrect it.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      const db = ctx.db<typeof schema>();
-      // Revoking returns the input to unconverted: conversion time,
-      // output, and the conversion's live idempotency key are cleared.
-      // The immutable receipts of the revoked conversion are NOT
-      // deleted — they are tombstoned (revokedAt stamped) in the same
-      // batch, so a late retry carrying an old requestId is answered
-      // "revoked" and can never resurrect this conversion; a genuine
-      // re-mark must use a fresh requestId (a new generation). The
-      // attempt state is kept: having tried is a fact, not a
-      // conversion.
-      //
-      // Legacy gap (CMP-LEARN-SAVE-001 follow-up): a row converted
-      // BEFORE the receipt table existed can carry a real request key
-      // on the input row itself yet have NO receipt. Tombstoning only
-      // existing receipts would leave that key with no revocation
-      // fact at all — once the row's key is cleared, a late retry
-      // with the same key + payload would find neither receipt nor
-      // conversion and silently re-convert (re-counting the input).
-      // So when the row still stores a real key for a live conversion
-      // and no receipt exists for that key, the SAME atomic batch
-      // first materializes the revocation fact for that exact key:
-      // a receipt built only from facts the row itself stores (its
-      // key, its payload fingerprint, its first-conversion instant),
-      // already stamped revoked. Rows with no stored key keep the
-      // "unknown" semantics — no key or receipt is ever fabricated
-      // for them.
-      const before = await readInputRow(db, args.id);
-      const revokedAt = Date.now();
-      const storedKey = before?.conversionRequestId ?? null;
-      const storedType = before?.outputType ?? null;
-      const storedAt = before?.convertedAt ?? null;
-      let legacyTombstone: typeof schema.conversionReceipts.$inferInsert | null =
-        null;
-      if (storedKey != null && storedType != null && storedAt != null) {
-        const existing = await db
-          .select({ requestId: schema.conversionReceipts.requestId })
-          .from(schema.conversionReceipts)
-          .where(eq(schema.conversionReceipts.requestId, storedKey))
-          .limit(1);
-        if (existing.length === 0) {
-          legacyTombstone = {
-            requestId: storedKey,
-            inputId: args.id,
-            payloadHash: conversionPayloadHash(
-              storedType,
-              before?.outputNote ?? null,
-            ),
-            convertedAt: storedAt.getTime(),
-            outputType: storedType,
-            outputNote: before?.outputNote ?? null,
-            revokedAt,
-          };
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        // Revoking returns the input to unconverted: conversion time,
+        // output, and the conversion's live idempotency key are cleared.
+        // The immutable receipts of the revoked conversion are NOT
+        // deleted — they are tombstoned (revokedAt stamped) in the same
+        // batch, so a late retry carrying an old requestId is answered
+        // "revoked" and can never resurrect this conversion; a genuine
+        // re-mark must use a fresh requestId (a new generation). The
+        // attempt state is kept: having tried is a fact, not a
+        // conversion.
+        //
+        // Legacy gap (CMP-LEARN-SAVE-001 follow-up): a row converted
+        // BEFORE the receipt table existed can carry a real request key
+        // on the input row itself yet have NO receipt. Tombstoning only
+        // existing receipts would leave that key with no revocation
+        // fact at all — once the row's key is cleared, a late retry
+        // with the same key + payload would find neither receipt nor
+        // conversion and silently re-convert (re-counting the input).
+        // So when the row still stores a real key for a live conversion
+        // and no receipt exists for that key, the SAME atomic batch
+        // first materializes the revocation fact for that exact key:
+        // a receipt built only from facts the row itself stores (its
+        // key, its payload fingerprint, its first-conversion instant),
+        // already stamped revoked. Rows with no stored key keep the
+        // "unknown" semantics — no key or receipt is ever fabricated
+        // for them.
+        const before = await readInputRow(db, args.id);
+        const revokedAt = Date.now();
+        const storedKey = before?.conversionRequestId ?? null;
+        const storedType = before?.outputType ?? null;
+        const storedAt = before?.convertedAt ?? null;
+        let legacyTombstone: typeof schema.conversionReceipts.$inferInsert | null =
+          null;
+        if (storedKey != null && storedType != null && storedAt != null) {
+          const existing = await db
+            .select({ requestId: schema.conversionReceipts.requestId })
+            .from(schema.conversionReceipts)
+            .where(eq(schema.conversionReceipts.requestId, storedKey))
+            .limit(1);
+          if (existing.length === 0) {
+            legacyTombstone = {
+              requestId: storedKey,
+              inputId: args.id,
+              payloadHash: conversionPayloadHash(
+                storedType,
+                before?.outputNote ?? null,
+              ),
+              convertedAt: storedAt.getTime(),
+              outputType: storedType,
+              outputNote: before?.outputNote ?? null,
+              revokedAt,
+            };
+          }
         }
-      }
-      const clearRow = db
-        .update(schema.learningInputs)
-        .set({
-          convertedAt: null,
-          outputType: null,
-          outputNote: null,
-          conversionRequestId: null,
-        })
-        .where(eq(schema.learningInputs.id, args.id));
-      const tombstoneLive = db
-        .update(schema.conversionReceipts)
-        .set({ revokedAt })
-        .where(
-          and(
-            eq(schema.conversionReceipts.inputId, args.id),
-            isNull(schema.conversionReceipts.revokedAt),
-          ),
-        );
-      if (legacyTombstone) {
-        // onConflictDoNothing covers a receipt for the stored key
-        // landing between the check above and this batch: the
-        // tombstoneLive statement still revokes it by input, and the
-        // batch stays atomic either way.
-        await db.batch([
-          clearRow,
-          db
-            .insert(schema.conversionReceipts)
-            .values(legacyTombstone)
-            .onConflictDoNothing(),
-          tombstoneLive,
-        ]);
-      } else {
-        await db.batch([clearRow, tombstoneLive]);
-      }
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false };
+        const clearRow = db
+          .update(schema.learningInputs)
+          .set({
+            convertedAt: null,
+            outputType: null,
+            outputNote: null,
+            conversionRequestId: null,
+          })
+          .where(eq(schema.learningInputs.id, args.id));
+        const tombstoneLive = db
+          .update(schema.conversionReceipts)
+          .set({ revokedAt })
+          .where(
+            and(
+              eq(schema.conversionReceipts.inputId, args.id),
+              isNull(schema.conversionReceipts.revokedAt),
+            ),
+          );
+        if (legacyTombstone) {
+          // onConflictDoNothing covers a receipt for the stored key
+          // landing between the check above and this batch: the
+          // tombstoneLive statement still revokes it by input, and the
+          // batch stays atomic either way.
+          await db.batch([
+            clearRow,
+            db
+              .insert(schema.conversionReceipts)
+              .values(legacyTombstone)
+              .onConflictDoNothing(),
+            tombstoneLive,
+          ]);
+        } else {
+          await db.batch([clearRow, tombstoneLive]);
+        }
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false };
+      });
     },
   }),
 
@@ -1039,40 +1072,43 @@ export const Actions = {
   // and touches neither convertedAt nor any count. Re-starting keeps
   // the first attempt instant.
   startAttempt: defineAction({
+    description: "Start attempting to apply one unconverted input without counting a conversion.",
     request: z.object({ inputId: z.number().int().positive() }),
     response: startAttemptResponse,
     async handler(ctx, args): Promise<z.infer<typeof startAttemptResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true, attemptStartedAt: null };
-      const db = ctx.db<typeof schema>();
-      const existing = await db
-        .select({
-          attemptStartedAt: schema.learningInputs.attemptStartedAt,
-          convertedAt: schema.learningInputs.convertedAt,
-        })
-        .from(schema.learningInputs)
-        .where(eq(schema.learningInputs.id, args.inputId))
-        .limit(1);
-      const row = existing[0];
-      if (!row) return { ok: false, forbidden: false, attemptStartedAt: null };
-      if (row.convertedAt != null) {
-        // Already an output — there is nothing to attempt.
-        return {
-          ok: false,
-          forbidden: false,
-          attemptStartedAt: row.attemptStartedAt
-            ? row.attemptStartedAt.toISOString()
-            : null,
-        };
-      }
-      const started = row.attemptStartedAt ?? new Date();
-      if (row.attemptStartedAt == null) {
-        await db
-          .update(schema.learningInputs)
-          .set({ attemptStartedAt: started })
-          .where(eq(schema.learningInputs.id, args.inputId));
-      }
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false, attemptStartedAt: started.toISOString() };
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        const existing = await db
+          .select({
+            attemptStartedAt: schema.learningInputs.attemptStartedAt,
+            convertedAt: schema.learningInputs.convertedAt,
+          })
+          .from(schema.learningInputs)
+          .where(eq(schema.learningInputs.id, args.inputId))
+          .limit(1);
+        const row = existing[0];
+        if (!row) return { ok: false, forbidden: false, attemptStartedAt: null };
+        if (row.convertedAt != null) {
+          // Already an output — there is nothing to attempt.
+          return {
+            ok: false,
+            forbidden: false,
+            attemptStartedAt: row.attemptStartedAt
+              ? row.attemptStartedAt.toISOString()
+              : null,
+          };
+        }
+        const started = row.attemptStartedAt ?? new Date();
+        if (row.attemptStartedAt == null) {
+          await db
+            .update(schema.learningInputs)
+            .set({ attemptStartedAt: started })
+            .where(eq(schema.learningInputs.id, args.inputId));
+        }
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false, attemptStartedAt: started.toISOString() };
+      });
     },
   }),
 
@@ -1087,6 +1123,7 @@ export const Actions = {
   // payload is a conflict; a key whose conversion was revoked is a
   // tombstone and never resurrects it.
   saveOutput: defineAction({
+    description: "Save a real result as an input's output, converting it exactly once per request key.",
     request: z.object({
       inputId: z.number().int().positive(),
       requestId: z.string().trim().min(1).max(120),
@@ -1106,44 +1143,49 @@ export const Actions = {
           outputNote: null,
         };
       }
-      const db = ctx.db<typeof schema>();
-      const outcome = await arbitrateConversion(db, {
-        inputId: args.inputId,
-        requestId: args.requestId,
-        outputType: args.outputType,
-        outputNote: args.outputNote,
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        const outcome = await arbitrateConversion(db, {
+          inputId: args.inputId,
+          requestId: args.requestId,
+          outputType: args.outputType,
+          outputNote: args.outputNote,
+        });
+        ctx.invalidateQueries();
+        return {
+          ok: outcome.status === "converted" || outcome.status === "alreadyConverted",
+          forbidden: false,
+          status: outcome.status,
+          alreadyConverted: outcome.status === "alreadyConverted",
+          convertedAt: outcome.convertedAt ? outcome.convertedAt.toISOString() : null,
+          outputType: outcome.outputType,
+          outputNote: outcome.outputNote,
+        };
       });
-      ctx.invalidateQueries();
-      return {
-        ok: outcome.status === "converted" || outcome.status === "alreadyConverted",
-        forbidden: false,
-        status: outcome.status,
-        alreadyConverted: outcome.status === "alreadyConverted",
-        convertedAt: outcome.convertedAt ? outcome.convertedAt.toISOString() : null,
-        outputType: outcome.outputType,
-        outputNote: outcome.outputNote,
-      };
     },
   }),
 
   deleteInput: defineAction({
+    description: "Delete one learning input and its conversion receipts.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      const db = ctx.db<typeof schema>();
-      // Receipts reference the input; remove them with the row so no
-      // dangling foreign keys survive the delete.
-      await db.batch([
-        db
-          .delete(schema.conversionReceipts)
-          .where(eq(schema.conversionReceipts.inputId, args.id)),
-        db
-          .delete(schema.learningInputs)
-          .where(eq(schema.learningInputs.id, args.id)),
-      ]);
-      ctx.invalidateQueries();
-      return { ok: true, forbidden: false };
+      return runSanitized(async () => {
+        const db = ctx.db<typeof schema>();
+        // Receipts reference the input; remove them with the row so no
+        // dangling foreign keys survive the delete.
+        await db.batch([
+          db
+            .delete(schema.conversionReceipts)
+            .where(eq(schema.conversionReceipts.inputId, args.id)),
+          db
+            .delete(schema.learningInputs)
+            .where(eq(schema.learningInputs.id, args.id)),
+        ]);
+        ctx.invalidateQueries();
+        return { ok: true, forbidden: false };
+      });
     },
   }),
 } satisfies ActionsModule;

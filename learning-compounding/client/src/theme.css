@@ -36,6 +36,7 @@
   --faint: #6b7889;
   --border: #262e3a;
   --accent: #56b4e9;
+  --on-accent: #0b1520;
   --accent-2: #e69f00;
   --radius: 12px;
   --space-surface: var(--surface);

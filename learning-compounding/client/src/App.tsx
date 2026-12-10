@@ -1,6 +1,15 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
+import { SafeAreaTopScrim, setFailureNoticeText } from "@hatch/space-sdk/client";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+
+const FIELDS = actionFields<typeof Actions>();
+
+// L0.5: failure copy is a fixed category, never the raw error — no
+// learning details, personal values, local paths or upstream JSON
+// can reach the screen through an exception message.
+setFailureNoticeText(() => "操作失败，请重试。");
 import { api, type ApiResponse } from "./api";
 
 type Dashboard = ApiResponse<typeof api, "getDashboard">;
@@ -257,7 +266,7 @@ function QuickAdd({ data }: { data: Dashboard }) {
       setError(null);
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: (e) => setError(`保存失败：${String(e)}`),
+    onError: () => setError("保存失败，请重试。"),
   });
 
   const submit = (ev: FormEvent) => {
@@ -292,7 +301,7 @@ function QuickAdd({ data }: { data: Dashboard }) {
       </div>
       <div className="mt-3">
         <label htmlFor="qa-topic" className="mb-1 block text-sm text-[var(--dim)]">主题</label>
-        <input id="qa-topic" aria-label="主题" type="text" className={inputCls} placeholder="例如：多智能体任务拆分模式" value={topic} onChange={(e) => setTopic(e.target.value)} />
+        <input {...FIELDS.recordLearningInput.topic} id="qa-topic" aria-label="主题" type="text" className={inputCls} placeholder="例如：多智能体任务拆分模式" value={topic} onChange={(e) => setTopic(e.target.value)} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
@@ -306,14 +315,14 @@ function QuickAdd({ data }: { data: Dashboard }) {
         </div>
         <div>
           <label htmlFor="qa-minutes" className="mb-1 block text-sm text-[var(--dim)]">时长（分钟，可留空）</label>
-          <input id="qa-minutes" aria-label="时长（分钟）" type="number" inputMode="numeric" min={0} max={1440} className={inputCls} placeholder="留空 = 未知" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          <input {...FIELDS.recordLearningInput.minutes} id="qa-minutes" aria-label="时长（分钟）" type="number" inputMode="numeric" className={inputCls} placeholder="留空 = 未知" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
         </div>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
       <button
         type="submit"
         disabled={add.isPending}
-        className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-semibold text-[#0b1520] disabled:opacity-50"
+        className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-semibold text-[var(--on-accent)] disabled:opacity-50"
       >
         {add.isPending ? "保存中…" : "＋ 记入账本"}
       </button>
@@ -537,7 +546,7 @@ function ActionCard({ data }: { data: Dashboard }) {
                 type="button"
                 disabled={start.isPending}
                 onClick={() => start.mutate(current.id)}
-                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#0b1520] disabled:opacity-50"
+                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
               >
                 {current.attemptStartedAt ? "继续尝试" : "开始尝试"}
               </button>
@@ -566,6 +575,7 @@ function ActionCard({ data }: { data: Dashboard }) {
                 <div>
                   <label htmlFor="ac-note" className="mb-1 block text-sm text-[var(--dim)]">实际结果 / 作品引用</label>
                   <input
+                    {...FIELDS.saveOutput.outputNote}
                     id="ac-note"
                     aria-label="实际结果或作品引用"
                     type="text"
@@ -581,7 +591,7 @@ function ActionCard({ data }: { data: Dashboard }) {
                   type="button"
                   disabled={save.isPending || !note.trim()}
                   onClick={() => save.mutate({ inputId: current.id, topic: current.topic })}
-                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#0b1520] disabled:opacity-50"
+                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
                 >
                   {save.isPending ? "保存中…" : "保存为产出"}
                 </button>
@@ -770,6 +780,7 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
   // dropped when the form closes, so a deliberate re-mark after an
   // unmark always presents a fresh key (a new generation).
   const requestIdRef = useRef<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const mark = useMutation({
     mutationFn: () => {
       if (!requestIdRef.current) requestIdRef.current = newRequestId();
@@ -786,6 +797,7 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onDone();
     },
+    onError: () => setFailed(true),
   });
   const inputCls =
     "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
@@ -802,7 +814,7 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
         </div>
         <div>
           <label htmlFor={`cv-note-${row.id}`} className="mb-1 block text-sm text-[var(--dim)]">产出说明（可选）</label>
-          <input id={`cv-note-${row.id}`} aria-label="产出说明" type="text" className={inputCls} placeholder="例如：写成实验方案" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input {...FIELDS.markConverted.outputNote} id={`cv-note-${row.id}`} aria-label="产出说明" type="text" className={inputCls} placeholder="例如：写成实验方案" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
       </div>
       <div className="mt-3 flex gap-2">
@@ -810,7 +822,7 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
           type="button"
           disabled={mark.isPending}
           onClick={() => mark.mutate()}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#0b1520] disabled:opacity-50"
+          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
         >
           确认转化
         </button>
@@ -818,7 +830,7 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
           取消
         </button>
       </div>
-      {mark.isError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败，请重试。</p> : null}
+      {failed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败，请重试。</p> : null}
     </div>
   );
 }
@@ -1034,6 +1046,7 @@ function SkillManager({ data }: { data: Dashboard }) {
   const [editName, setEditName] = useState("");
   const [editNote, setEditNote] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [skillError, setSkillError] = useState<string | null>(null);
 
   const addSkill = useMutation({
     mutationFn: () => api.addSkill({ name: newName.trim(), note: newNote.trim() || undefined }),
@@ -1046,6 +1059,7 @@ function SkillManager({ data }: { data: Dashboard }) {
       }
       invalidate();
     },
+    onError: () => setSkillError("添加失败，请重试。"),
   });
   const updateSkill = useMutation({
     mutationFn: (id: number) => api.updateSkill({ id, name: editName.trim(), note: editNote.trim() || null }),
@@ -1070,7 +1084,12 @@ function SkillManager({ data }: { data: Dashboard }) {
       <form
         onSubmit={(ev: FormEvent) => {
           ev.preventDefault();
-          if (newName.trim()) addSkill.mutate();
+          if (!newName.trim()) {
+            setSkillError("先写下技能名称。");
+            return;
+          }
+          setSkillError(null);
+          addSkill.mutate();
         }}
         className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4"
       >
@@ -1078,21 +1097,21 @@ function SkillManager({ data }: { data: Dashboard }) {
         <div className="mt-3 space-y-3">
           <div>
             <label htmlFor="ns-name" className="mb-1 block text-sm text-[var(--dim)]">技能名称</label>
-            <input id="ns-name" aria-label="技能名称" type="text" className={inputCls} placeholder="例如：英语口语" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <input {...FIELDS.addSkill.name} id="ns-name" aria-label="技能名称" type="text" className={inputCls} placeholder="例如：英语口语" value={newName} onChange={(e) => setNewName(e.target.value)} />
           </div>
           <div>
             <label htmlFor="ns-note" className="mb-1 block text-sm text-[var(--dim)]">备注（可选）</label>
-            <input id="ns-note" aria-label="技能备注" type="text" className={inputCls} placeholder="在学什么、目标是什么" value={newNote} onChange={(e) => setNewNote(e.target.value)} />
+            <input {...FIELDS.addSkill.note} id="ns-note" aria-label="技能备注" type="text" className={inputCls} placeholder="在学什么、目标是什么" value={newNote} onChange={(e) => setNewNote(e.target.value)} />
           </div>
         </div>
         <button
           type="submit"
           disabled={addSkill.isPending || !newName.trim()}
-          className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-base font-semibold text-[#0b1520] disabled:opacity-50"
+          className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-base font-semibold text-[var(--on-accent)] disabled:opacity-50"
         >
           ＋ 添加技能
         </button>
-        {addSkill.isError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">添加失败，请重试。</p> : null}
+        {skillError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">{skillError}</p> : null}
       </form>
 
       <div className="mt-4 space-y-3">
@@ -1103,11 +1122,11 @@ function SkillManager({ data }: { data: Dashboard }) {
                 <div className="space-y-3">
                   <div>
                     <label htmlFor={`es-name-${skill.id}`} className="mb-1 block text-sm text-[var(--dim)]">技能名称</label>
-                    <input id={`es-name-${skill.id}`} aria-label="编辑技能名称" type="text" className={inputCls} value={editName} onChange={(e) => setEditName(e.target.value)} />
+                    <input {...FIELDS.updateSkill.name} id={`es-name-${skill.id}`} aria-label="编辑技能名称" type="text" className={inputCls} value={editName} onChange={(e) => setEditName(e.target.value)} />
                   </div>
                   <div>
                     <label htmlFor={`es-note-${skill.id}`} className="mb-1 block text-sm text-[var(--dim)]">备注</label>
-                    <input id={`es-note-${skill.id}`} aria-label="编辑技能备注" type="text" className={inputCls} value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+                    <input {...FIELDS.updateSkill.note} id={`es-note-${skill.id}`} aria-label="编辑技能备注" type="text" className={inputCls} value={editNote} onChange={(e) => setEditNote(e.target.value)} />
                   </div>
                 </div>
                 <div className="mt-3 flex gap-2">
@@ -1115,7 +1134,7 @@ function SkillManager({ data }: { data: Dashboard }) {
                     type="button"
                     disabled={updateSkill.isPending || !editName.trim()}
                     onClick={() => updateSkill.mutate(skill.id)}
-                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#0b1520] disabled:opacity-50"
+                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
                   >
                     保存
                   </button>

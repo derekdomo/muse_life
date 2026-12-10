@@ -1,9 +1,15 @@
-import { spaceQueryClient } from "@hatch/space-sdk/client";
+import { setFailureNoticeText, spaceQueryClient } from "@hatch/space-sdk/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./theme.css";
+
+// L0.5: the SDK's automatic save-failure notice, if it ever fires,
+// shows one fixed category — never upstream error text, personal
+// values, local paths, or raw JSON. (Every mutation in App.tsx also
+// handles its own failure with fixed wording.)
+setFailureNoticeText(() => "保存失败，请重试。");
 
 const rootEl = document.querySelector<HTMLElement>("[data-generated-space-root]");
 if (!rootEl) {

@@ -239,3 +239,27 @@ PASS: legacy keyed: the new-generation key converts once writes recover
 2. **审计环境无法以所有者身份实测真实并发**：脚本中的「竞态」是同一进程内对真实 handler 的顺序/交错调用 + 原子 batch 断言，并非多连接、多进程对同一数据库的真实并发压测；审计（audit）探针通道同样无法以所有者身份发起写操作，因此真实并发下的锁争用、WAL 行为与跨请求交错未在生产等价条件下实测。
 3. **合成内存库与真实 app.db 的差异**：脚本使用一次性内存 libsql 库（schema 由 `drizzle/*.sql` 施加），与真实 `app.db` 在数据规模、存量行形态、连接方式（文件/WAL）、迁移历史累积状态等方面存在差异；内存库通过不等于真实库在存量数据上必然无异常，真实库从未被脚本打开或写入。
 4. **旧行无回执不补键口径**：回执机制上线前已转化的旧行没有回执，此为既定口径——**不回补、不伪造**（脚本已验证：旧行按原样读回、新键仅回显 `alreadyConverted`、不生成回执、不改写存储键）。其后果是旧行的转化无法用回执做事后对账或重放判定，只能以行本身的 `converted_at` 与存储键为准；该口径未被「修复」，后续如需变更须另行立项。
+
+## L0.3 / L0.5 全量审计（2026-12-10，实现方交付，非 PM 验收）
+
+**Action 总数 10**：getDashboard、addSkill、updateSkill、deleteSkill、recordLearningInput、markConverted、unmarkConverted、startAttempt、saveOutput、deleteInput。本 app 无已批准的无 viewer 例外，全部严格 owner（`ctx.viewer?.isOwner === true`），授权语义未改、未扩大。
+
+**改了什么**：
+- L0.3（既有守卫复核，无需改语义）：每 handler 第一道即 owner 守卫，在 DB 读写/seed/invalidate 之前；无权限返回稳定 typed forbidden（`{forbidden:true, ok:false}` / dashboard 空 payload / 转化类 `status:"refused"`），不回显 caller 字段或个人 payload。服务端无 fetch/spawn/inference 通道。
+- L0.5 服务端：新增 `runSanitized`，10 个 handler 守卫后主体全部经其运行；任何未预期异常（DB/driver/runtime）只以固定类别 `operation_failed` 抛出，原始异常丢弃不记录；原两处内部 throw 文案一并改固定类别。服务端零 console 日志，自由文本错误不落库不回显。
+- L0.5 客户端：修复 `保存失败：${String(e)}` 原始错误渲染为固定文案；`setFailureNoticeText(() => "操作失败，请重试。")` 固定自动失败提示；mark/addSkill 内联错误改 onError 状态（固定文案、不重复提示）。
+- 平台升级 v26–v33：10 action 补 description；guest/非 owner 已严格拒绝（v27）；无 viewerFbid/ownerFbid/displayName（v28）；受限表单输入加 FIELDS spread、空技能名给可见原因（v29）；无 saved-products（v30/v31 不适用）；无 widget（v32 不适用）；theme 补 `--on-accent` 并替换 accent 背景文字色（v33）。
+- 未改：业务口径、公式、schema/migration、UI 结构、正常 owner 流程；未触发真实刷新/同步，未读写真实数据，未删除数据。
+
+**涉及文件**：`server/src/actions.ts`、`client/src/App.tsx`、`client/src/theme.css`、`validate-l0-access-errors.mjs`（新增）、`package.json`（validate:l0 脚本）、本日志。
+
+**验证命令与确切计数**（合成内存 DB + 真实 handler，真实 app.db 未打开）：
+- `bun validate-l0-access-errors.mjs` → 151 passed, 0 failed。覆盖：10 action 清单+description；owner/已登录非 owner/未登录三身份矩阵（无权限 typed forbidden、零 DB/spawn/fetch/invalidate、三表字节不变、哨兵个人值/完整本地路径/原始 JSON 不出现在响应）；抛哨兵上游异常的 DB 下 10 action 全部只出 `operation_failed`；源码扫描；3 项变异实跑翻转（守卫弱化放行匿名、sanitizer 重抛原始异常、forbidden 回显 caller payload——均被探针检出）。
+- `bun validate-acl.mjs` → 82 passed, 0 failed。
+- `bun validate-metrics.mjs` → 34 passed, 0 failed。
+- `bun validate-conversion.mjs` → 53 passed, 0 failed。
+- `bun run typecheck` → 通过（client+server）。
+
+**局限**：合成内存 libsql 与真实 app.db 差异同前节声明；三身份为合成 ctx，非真实登录会话/共享链接实测；SDK 运行时自身日志不在本 app 源码控制内；请求 schema 校验失败由 SDK 在 handler 前处理，其文案不在本验证器覆盖内（客户端提示已固定化）。无预存失败。
+
+**回滚**：还原 `server/src/actions.ts`（去 runSanitized 包裹与 description）、`client/src/App.tsx`、`client/src/theme.css` 至本轮前版本并删除 `validate-l0-access-errors.mjs` 即可；无 schema/migration/数据变更，回滚不触数据。
