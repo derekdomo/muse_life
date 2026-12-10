@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
 import { api } from "./api";
+import { Provenance } from "./Provenance";
 import {
 FIELDS,
 FixedFailureError,
@@ -512,6 +513,20 @@ function SnippetQaPanel({
           「{snippet.text}」
         </blockquote>
       </div>
+
+      <Provenance
+        title="问答与建议核心"
+        lines={[
+          "【原始记录】上方原文与出处、每轮「本次原文」快照都来自存下的片段行（回答时固定，片段之后更新也不改写快照）；你的问题是你输入的文字。",
+          "【推断值】Muse 的解释与「建议核心」是 AI 推断产出，不是原文、也不是已核实的书中事实。送入推断的只有这一条片段的原文与出处、你的问题、以及本面板最近 6 轮问答；提示词要求回答约 450 字内、建议核心不超过 60 字，但代码只校验它们是字符串并去首尾空白，超长不截断。生成模型、生成时刻与置信度未记录/无法确认，同一问题重问可能得到不同回答。",
+          "问答本身不落库（只在本面板内存里，关掉即失）；只有你确认存卡才写记录，存下的核心与批注以你提交时的文字为准【原始记录】，卡上不记录它改动过建议多少。回执与冲突提示按保存键读回真实卡行，读不到就明说，不从答复重建。",
+        ]}
+        missing={[
+          ...(turns.length === 0 ? ["本面板暂无问答轮次"] : []),
+          ...(snippet.chapterLabel == null ? ["本条章节未记录（出处显示章节不详）"] : []),
+          ...(snippet.versionLabel == null ? ["本条版本标签未记录"] : []),
+        ]}
+      />
 
       {turns.map((t, i) => (
         <div key={i} className="mt-3 space-y-2">
@@ -1315,6 +1330,23 @@ function SnippetCard({
       )}
         </>
       )}
+      <Provenance
+        title="这条片段的标记与计数"
+        lines={[
+          "【原始记录】原文与书名/版本/章节快照按存下的行显示，章节未记录显示「章节不详」；来源标签（阅读器划线/粘贴/截图 OCR/聊天沉淀）是入账路径。OCR 来源的初稿是【推断值】，经你确认的文字才是这条记录，识别置信度未记录；聊天沉淀的原文由聊天入账时传入，代码未与原书核对。",
+          "【推断值】Muse 思考提示与带「（建议）」的标签是 AI 推断：只送入本条原文与书名/章节，要求 1 个问题与 1–3 个标签，代码去空白、去空、最多留 3 个且跳过你已有的标签；重新生成会覆盖旧提示与旧建议，模型与生成时刻未记录/无法确认。【自设值】你采用的标签、批注与已内化标记由你设定；已内化只是显示状态，不计阅读/复用，标记日期不在 payload 中。",
+          "【派生值】已成卡 N 张 = 未删除知识卡中关联本条的行数；标签 N 个 = 你的标签与建议标签合计行数。回原文判定：片段与书的 live 版本标记都存在且相等才定位，不同显示已替换，任一缺失显示无法确认；书无正文或本条无章节序号时不出现该入口。折叠时引文只显示前两行（视觉截断，原文未改）。",
+        ]}
+        missing={[
+          ...(snippet.chapterLabel == null ? ["章节未记录"] : []),
+          ...(snippet.versionLabel == null ? ["版本标签未记录"] : []),
+          ...(snippet.liveGen == null ? ["live 版本标记未记录"] : []),
+          ...(snippet.chapterIdx == null ? ["章节序号未记录（无回原文定位）"] : []),
+          ...(snippet.thinkPrompt == null ? ["无思考提示"] : []),
+          ...(snippet.reflection == null ? ["无批注"] : []),
+          ...(snippet.tags.length === 0 ? ["无标签"] : []),
+        ]}
+      />
     </article>
   );
 }
@@ -1492,6 +1524,18 @@ export function Snippets({
             </button>
           </div>
         </div>
+        <Provenance
+          title="粘贴与截图 OCR"
+          lines={[
+            "【推断值】截图 OCR 是 AI 视觉推断的候选文字，不是原始事实：只送入你选的那张图（JPEG/PNG 原样，其他格式先在本机转成 JPEG 质量 0.92），要求逐字转录，代码只去首尾空白，不校验与截图是否一致，置信度、模型与时刻未记录/无法确认；可能漏字、错字或混入界面文字，所以必须核对。",
+            "【原始记录】粘贴文字是你输入的。OCR 结果填入后只要你改动文本框，本次来源就改记为「粘贴」；存为草稿后在草稿卡里改字则保留 OCR 来源标签。书名/章节是你填的【自设值】，可先空着；不接微信读书账号、不抓取，截图之外的上下文未记录。",
+          ]}
+          missing={[
+            ...(text.trim() === "" ? ["文本框为空"] : []),
+            ...(bookTitle.trim() === "" ? ["书名未填（确认时必填）"] : []),
+            ...(chapterLabel.trim() === "" ? ["章节未填"] : []),
+          ]}
+        />
       </section>
 
       {drafts.length > 0 && (
@@ -1499,6 +1543,17 @@ export function Snippets({
           <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
             待确认草稿（{drafts.length}）
           </h2>
+          <Provenance
+            title="待确认草稿"
+            lines={[
+              "【派生值】括号数字 = 未删除且状态为草稿的片段行数；草稿不进回味、主题与片段总数。草稿文字：粘贴的是【原始记录】输入，截图 OCR 的是【推断值】候选，未经你确认都不是正式原文。",
+              "书名未填时存为「出处待确认」占位；确认时原文与书名必填、章节可空（空着以后显示章节不详），关联书单的书是你选的【自设值】。确认不校验文字是否真出自该书。",
+            ]}
+            missing={[
+              ...(drafts.some((d) => d.bookTitle === "出处待确认") ? ["有草稿书名待确认"] : []),
+              ...(drafts.some((d) => d.chapterLabel == null) ? ["有草稿章节未填"] : []),
+            ]}
+          />
           {drafts.map((d) => (
             <DraftCard key={d.id} draft={d} books={library.books} />
           ))}
@@ -1509,6 +1564,17 @@ export function Snippets({
         <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
           全部片段（{saved.length}）
         </h2>
+        <Provenance
+          title="片段总数与列表范围"
+          lines={[
+            "【派生值】总数 = 未删除且已保存的片段行数（草稿不算，全时段）；列表按编号倒序，默认只显示 10 条——「最近」指登记顺序、不是阅读日期。跳转目标在第 10 条之后时整表展开以便定位。",
+            "每条的来源、内化、成卡与标签口径见各条自己的说明；账外划线未记录/无法确认。",
+          ]}
+          missing={[
+            ...(saved.length === 0 ? ["暂无已保存片段"] : []),
+            ...(visibleSaved.length < saved.length ? [`现显示 ${visibleSaved.length} 条，另有 ${saved.length - visibleSaved.length} 条未列出`] : []),
+          ]}
+        />
         {saved.length === 0 && (
           <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
             还没有片段。在阅读器里选中正文即可存片段，或用上方入口从微信读书带入。

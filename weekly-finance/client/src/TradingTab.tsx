@@ -12,6 +12,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
+import { Provenance } from "./Provenance";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import {
@@ -318,14 +319,17 @@ const HOW_LABELS: Record<string, string> = {
   short_sell: "做空卖出",
 };
 
+const SECTION_PROVENANCE: Record<string,string> = {"每日已实现日历":"tradingCalendar","累计已实现盈亏曲线":"tradingCum","每日已实现盈亏":"tradingDaily","总市值曲线":"tradingEquity","标的已实现排名":"tradingRank","已平仓交易":"tradingClosed","当前持仓":"tradingPositions","未平仓期权":"tradingOpenOptions","交易流水":"tradingJournal"};
 function Section({
   title,
   right,
   children,
+  provenanceMissing,
 }: {
   title: string;
   right?: ReactNode;
   children: ReactNode;
+  provenanceMissing?: string[];
 }) {
   return (
     <section className="mt-6">
@@ -334,6 +338,7 @@ function Section({
         {right}
       </div>
       <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4">
+        {SECTION_PROVENANCE[title] ? <Provenance id={SECTION_PROVENANCE[title]} currentMissing={provenanceMissing} /> : null}
         {children}
       </div>
     </section>
@@ -429,6 +434,7 @@ function TradingOverview({ data }: { data: TradingDataset }) {
   return (
     <>
       <section aria-label="交易总览">
+        <Provenance id="tradingOverview" currentMissing={[!s?"所选口径无统计":"", !data.generated_at?"generated_at 缺失":""]} />
         <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -516,6 +522,7 @@ function UpcomingEvents({ data }: { data: TradingDataset }) {
   if (upcoming.length === 0) return null;
   return (
     <section aria-label="即将到来的重要日子" className="mt-4">
+      <Provenance id="tradingEvents" />
       <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4">
         <p className="text-xs font-semibold text-[var(--event)]">
           ◆ 接下来值得注意的日子
@@ -596,7 +603,7 @@ function PnlCalendar({ data }: { data: TradingDataset }) {
 
   if (realizedDaily.length === 0) {
     return (
-      <Section title="每日已实现日历">
+      <Section title="每日已实现日历" provenanceMissing={[data.realized_daily.length===0?"realized_daily 缺失":""]}>
         <p className="text-sm text-[var(--dim)]">
           暂无逐日已实现数据（realized_daily），等待下一次数据同步后显示。日历将覆盖每一个自然日，显示当日已实现盈亏。
         </p>
@@ -605,7 +612,7 @@ function PnlCalendar({ data }: { data: TradingDataset }) {
   }
 
   return (
-    <Section title="每日已实现日历">
+    <Section title="每日已实现日历" provenanceMissing={[data.realized_daily.length===0?"realized_daily 缺失":""]}>
       <div className="mb-2 flex items-center justify-between">
         <button
           type="button"
@@ -821,7 +828,7 @@ function CumRealizedCurve({ data }: { data: TradingDataset }) {
   );
   if (rows.length < 2) {
     return (
-      <Section title="累计已实现盈亏曲线">
+      <Section title="累计已实现盈亏曲线" provenanceMissing={[data.realized_daily.length<2?"逐日已实现不足":""]}>
         <p className="text-sm text-[var(--dim)]">逐日已实现数据不足，暂无法绘制累计曲线。等待 realized_daily 同步后显示。</p>
       </Section>
     );
@@ -829,7 +836,7 @@ function CumRealizedCurve({ data }: { data: TradingDataset }) {
   const latestCum = rows[rows.length - 1]?.cum_realized ?? 0;
   return (
     <Section
-      title="累计已实现盈亏曲线"
+      title="累计已实现盈亏曲线" provenanceMissing={[data.realized_daily.length<2?"逐日已实现不足":""]}
       right={
         <span className="text-xs text-[var(--dim)]">
           最新累计 <SignedValue n={latestCum} compact />
@@ -885,13 +892,13 @@ function DailyRealizedChart({ data }: { data: TradingDataset }) {
   );
   if (rows.length === 0) {
     return (
-      <Section title="每日已实现盈亏">
+      <Section title="每日已实现盈亏" provenanceMissing={[data.realized_daily.length===0?"逐日已实现缺失":""]}>
         <p className="text-sm text-[var(--dim)]">暂无逐日已实现数据。</p>
       </Section>
     );
   }
   return (
-    <Section title="每日已实现盈亏">
+    <Section title="每日已实现盈亏" provenanceMissing={[data.realized_daily.length===0?"逐日已实现缺失":""]}>
       <div aria-label="每日已实现盈亏柱状图，每天一根柱，来自 realized_daily 的 realized 逐日值">
         <ResponsiveContainer width="100%" height={180}>
           <BarChart data={rows} margin={{ top: 10, right: 6, left: 0, bottom: 0 }}>
@@ -980,7 +987,7 @@ function EquityCurve({ data }: { data: TradingDataset }) {
   const dd = useMemo(() => maxDrawdownInterval(data.daily), [data.daily]);
   if (data.daily.length < 2) {
     return (
-      <Section title="总市值曲线">
+      <Section title="总市值曲线" provenanceMissing={[data.daily.length<2?"市值快照不足":""]}>
         <p className="text-sm text-[var(--dim)]">市值快照不足，暂无法绘制曲线。</p>
       </Section>
     );
@@ -993,7 +1000,7 @@ function EquityCurve({ data }: { data: TradingDataset }) {
   }));
   return (
     <Section
-      title="总市值曲线"
+      title="总市值曲线" provenanceMissing={[data.daily.length<2?"市值快照不足":""]}
       right={
         dd ? (
           <span className="text-xs text-[var(--down)]">
@@ -1098,7 +1105,7 @@ function TickerRank({ data }: { data: TradingDataset }) {
 
   return (
     <Section
-      title="标的已实现排名"
+      title="标的已实现排名" provenanceMissing={[data.closed_trades.length===0?"暂无已平仓交易":""]}
       right={
         <SegControl<"all" | "month">
           value={range}
@@ -1154,7 +1161,7 @@ function ClosedTrades({ data }: { data: TradingDataset }) {
 
   return (
     <Section
-      title="已平仓交易"
+      title="已平仓交易" provenanceMissing={[data.closed_trades.some(t=>t.pnl==null)?"有交易成本未知":""]}
       right={
         <span className="text-xs text-[var(--dim)]">共 {sorted.length} 笔</span>
       }
@@ -1218,7 +1225,7 @@ function Positions({ data }: { data: TradingDataset }) {
   const positions = [...data.positions].sort((a, b) => b.value - a.value);
   return (
     <Section
-      title="当前持仓"
+      title="当前持仓" provenanceMissing={[data.positions.length===0?"暂无持仓":"", data.positions.some(x=>x.cost==null)?"有持仓成本缺失":""]}
       right={
         <span className="text-xs text-[var(--dim)]">共 {positions.length} 项</span>
       }
@@ -1271,7 +1278,7 @@ function OpenOptions({ data }: { data: TradingDataset }) {
   if (options.length === 0) return null;
   return (
     <Section
-      title="未平仓期权"
+      title="未平仓期权" provenanceMissing={[data.open_options.length===0?"暂无未平仓期权":""]}
       right={
         <span className="text-xs text-[var(--dim)]">共 {options.length} 个合约</span>
       }
@@ -1391,7 +1398,7 @@ function Journal({ data }: { data: TradingDataset }) {
     "rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-2 py-1.5 text-sm text-[var(--text)]";
 
   return (
-    <Section title="交易流水">
+    <Section title="交易流水" provenanceMissing={[data.journal.length===0?"流水缺失":""]}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1.5 text-xs text-[var(--dim)]">
           账户
@@ -1591,6 +1598,7 @@ function TradingIngestDiagnostics({ observations }: { observations: TradingInges
   const stored = observations.stored;
   return (
     <section aria-label="交易推送诊断" className="mt-6 px-1">
+      <Provenance id="tradingIngest" currentMissing={[!stored?"尚无已存交易集诊断":""]} />
       <h2 className="text-base font-semibold text-[var(--text)]">推送诊断与抓取探测</h2>
       {stored ? (
         <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
@@ -1681,9 +1689,7 @@ function TradingIngestStatus({ ingest }: { ingest: TradingIngestStatusData }) {
   const diagnosis = ingest.diagnosis;
   if (!attempt && (!diagnosis || diagnosis.code === "no_attempt")) {
     return (
-      <p className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]">
-        同步状态：暂无推送记录（下一次推送开始记录）。
-      </p>
+      <><Provenance id="tradingIngest" currentMissing={["暂无推送记录"]} /><p className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]">同步状态：暂无推送记录（下一次推送开始记录）。</p></>
     );
   }
   const applied = attempt?.stage === "applied";
@@ -1692,7 +1698,7 @@ function TradingIngestStatus({ ingest }: { ingest: TradingIngestStatusData }) {
     ? when.toLocaleString("zh-CN", { hour12: false })
     : attempt?.at ?? "";
   return (
-    <div className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]">
+    <div className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]"><Provenance id="tradingIngest" currentMissing={[!attempt?"暂无推送记录":""]} />
       <p>
         <span aria-hidden="true">{applied ? "✓" : "✕"}</span>{" "}
         最近一次推送{attempt ? `（${whenText}）` : ""}：
@@ -1723,7 +1729,7 @@ export function TradingTab({
   ) : null;
   if (!trading) {
     return (
-      <div className="py-16 text-center">
+      <div className="py-16 text-center"><Provenance id="tradingEmpty" currentMissing={["trading 整体缺失"]} />
         <p className="text-lg font-semibold text-[var(--text)]">
           等待交易数据首次同步
         </p>

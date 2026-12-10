@@ -9,6 +9,7 @@ import { Cards } from "./Cards";
 import { Tags } from "./Tags";
 import { Reader } from "./Reader";
 import type { Book } from "./lib";
+import { Provenance } from "./Provenance";
 
 type Tab = "home" | "books" | "snippets" | "cards" | "tags";
 
@@ -71,6 +72,13 @@ export function App() {
               <br />
               以所有者身份打开后，这里会是你的书单、片段与知识卡复用账。
             </p>
+            <Provenance
+              title="访问状态"
+              lines={[
+                "【派生值】服务端每个动作先校验当前身份是否为所有者，未通过就返回零内容——本页因此没有任何书单、片段或数字可显示，也无法确认账内是否已有数据。校验依据的身份细节不在本页 payload 中。",
+              ]}
+              missing={["全部内容（未通过所有者校验）"]}
+            />
           </div>
         ) : dashboard.isPending || library.isPending ? (
           <p className="py-16 text-center text-sm text-[var(--dim)]">正在打开书房…</p>
@@ -87,6 +95,13 @@ export function App() {
             >
               重试
             </button>
+            <Provenance
+              title="加载状态"
+              lines={[
+                "总览或书房读取失败时整页不显示任何旧数字，避免拿过期或半份数据冒充当前结论；失败的具体原因未记录在本页，无法确认是网络还是服务端问题。重试只是重新读取，不写数据。",
+              ]}
+              missing={["总览与书房数据（本次未读到）"]}
+            />
           </div>
         ) : (
           <>

@@ -5,7 +5,7 @@
 // Meaning is never carried by color alone: every category has a symbol and
 // a distinct line style next to its name, and every figure has a text label.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import {
@@ -258,6 +258,32 @@ function coverageStateOf(
   return "partial";
 }
 
+
+// L2.1 provenance: one collapsed, keyboard-focusable explainer adjacent to
+// each conclusion/status surface. Copy describes only what the code below
+// and server/src/actions.ts actually do; it computes no new conclusion.
+function Provenance({
+  surface,
+  children,
+}: {
+  surface: string;
+  children: ReactNode;
+}) {
+  return (
+    <details data-provenance={surface} className="mt-3 text-left">
+      <summary
+        aria-label={`${surface}：来源、公式与缺失项`}
+        className="cursor-pointer text-xs font-medium text-[var(--accent-soft)] underline decoration-dotted underline-offset-4"
+      >
+        来源、公式与缺失项
+      </summary>
+      <div className="mt-2 space-y-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] p-3 text-xs leading-relaxed text-[var(--dim)]">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 // ------------------------------------------------------- accumulation chart
 
 function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
@@ -288,6 +314,10 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
   );
 
   const anyRecords = weeks.some((w) => w.hasRecords);
+  const missingWeeks = weeks.filter((w) => !w.hasRecords);
+  const missingChartCategories = CATEGORY_NAMES.filter(
+    (c) => !presentCategories.includes(c),
+  );
 
   return (
     <div>
@@ -412,6 +442,22 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
             : `查看全部 ${recentWeeks.length} 周`}
         </button>
       ) : null}
+      <Provenance surface="每周积累曲线与逐周列表">
+        <p>
+          来源与窗口：本账本手动保存的【原始记录】，只取含本周在内的最近 12 个洛杉矶周（每周一 00:00 到下周一 00:00）；没有外部数据。当前列表默认显示最近 4 周，展开后显示这 12 周。
+        </p>
+        <p>
+          【派生值】公式：每条记录先裁剪到各周窗口；粗线「已记录覆盖」是裁剪后区间的时间轴并集分钟数 ÷ 60，分类线是该分类裁剪后时长的原始相加 ÷ 60（重叠不去重），绘图值都四舍五入到 0.1 小时。横轴是各周周一日期，纵轴从 0 到数据自动上限。
+        </p>
+        <p>
+          缺失处理与当前缺失项：无记录周在列表标「无记录」，但粗线的数据点是 0；某分类该周无记录时不给数据点、线在此断开。周与周之间的连线只是绘图连接，不是逐日数据。本表面没有【推断值】或【计划值】。当前无记录周：
+          {missingWeeks.length > 0
+            ? missingWeeks.map((w) => `${labelToShort(w.startLabel)}起`).join("、")
+            : "无"}
+          ；这 12 周从未出现的分类：
+          {missingChartCategories.length > 0 ? missingChartCategories.join("、") : "无"}。
+        </p>
+      </Provenance>
     </div>
   );
 }
@@ -623,6 +669,11 @@ export function App() {
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         <main className="mx-auto max-w-2xl px-4 py-16 text-center text-sm text-[var(--dim)]">
           正在打开时间账本…
+          <Provenance surface="加载状态">
+            <p>
+              来源：页面正在等待本账本的 getDashboard 返回；此时还没有可显示的【原始记录】、【派生值】、【自设值】，也没有【推断值】或【计划值】。公式：无，只是请求尚未完成的文字状态。当前缺失项：整页数据尚未返回，返回前不作任何结论。
+            </p>
+          </Provenance>
         </main>
       </div>
     );
@@ -643,6 +694,14 @@ export function App() {
           >
             重试
           </button>
+          <Provenance surface="账本不可用状态">
+            <p>
+              来源与判定：getDashboard 请求失败、没有返回数据，或服务端返回固定的 unavailable 类别时显示本状态；不读取外部数据。公式：无数值公式，服务端把意外异常整体换成固定类别，不把异常原文送到页面。
+            </p>
+            <p>
+              当前缺失项：全部记录与汇总都未显示；具体失败原因未记录/无法确认。本表面没有【原始记录】、【派生值】、【推断值】、【计划值】或【自设值】，状态由「⚠」符号加文字表达，不只靠颜色。
+            </p>
+          </Provenance>
         </main>
       </div>
     );
@@ -659,6 +718,14 @@ export function App() {
           <p className="mt-2 text-sm text-[var(--dim)]">
             当前身份无权查看或记录，这里不会显示任何数据。
           </p>
+          <Provenance surface="无权查看状态">
+            <p>
+              来源与判定：服务端只在当前查看者是所有者时才查账本；非所有者、匿名或查看者缺失都返回 forbidden 且零数据。页面在收到 forbidden、或返回里没有周详情/周汇总时也显示本状态。公式：无数值公式。
+            </p>
+            <p>
+              当前缺失项：记录、重点与全部汇总均未返回，页面无法确认账本里是否有数据。本表面没有【原始记录】、【派生值】、【推断值】、【计划值】或【自设值】。
+            </p>
+          </Provenance>
         </main>
       </div>
     );
@@ -679,6 +746,10 @@ export function App() {
   const visibleEntries = showAllEntries
     ? shownEntries
     : shownEntries.slice(-5);
+  const missingCategories = CATEGORY_NAMES.filter(
+    (c) => !categories.some((x) => x.category === c),
+  );
+  const missingPriorities = detail.priorityMinutes.filter((x) => x.minutes <= 0);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
@@ -751,6 +822,21 @@ export function App() {
               下一周 →
             </button>
           </nav>
+          <Provenance surface="周窗口与截止时刻">
+            <p>
+              来源与窗口：服务端按 America/Los_Angeles 把所选时刻归入周一 00:00 到下周一 00:00 的本地周；标题日期是该周周一与周日。页面导航只含含本周在内的最近 12 周，未来周不提供；「截至」是本次 getDashboard 在服务端执行时的当前时刻，不是记录的最后修改时间。
+            </p>
+            <p>
+              【派生值】公式：本周总小时 =（下周一本地零点 − 本周一本地零点）÷ 3,600,000 毫秒，不硬编码 168，所以夏令时切换周可为 167 或 169 小时；本数不做显示取整。标题与截止时刻不含【原始记录】，也没有【推断值】、【计划值】或【自设值】。
+            </p>
+            <p>
+              当前缺失项：
+              {isCurrentWeek
+                ? `本周尚未到来的 ${fmtHours(detail.notYetMinutes)} 还没有发生，不能当作未记录；`
+                : "这一周已经结束，没有尚未到来的部分；"}
+              记录的录入设备与录入渠道未记录/无法确认。
+            </p>
+          </Provenance>
           {notice ? (
             <p
               role={notice.kind === "error" ? "alert" : "status"}
@@ -763,6 +849,16 @@ export function App() {
               <span aria-hidden="true">{notice.kind === "error" ? "⚠ " : "✓ "}</span>
               {notice.text}
             </p>
+          ) : null}
+          {notice ? (
+            <Provenance surface="操作结果通知">
+              <p>
+                来源与判定：保存、删除或保存重点的服务端返回。返回 ok 时才显示「✓」成功文字；返回类型化错误、或请求本身失败时显示「⚠」加固定中文说明，状态不只靠颜色。公式：无数值公式，本通知不重新计算任何时长。
+              </p>
+              <p>
+                当前缺失项：若为暂时不可用，具体异常原因不会送到页面，未记录/无法确认；失败时草稿或当前选择按原样保留。本表面不显示【原始记录】数值，也没有【派生值】、【推断值】、【计划值】或【自设值】。
+              </p>
+            </Provenance>
           ) : null}
         </header>
 
@@ -841,6 +937,23 @@ export function App() {
               </button>
             ) : null}
           </div>
+          <Provenance surface="已记录覆盖与覆盖状态">
+            <p>
+              来源与窗口：只用本账本手动保存的【原始记录】（分类、开始、结束、备注），裁剪到所选洛杉矶周周一 00:00 到下周一 00:00；不从训练、健康、日历或其他 app 补数据。跨周记录只把落在本周的部分计入覆盖，但笔数按与本周有交集的记录数。
+            </p>
+            <p>
+              【派生值】公式：覆盖 = 裁剪后全部区间在时间轴上的并集分钟数，重叠分钟只算一次。状态判定：无交集记录为「○ 没有记录」；有记录且已过去部分的未覆盖不超过 1 秒（1/60 分钟浮点容差）为「● 已完整覆盖」；其余为「◐ 部分覆盖」，符号与文字同时表达。时长显示：不超过 0 显示 0 小时，少于 60 分钟四舍五入到整分钟，60 分钟及以上四舍五入到 0.1 小时。
+            </p>
+            <p>
+              当前缺失项：
+              {!hasRecords
+                ? "本周没有任何交集记录，八个分类全部缺失；"
+                : detail.uncoveredElapsedMinutes == null
+                  ? "本周尚未开始，已过去部分的未覆盖无法计算；"
+                  : `已过去部分仍有 ${fmtHours(detail.uncoveredElapsedMinutes)} 未覆盖；`}
+              无记录的分类为{missingCategories.length > 0 ? missingCategories.join("、") : "无"}。没记下的时间不猜测用途，本表面没有【推断值】、【计划值】或【自设值】。
+            </p>
+          </Provenance>
         </section>
 
         {/* ---- Uncovered time: one-line summary under the hero; the two
@@ -886,6 +999,22 @@ export function App() {
               ) : null}
             </div>
           ) : null}
+          <Provenance surface="未覆盖与尚未到来">
+            <p>
+              来源与窗口：所选洛杉矶周窗口、本次请求时服务端当前时刻，以及本账本【原始记录】的时间轴并集。未覆盖只看已经过去的部分；尚未到来只在本周显示。
+            </p>
+            <p>
+              【派生值】公式：未覆盖 = max(0,（min(现在, 周末) − 周一零点）÷ 60,000 − 该已过去窗口内的记录并集分钟数)；尚未到来 = max(0,（周末 − max(现在, 周一零点)）÷ 60,000)。周尚未开始时未覆盖返回空值并显示「—」，不冒充 0。时长按少于 60 分钟取整分钟、60 分钟及以上取 0.1 小时显示。
+            </p>
+            <p>
+              当前缺失项：
+              {detail.uncoveredElapsedMinutes == null
+                ? "本周尚未开始，未覆盖未知；"
+                : `未覆盖 ${fmtHours(detail.uncoveredElapsedMinutes)}；`}
+              {isCurrentWeek ? `尚未到来 ${fmtHours(detail.notYetMinutes)}。` : "过去周不显示尚未到来。"}
+              返回数据没有单独的缺口时段清单，缺口里实际做了什么未记录/无法确认；本表面没有【推断值】、【计划值】或【自设值】。
+            </p>
+          </Provenance>
         </section>
 
         {/* ---- Block 1: recorded time by category ---- */}
@@ -966,6 +1095,21 @@ export function App() {
               分类占比：暂无可计算记录。记下第一笔后，这里会按「占已记录时间」显示各分类占比。
             </p>
           )}
+          <Provenance surface="分类时长占比与重叠">
+            <p>
+              来源与窗口：本账本【原始记录】裁剪到所选洛杉矶周后，按固定八个分类汇总；只列裁剪后时长大于 0 的分类。没有外部数据，也不把未覆盖时间分摊给任何分类。
+            </p>
+            <p>
+              【派生值】公式：分类时长 = 该分类裁剪后区间分钟数的原始相加，重叠不去重；占已记录时间 = 分类时长 ÷ 全部分类时长之和 × 100，四舍五入到整数百分比，分母不是整周，分母为 0 时不计算占比。重叠差额 = max(0, 全部分类时长之和 − 时间轴并集覆盖)，同分类记录互相重叠也会计入这个差额。横条宽度 = 该分类时长 ÷ 本周最大分类时长 × 100，只作相对长短；时长少于 60 分钟取整分钟、60 分钟及以上取 0.1 小时。
+            </p>
+            <p>
+              当前缺失项：
+              {hasRecords
+                ? `无记录分类：${missingCategories.length > 0 ? missingCategories.join("、") : "无"}；重叠差额 ${fmtHours(summary.overlapMinutes)}。`
+                : "本周无记录，分类时长与占比都无法计算，八个分类全部缺失。"}
+              本表面没有【推断值】、【计划值】或【自设值】，分类同时用符号、名称与数字表达，不只靠颜色。
+            </p>
+          </Provenance>
 
           {/* Entry form */}
           {draft ? (
@@ -1091,6 +1235,18 @@ export function App() {
                   取消
                 </button>
               </div>
+              <Provenance surface="记录表单校验与冲突判定">
+                <p>
+                  来源：你在这张表单里填的分类、洛杉矶开始/结束时间与备注，保存后才成为【原始记录】。新记录预填只是表单默认值（本周为打开表单前 1 小时到打开时刻；过去周为该周周一 09:00–10:00），修改时预填当前存行；预填不是【计划值】，保存前不入库。备注可空、保存时去掉首尾空白、最长 500 字；时间只填到分钟。
+                </p>
+                <p>
+                  校验与判定：服务端要求分类属于固定八类、结束晚于开始、单条不超过 31 天，且开始与结束都不晚于服务端现在加 60 秒时钟容差。修改还带打开时读到的修订版号，存行已变动或没带版号就返回冲突并零写入，上方「当前存行」即服务端现存【原始记录】；同一提交键重复到达只回放原结果、不重复记账。表单本身不算时长结论，没有【派生值】、【推断值】或【自设值】。
+                </p>
+                <p>
+                  当前缺失项：{draft.note.trim() ? "备注已填；" : "备注未填（可空）；"}
+                  秒数不在表单里，夏令时重复或不存在的本地时刻代码不单独提示，所选偏移未记录/无法确认；若上方有错误，草稿保留、未保存部分不会进入汇总。
+                </p>
+              </Provenance>
             </form>
           ) : (
             <button
@@ -1219,6 +1375,22 @@ export function App() {
                     : `查看全部 ${shownEntries.length} 笔`}
                 </button>
               ) : null}
+              <Provenance surface="本周记录列表与过滤">
+                <p>
+                  来源与窗口：本账本里与所选洛杉矶周有交集的【原始记录】，按开始时刻从早到晚返回；分类、开始、结束、备注原样显示（时刻换算为洛杉矶时间）。跨周记录会整条出现，列表时长不裁剪，所以可大于它计入本周汇总的部分。
+                </p>
+                <p>
+                  【派生值】公式：单笔时长 =（结束 − 开始）÷ 60,000 分钟，少于 60 分钟取整分钟、60 分钟及以上取 0.1 小时。分类过滤只按分类名精确筛选本列表，不改上方汇总；默认只显示筛选后按开始时刻排序的最后 5 笔，「查看全部」才显示其余。
+                </p>
+                <p>
+                  当前缺失项：本周共 {detail.entries.length} 笔，
+                  {categoryFilter
+                    ? `过滤「${categoryFilter}」后 ${shownEntries.length} 笔，`
+                    : "未过滤，"}
+                  当前显示 {visibleEntries.length} 笔、折叠隐藏 {shownEntries.length - visibleEntries.length} 笔；无记录分类：
+                  {missingCategories.length > 0 ? missingCategories.join("、") : "无"}。创建/修改时刻与录入渠道不在返回数据里，未记录/无法确认；本表面没有【推断值】、【计划值】或【自设值】。
+                </p>
+              </Provenance>
             </div>
           ) : null}
         </section>
@@ -1353,6 +1525,23 @@ export function App() {
               </button>
             </>
           )}
+          <Provenance surface="自述重点与实际记录对照">
+            <p>
+              来源：重点是你勾选保存的【自设值】，时长来自本账本【原始记录】。代码只保存一份当前重点（固定八类中勾选、去重、无目标小时、无权重、无排名），不按周保存；查看过去周时也是拿当前重点对照，当时重点未记录/无法确认。
+            </p>
+            <p>
+              【派生值】公式：每个重点的时长 = 所选洛杉矶周内该分类裁剪后区间的原始相加（重叠不去重），无记录记为 0 并显示「尚无记录」；时长少于 60 分钟取整分钟、60 分钟及以上取 0.1 小时。不换算分数、不算完成率，本表面没有【推断值】，重点也不是带目标数值的【计划值】。
+            </p>
+            <p>
+              当前缺失项：
+              {data.priorities.length === 0
+                ? "尚未保存任何自述重点，对照无法进行。"
+                : missingPriorities.length > 0
+                  ? `本周尚无记录的重点：${missingPriorities.map((x) => x.category).join("、")}。`
+                  : "已保存重点本周都有记录。"}
+              {editingPriorities ? "表单里的勾选尚未保存，上方对照仍以已保存重点为准。" : ""}
+            </p>
+          </Provenance>
         </section>
 
         {/* ---- Accumulation curve: collapsed by default; the summary line
@@ -1378,6 +1567,21 @@ export function App() {
             <span className="tabular-nums text-[var(--text)]">{data.weeksWithRecords} 周</span>
             。每周记下一点，曲线就是这样一周一周长起来的。
           </p>
+          <Provenance surface="累计覆盖与有记录周数">
+            <p>
+              来源与窗口：本账本全部手动【原始记录】，不限于曲线显示的最近 12 周；没有外部数据，也不补记账本之外的活动。
+            </p>
+            <p>
+              【派生值】公式：累计已记录覆盖 = 全部记录区间在时间轴上的并集分钟数（重叠只算一次），少于 60 分钟取整分钟、60 分钟及以上取 0.1 小时；有记录的周数 = 至少与一条记录有交集的不同洛杉矶周（周一零点起）个数，跨周记录可计入多个周。
+            </p>
+            <p>
+              当前缺失项：
+              {data.weeksWithRecords === 0
+                ? "账本里还没有任何记录，累计与周数都为 0；"
+                : `已有 ${data.weeksWithRecords} 个有记录的周；`}
+              返回数据不含最早记录日期与无记录周的完整清单，未记录/无法确认。本表面没有【推断值】、【计划值】或【自设值】。
+            </p>
+          </Provenance>
           {accumulationOpen ? (
             <>
               <div className="mt-4">

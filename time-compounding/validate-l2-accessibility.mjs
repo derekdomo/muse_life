@@ -99,8 +99,10 @@ function evaluate(app, theme) {
   r["inventory: 1 <select> site"] = count(/<select\b/g) === 1;
   r["inventory: no links"] = count(/<a[\s>]/g) === 0;
   r["inventory: no textarea"] = count(/<textarea\b/g) === 0;
-  r["inventory: no summary/details"] =
-    count(/<summary\b/g) === 0 && count(/<details\b/g) === 0;
+  // L2.1: one reusable Provenance component renders the only
+  // <details>/<summary> site; its summary is covered by the focus rule below.
+  r["inventory: 1 summary/details site (L2.1 Provenance)"] =
+    count(/<summary\b/g) === 1 && count(/<details\b/g) === 1;
   r["inventory: no custom role controls"] =
     count(
       /role="(button|checkbox|radio|switch|tab|menuitem|link|slider|textbox|combobox|option)"/g,
@@ -400,7 +402,7 @@ for (const m of mutants) {
 
 console.log(
   "inventory: 27 button sites, 4 input sites, 1 select, 0 links, " +
-    "0 textarea, 0 summary/details, 0 custom role controls, 0 dialogs/modals",
+    "0 textarea, 1 summary/details site, 0 custom role controls, 0 dialogs/modals",
 );
 console.log(
   `validate-l2-accessibility: ${passed}/${passed + failed} passed, ${failed} failed`,

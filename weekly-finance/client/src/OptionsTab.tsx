@@ -10,6 +10,7 @@
 
 import type { ReactNode } from "react";
 import { api, type ApiResponse } from "./api";
+import { Provenance } from "./Provenance";
 
 export type OptionsTabData = NonNullable<
   ApiResponse<typeof api, "getDashboard">["optionsTab"]
@@ -88,14 +89,17 @@ function SignedMoney({ n }: { n: number | null }) {
   );
 }
 
+const SECTION_PROVENANCE: Record<string,string> = {"接下来怎么做":"optionsActions","未平仓期权":"optionsOpen","Campaign 策略链":"optionsCampaigns","接货批与有效成本（ACB）":"optionsAcb","到期与财报时间线（未来 90 天）":"optionsTimeline","IV − RV 门槛":"optionsGates","GEX 面板":"optionsGex","波动率与 Edge（IV30 / RV30）":"optionsVol","集中度 · 因子口径":"optionsConcentration","双口径记账":"optionsDual","管理节点与财报窗口":"optionsManagement"};
 function Section({
   title,
   right,
   children,
+  provenanceMissing,
 }: {
   title: string;
   right?: ReactNode;
   children: ReactNode;
+  provenanceMissing?: string[];
 }) {
   return (
     <section className="mt-6">
@@ -104,6 +108,7 @@ function Section({
         {right}
       </div>
       <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4">
+        {SECTION_PROVENANCE[title] ? <Provenance id={SECTION_PROVENANCE[title]} currentMissing={provenanceMissing} /> : null}
         {children}
       </div>
     </section>
@@ -163,7 +168,7 @@ function OpenPositions({ view }: { view: OptionsTabData }) {
   const rows = view.openPositions;
   return (
     <Section
-      title="未平仓期权"
+      title="未平仓期权" provenanceMissing={[rows.length===0?"无未平仓合约":"", rows.some(r=>r.spot==null)?"有合约现价未收录":""]}
       right={<span className="text-xs text-[var(--dim)]">共 {rows.length} 个合约</span>}
     >
       {rows.length === 0 ? (
@@ -257,7 +262,7 @@ function Campaigns({ view }: { view: OptionsTabData }) {
   const campaigns = view.campaigns;
   return (
     <Section
-      title="Campaign 策略链"
+      title="Campaign 策略链" provenanceMissing={[campaigns.length===0?"暂无可成链记录":"", campaigns.some(c=>!c.realizedComplete)?"有链部分平仓价未收录":""]}
       right={<span className="text-xs text-[var(--dim)]">共 {campaigns.length} 条链</span>}
     >
       {campaigns.length === 0 ? (
@@ -312,7 +317,7 @@ function Campaigns({ view }: { view: OptionsTabData }) {
 function AcbLots({ view }: { view: OptionsTabData }) {
   const lots = view.lots;
   return (
-    <Section title="接货批与有效成本（ACB）">
+    <Section title="接货批与有效成本（ACB）" provenanceMissing={[lots.length===0?"暂无接货批":"", !view.structuredLegs?"结构化腿数据未同步":""]}>
       <p className="rounded-md border border-[var(--accent-soft-strong)] bg-[var(--accent-soft)] px-3 py-2 text-xs leading-relaxed text-[var(--text)]">
         {view.acbDisclaimer}
       </p>
@@ -374,7 +379,7 @@ function AcbLots({ view }: { view: OptionsTabData }) {
 function Timeline({ view }: { view: OptionsTabData }) {
   const items = view.timeline;
   return (
-    <Section title="到期与财报时间线（未来 90 天）">
+    <Section title="到期与财报时间线（未来 90 天）" provenanceMissing={[items.length===0?"90 天内无到期/财报项":""]}>
       {items.length === 0 ? (
         <p className="text-sm text-[var(--dim)]">未来 90 天内暂无到期合约，相关标的财报日未收录。</p>
       ) : (
@@ -404,7 +409,7 @@ function Timeline({ view }: { view: OptionsTabData }) {
 function Gates({ view }: { view: OptionsTabData }) {
   const gates = view.gates;
   return (
-    <Section title="IV − RV 门槛">
+    <Section title="IV − RV 门槛" provenanceMissing={[gates.length===0?"暂无相关标的":"", gates.some(g=>g.iv==null||g.rv==null)?"有标的 IV/RV 未收录":""]}>
       {gates.length === 0 ? (
         <p className="text-sm text-[var(--dim)]">暂无相关标的。</p>
       ) : (
@@ -482,7 +487,7 @@ function GexPanel({ view }: { view: OptionsTabData }) {
   const gex = view.gex;
   const symbol = gex.state === "fresh" ? "●" : gex.state === "stale" ? "▲" : gex.state === "unverified" ? "◐" : "○";
   return (
-    <Section title="GEX 面板">
+    <Section title="GEX 面板" provenanceMissing={[gex.rows.length===0?"GEX 未收录":""]}>
       <p className="rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-xs leading-relaxed text-[var(--text)]">
         {symbol} {gex.bannerText}
       </p>
@@ -540,7 +545,7 @@ function GexPanel({ view }: { view: OptionsTabData }) {
 function VolPanel({ view }: { view: OptionsTabData }) {
   const rows = view.volPanel;
   return (
-    <Section title="波动率与 Edge（IV30 / RV30）">
+    <Section title="波动率与 Edge（IV30 / RV30）" provenanceMissing={[rows.length===0?"暂无相关标的":"", rows.some(r=>r.iv30==null||r.rv30==null)?"有标的 IV30/RV30 未收录":""]}>
       {rows.length === 0 ? (
         <p className="text-sm text-[var(--dim)]">暂无相关标的。</p>
       ) : (
@@ -588,7 +593,7 @@ function VolPanel({ view }: { view: OptionsTabData }) {
 function Concentration({ view }: { view: OptionsTabData }) {
   const c = view.concentration;
   return (
-    <Section title="集中度 · 因子口径">
+    <Section title="集中度 · 因子口径" provenanceMissing={[c.portfolioTotal==null?"组合总值未收录":"", c.assignedMissingSpotTickers.length?"接货现价未收录":""]}>
       <p className="text-xs leading-relaxed text-[var(--dim)]">
         因子标的：{c.factorTickers.join(" / ")}——视为同一个高 beta 成长因子合并计算，不按单票分散看。
       </p>
@@ -659,7 +664,7 @@ function DualLedger({ view }: { view: OptionsTabData }) {
   const a = view.dualLedger.caliberA;
   const b = view.dualLedger.caliberB;
   return (
-    <Section title="双口径记账">
+    <Section title="双口径记账" provenanceMissing={[!a.realizedComplete?"部分平仓价未收录":""]}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg bg-[var(--surface-alt)] p-3">
           <h3 className="text-sm font-semibold text-[var(--text)]">口径 A · 权利金与已实现</h3>
@@ -763,7 +768,7 @@ function DualLedger({ view }: { view: OptionsTabData }) {
 function Management({ view }: { view: OptionsTabData }) {
   const { rows, earningsWindow } = view.management;
   return (
-    <Section title="管理节点与财报窗口">
+    <Section title="管理节点与财报窗口" provenanceMissing={[rows.length===0?"暂无管理行":"", earningsWindow.some(r=>!r.date)?"有标的财报日未收录":""]}>
       <h3 className="text-sm font-semibold text-[var(--text)]">未平仓仓位 · 管理节点</h3>
       {rows.length === 0 ? (
         <p className="mt-1 text-sm text-[var(--dim)]">当前无未平仓空头仓位。</p>
@@ -828,7 +833,7 @@ function Management({ view }: { view: OptionsTabData }) {
 export function OptionsTab({ view }: { view: OptionsTabData | null }) {
   if (!view) {
     return (
-      <div className="py-16 text-center">
+      <div className="py-16 text-center"><Provenance id="optionsEmpty" currentMissing={["optionsTab 整体缺失"]} />
         <p className="text-lg font-semibold text-[var(--text)]">等待交易数据首次同步</p>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
           期权视图随交易数据一并同步；同步完成后，这里会显示未平仓期权、Campaign 策略链、接货批有效成本、到期与财报时间线、IV − RV 门槛与 GEX 面板。

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
 import { api } from "./api";
 import { parseEpub } from "./epub";
+import { Provenance } from "./Provenance";
 import {
 BOOK_SOURCE_LABEL,
 BOOK_STATUS_LABEL,
@@ -147,6 +148,22 @@ function BookCard({
         <p className="mt-1 text-xs text-[var(--accent2)]">▲ 失败原因：{book.importError}</p>
       )}
       {book.note && <p className="mt-2 text-sm leading-relaxed">{book.note}</p>}
+      <Provenance
+        title="这本书的状态与进度"
+        lines={[
+          "【自设值】想读/在读/读完、自选/Muse 推荐与备注都是记账时设定的（想读同时是【计划值】式的意向，不代表已读）；状态用 ○/●/✓ 加文字表示，不只靠颜色。书名/作者是【原始记录】：导入新书时取 EPUB 元数据（无书名时用去掉 .epub 的文件名），之后可编辑，代码未记录每个字段的来历。",
+          "【派生值】共 N 章 = 本书当前 live 正文章节行数（大于 0 即视为有已保存版本，可读性只看它、不看导入状态）；上次读到第 M 章 = 存下的 0 起章节序号 + 1，代码不把它钳制在总章数内，章内字符位置不在卡上显示。版本标签在当前导入流程里是 EPUB 文件名，旧记录的标签来历未记录/无法确认；待导入/失败的新版本标签与 live 标签分开存。",
+          "【自设值】进度是你填的数值与单位（页/章）原样显示，阅读记录里报的进度也会改写它；没有总页数记录，所以从不算百分比。进度有值而单位未记录时，界面按「页」显示——那是显示默认、不是确认过的单位。导入状态与失败原因（固定类别文字）是导入流程写下的【原始记录】。",
+        ]}
+        missing={[
+          ...(book.author == null ? ["作者未记录"] : []),
+          ...(book.chapterCount === 0 ? ["无已保存正文"] : []),
+          ...(book.versionLabel == null ? ["live 版本标签未记录"] : []),
+          ...(book.liveGen == null ? ["live 版本标记未记录"] : []),
+          ...(book.progressValue == null ? ["自设进度未填"] : book.progressUnit == null ? ["进度单位未记录（按页显示）"] : []),
+          ...(book.importStatus === "failed" && book.importError == null ? ["导入失败但原因未记录"] : []),
+        ]}
+      />
 
       {editing ? (
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
@@ -567,6 +584,18 @@ export function Books({
             ✓ {importNote}
           </p>
         )}
+        <Provenance
+          title="导入进度与结果"
+          lines={[
+            "【原始记录】EPUB 是你选的文件，在本机解析：按 OPF spine 顺序取正文，跳过空壳章节，章名取目录（nav/NCX）、否则取首个标题的前 120 字；脚本、样式、图片、远程引用等在净化时被去掉，所以正文不是原文件逐字复刻，图片内容未存入。",
+            "【派生值】「正在保存章节 X / Y」：每批 4 章，X = 本批的末章序号（min(批首+4, Y)），在该批保存之前就显示，所以 X 是进行到的位置、不是已确认存下的章数；Y 是本机解析出的章数。收尾校验：暂存章节须大于 0、序号 0 到 N-1 连续无缺，且与解析章数完全相等，否则整代记为失败、旧 live 版本不动。",
+            "原文件保存失败时正文仍继续导入并明说；失败文案是固定类别，不含文件内容。导入不产生阅读记录，也不推断你读过多少；只加书名的条目仅入书单。",
+          ]}
+          missing={[
+            ...(importPhase == null && importError == null && importNote == null ? ["当前无进行中或刚结束的导入"] : []),
+            ...(importError != null ? ["本次导入未完整成功（见上方失败类别）"] : []),
+          ]}
+        />
         {showImport && (
           <>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -644,6 +673,18 @@ export function Books({
         )}
       </section>
 
+      <Provenance
+        title="书单分组"
+        lines={[
+          "【派生值】未删除的书按编号升序取回，再按【自设值】状态分成 ● 在读、○ 想读、✓ 读完三组依次显示；空组整组不出现，组内不按进度、最近阅读或书名排序。想读是【计划值】式的意向，分组不校验你是否真的在读或读完。",
+          "书单为空只代表账内无未删除的书；账外读过什么未记录/无法确认。",
+        ]}
+        missing={[
+          ...(library.books.length === 0 ? ["书单为空"] : []),
+          ...groups.filter((g) => !library.books.some((b) => b.status === g.status)).map((g) => `「${g.label}」组为空（不显示）`),
+        ]}
+      />
+
       {groups.map((g) => {
         const books = library.books.filter((b) => b.status === g.status);
         if (books.length === 0) return null;
@@ -682,6 +723,20 @@ export function Books({
               : `共 0 条 · ${showLog ? "▲ 收起" : "▼ 展开"}`}
           </span>
         </button>
+        <Provenance
+          title="阅读记录汇总与列表"
+          lines={[
+            "【派生值】共 N 条 = 未删除阅读记录行数（全时段）；最近一次 = 全部记录日期字符串的最大值（未来日期也会成为「最近一次」）。展开的列表按编号倒序只取 20 条——是登记顺序最近 20 条，不是日期最近 20 条，超出部分不在本页显示但仍计入汇总。",
+            "【原始记录】日期、时长、进度与备注是你记下的：日期表单初值是服务端 America/Los_Angeles 今日、可改，存下后按 YYYY-MM-DD 原样用；时长为整数分钟 0–1440，空着是「时长未记」、不等于 0；进度是【自设值】数值加单位（单位未记录时按页显示），无总页数、不算百分比。时长显示小于 60 分钟用分钟，否则 floor(分钟/60) 小时加余数。",
+            "书名按书编号现查书单：未选书、或那本书已删除时都显示「未指定书」，两者在本页无法区分。没记下的阅读未记录/无法确认。",
+          ]}
+          missing={[
+            ...(sessionTotal === 0 ? ["暂无阅读记录"] : []),
+            ...(sessionTotal > 20 ? [`列表只显示 20 条，另有 ${sessionTotal - 20} 条未在本页列出`] : []),
+            ...(library.sessions.some((x) => x.minutes == null) ? [`${library.sessions.filter((x) => x.minutes == null).length} 条时长未记`] : []),
+            ...(library.sessions.some((x) => x.bookId == null || !library.books.some((b) => b.id === x.bookId)) ? ["有记录未指定书或所指的书已删除"] : []),
+          ]}
+        />
         {showLog && (
           <>
         <h3 className="mt-4 text-sm font-semibold">记一次阅读</h3>

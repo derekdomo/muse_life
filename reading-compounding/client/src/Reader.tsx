@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { sanitizeChapterHtml } from "./epub";
 import { newRequestId, statusMessage, type Book } from "./lib";
+import { Provenance } from "./Provenance";
 import {
   focusDialogInitial,
   handleDialogKeyDown,
@@ -868,6 +869,21 @@ export function Reader({
           {snapshot?.versionLabel ? ` · ${snapshot.versionLabel}` : ""}
         </p>
         <h2 className="font-serif-book mt-1 text-xl font-semibold">{chapterTitle}</h2>
+        <Provenance
+          title="正文、章数、版本与阅读位置"
+          lines={[
+            "【原始记录】正文是导入时净化后存下的 live 章节（脚本、样式、图片、远程引用已去掉，显示前再净化一次），不是原 EPUB 逐字复刻；章名取导入时的目录或首个标题，目录里无章名时显示「第 N 节」。正文、目录、版本标记与版本标签来自同一次一致读取。",
+            "【派生值】第 M / N 章：M = 当前显示章节存下的 0 起序号 + 1，N = live 章节行数；序号若有缺口 M 可能不等于目录中的第几项，代码不重排。没有全书字数或页数口径，所以不显示阅读百分比。这一章没有存入正文、加载失败仍显示之前内容等状态都用文字明说。",
+            "【派生值】检查新版本：只比对打开时固定的 live 版本标记与服务端当前标记——相等说已是最新（两侧都未记录标记时代码也判相等，那不证明版本相同），不同提示新版本，切换未完成/版本未定/读不到时分别明说无法确认。版本标签在当前导入流程里是文件名，旧记录来历未记录/无法确认。",
+            "阅读位置是估计的【派生值】：滚动停下 600 毫秒后，以视口顶部下 90 像素处为界，章内字符位置 = 之前文本节点字数 + floor(当前节点字数 × 该节点已滚过比例)，不是精确到字的阅读点；只在版本已定且不在切换中时保存。字号是【自设值】15–24（默认 18），只在本阅读器内存里、不持久化。打开阅读器不产生阅读记录。",
+          ]}
+          missing={[
+            ...(snapshot == null ? ["章节尚未加载出快照"] : !snapshot.found ? ["这一章没有存入正文"] : []),
+            ...(toc.length === 0 ? ["目录为空"] : []),
+            ...(snapshot != null && snapshot.versionLabel == null ? ["版本标签未记录"] : []),
+            ...(chapterTitle === "" ? ["章名未记录"] : []),
+          ]}
+        />
         {switchPhase === "switching" && (
           <p role="status" className="mt-3 text-sm text-[var(--dim)]">
             正在加载新版本…上方仍是切换前显示的内容，加载完成前不会保存阅读位置或片段。
@@ -954,6 +970,16 @@ export function Reader({
               {selection.chapterLabel ? ` · ${selection.chapterLabel}` : ""}
               （按选文时显示的章节保存）
             </p>
+            <Provenance
+              title="选文出处"
+              lines={[
+                "【原始记录】选文是你选中的文字去首尾空白后的样子（上方只显示前两行）；出处章节与版本在选文那一刻按当时显示的快照固定，之后翻章不改指。章内字符位置 = 选区起点之前的文本长度，去空白不回改这个位置。",
+                "保存时服务端按 live 版本校验并快照书名/版本标签；版本已变则拒绝并保留选文，不冒充新版本出处。",
+              ]}
+              missing={[
+                ...(selection.chapterLabel == null ? ["章名未记录"] : []),
+              ]}
+            />
             {switching && (
               <p role="status" className="mt-1 text-xs text-[var(--dim)]">
                 {switchPhase === "switch-failed"

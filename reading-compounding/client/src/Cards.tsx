@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { Provenance } from "./Provenance";
 import {
 FIELDS,
 newRequestId,
@@ -161,6 +162,22 @@ function CardItem({
           {card.lastReuseDate ? ` · 最近 ${card.lastReuseDate}` : ""}
         </span>
       </p>
+
+      <Provenance
+        title="这张卡的出处与复用数"
+        lines={[
+          "【原始记录】一句话核心、批注与标签按存下的行显示；核心可能由问答的【推断值】建议改写而来，但卡上未记录改动多少，存下的文字即正式记录。应用内创建/聊天沉淀是入账路径；聊天沉淀的原文与出处由聊天入账时传入，代码未与原书核对。",
+          "出处标签是建卡时的快照（书名，有章节再加章节），之后片段改名不回改；展开里的片段引文则现查当前片段行，片段已删除时引文不出现。当次讨论引用是落卡时固定的原文快照，不随片段更新。",
+          "【派生值】已复用 N 次 = 本卡复用记录行数（全时段）；最近日期 = 这些记录日期字符串的最大值（未来日期也会成为「最近」）；展开里的复用列表按编号倒序，是登记顺序、不是日期顺序。复用场景与结果是登记时写下的【原始记录】，代码不校验是否属实。",
+        ]}
+        missing={[
+          ...(card.sourceLabel == null ? ["出处未记录"] : []),
+          ...(card.snippetId == null ? ["未关联片段"] : snippet == null ? ["关联片段已不存在"] : []),
+          ...(card.qaSourceText == null ? ["无问答讨论引用"] : []),
+          ...(card.annotation == null ? ["无批注"] : []),
+          ...(card.reuseCount === 0 ? ["暂无复用记录"] : []),
+        ]}
+      />
 
       <button
         type="button"
@@ -490,6 +507,17 @@ export function Cards({
         <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
           全部知识卡（{cards.length}）
         </h2>
+        <Provenance
+          title="知识卡总数与排序"
+          lines={[
+            "【派生值】总数 = 未删除知识卡行数（全时段），按编号倒序整表列出、不截断；排序是登记顺序，不是复用多少或最近复用。新建表单里片段下拉只显示原文前 40 字（视觉截断）。",
+            "要定位的卡不在未删除卡中时明说已不存在，不拿别的卡代替；它曾被删除还是编号有误，本页 payload 无法确认。",
+          ]}
+          missing={[
+            ...(cards.length === 0 ? ["暂无知识卡"] : []),
+            ...(focusMissing ? ["要定位的卡不在现有卡中"] : []),
+          ]}
+        />
         {focusMissing && (
           <p role="status" className="rounded-xl border border-[var(--accent2)] p-4 text-sm text-[var(--accent2)]">
             ▲ 要定位的那张卡已不存在（可能已被删除），出处不可用。下面是现有的全部知识卡。
@@ -510,6 +538,14 @@ export function Cards({
           <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
             复用账本 ↻（共 {allReuses.length} 笔）
           </h2>
+          <Provenance
+            title="复用账本"
+            lines={[
+              "【派生值】共 N 笔 = 卡仍未删除的全部复用记录行数，按编号倒序整表列出（登记顺序，不是日期顺序）；卡被删除后它的复用退出账本。账本为空时整节不出现。",
+              "【原始记录】日期按存下的 YYYY-MM-DD 原样显示（登记表单初值是服务端 America/Los_Angeles 今日、可改），场景与结果是登记时写下的文字；卡核心取当前核心、不是复用当时快照。未登记的调用未记录/无法确认，无复用率或分数。",
+            ]}
+            missing={[]}
+          />
           <ul className="mt-2 divide-y divide-[var(--border)]">
             {allReuses.map((r) => (
               <li key={r.id} className="py-2.5 text-sm">

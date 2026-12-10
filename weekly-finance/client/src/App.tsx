@@ -20,6 +20,7 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { TradingTab, type TradingIngestObservationsData, type TradingIngestStatusData } from "./TradingTab";
 import { OptionsTab, type OptionsTabData } from "./OptionsTab";
+import { Provenance } from "./Provenance";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -1145,6 +1146,7 @@ function FactAlertsSection({ data, coverageMonths, trialActive }: { data: Dashbo
   if (alerts.length === 0) return null;
   return (
     <section className="fact-alerts" aria-label="提醒">
+      <Provenance id="alerts" currentMissing={[data.holdingsAll.length===0?"持仓全集为空，集中度未判定":"", data.previousCoverageMonths==null?"上次覆盖未提供":""]} />
       <div className="fact-alerts__heading">
         <h3>提醒</h3>
       </div>
@@ -1233,6 +1235,7 @@ function DistributionPanel({ current, live }: { current: Month; live: Dashboard[
 
   return (
     <article className="chart-panel distribution-panel">
+      <Provenance id="distribution" currentMissing={[current.flexibleSpend==null?"当月灵活支出待核对":"", live.availableCash==null?"可动用现金缺失":"", live.deposits==null?"存款缺失（条形按 0）":"", live.loans==null?"贷款缺失（条形按 0）":""]} />
       <div className="chart-heading"><h3>资产 / 支出分布</h3><span>当前结构</span></div>
       <div className="distribution-group">
         <p>资产与负债</p>
@@ -1283,6 +1286,7 @@ function TrendCharts({ months }: { months: Month[] }) {
 
   return (
     <div className="chart-stack">
+      <Provenance id="trends" currentMissing={[anomalyMonths.length?`异常月 ${anomalyMonths.length} 个`:"", months.some(m=>m.totalSpend==null)?"有月份总支出缺失（断点）":""]} />
       <article className="chart-panel chart-panel--wide">
         <div className="chart-heading"><h3>净值长期分布</h3><span>纵轴：万美元</span></div>
         <div className="chart-frame">
@@ -1494,6 +1498,7 @@ function MonthlyRecords({ months }: { months: Month[] }) {
     .reverse();
   return (
     <div className="month-records">
+      <Provenance id="monthly" currentMissing={[months.some(m=>m.integrity!=="complete")?`非完整月 ${months.filter(m=>m.integrity!=="complete").length} 个`:"", months.some(m=>m.flexibleSpend==null)?"有月份灵活支出待核对":""]} />
       {rows.map(({ month, previous }) => {
         const snapshotDate = month.snapshotDate || month.key;
         const balanceMeta = (month.entryMeta ?? []).filter(
@@ -1650,6 +1655,7 @@ function InvestmentPerformanceCard({ data }: { data: Dashboard }) {
   });
   return (
     <section className="fact-card" aria-label="投资收益核对（整个期间）">
+      <Provenance id="investPerf" currentMissing={[perf.returnAmount==null?"全期间收益待核对":"", perf.netFlow==null?"全期间净投入未知":""]} />
       <div className="fact-card__heading">
         <h2>投资收益核对</h2>
         <span>{perf.startKey && perf.endKey ? `${perf.startKey} → ${perf.endKey} · ${reconciled ? "已核对" : "待核对"} · 共 ${perf.monthsCovered} 个区间` : "尚无期间"}</span>
@@ -1994,6 +2000,7 @@ function WhatIfPanel({ data, spendBasis }: { data: Dashboard; spendBasis: Return
   const downPaymentAssumption = "按目标金额与月投入线性推算：从 0 起按月积累，不含投资回报；本看板没有首付已积累金额的独立口径，故不计现有存款与投资余额。";
   return (
     <section className="whatif" aria-label="目标情景试算">
+      <Provenance id="whatif" currentMissing={[facts.availableCash==null?"可动用现金缺失":"", spendBasis.missingMonths?`有效完整月缺 ${spendBasis.missingMonths} 个`:""]} />
       <h3>目标情景试算（What-if）</h3>
       <p className="whatif-note">
         手动调整下方输入，比较三个目标的预计达标日期（当前值 vs 调整后）。输入只在本页试算，不保存、不写入任何数据；
@@ -2063,6 +2070,7 @@ function FireAssumptionsPanel({ data }: { data: Dashboard }) {
   const assumptionLine = `年投入假设 = 当前年投入（${currency.format(data.fire.annualContribution)}）× 系数；缺口按 F1.3 口径（缺口 ÷ 年投入，向上取整到整年）线性补足；线性估算，不含投资回报；系数清空或投入为 0 时不编造年限。`;
   return (
     <section className="whatif" aria-label="FIRE 假设情景">
+      <Provenance id="fireAssumptions" currentMissing={[data.fire.completeMonthsUsed===0?"完整有效月为 0":""]} />
       <h3>FIRE 假设情景（保守 / 中性）</h3>
       <p className="whatif-note">
         在当前投入节奏上试算两种假设：中性假设按当前节奏（系数 1.00，可改），保守假设按其折减（系数 0.80，可改）。
@@ -2294,6 +2302,7 @@ function TotalAssetsConclusionCard({ data, refreshFailed }: { data: Dashboard; r
       : `${dateLabel.format(pulled)} ${pulled.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`;
   return (
     <section className="fact-card conclusion-card" aria-label={arch ? "总资产 · 新架构（F-ARCH-001）" : "总资产"}>
+      <Provenance id="conclusion" currentMissing={[!arch?"新架构 arch 缺失，显示旧同步口径":"", arch?.partial?"arch 有账户缺失（部分合计）":"", delta==null?"无可比上次快照":""]} />
       <p className="eyebrow">{arch ? "总资产 · 新架构（F-ARCH-001）" : "总资产 · 同步读取净资产"}</p>
       <div className="conclusion-card__value">
         <strong>{currency.format(arch ? arch.total : data.live.netWorth)}</strong>
@@ -2340,6 +2349,7 @@ function ConclusionCaliberDetail({ data, savingsRateNote, emergencyNote }: { dat
   const snapshotHasRows = arch?.rows.some((row) => row.coverage === "snapshot") ?? false;
   return (
     <section className="section-block" aria-label="总资产口径与来源说明">
+      <Provenance id="caliber" currentMissing={[!arch?"arch 缺失":""]} />
       <SectionTitle title="口径与来源说明" meta="结论卡与指标口径原文" />
       {arch ? <p className="fact-card__note">主数字口径：混合余额日期的最近已知净值（新架构 F-ARCH-001）</p> : null}
       <p className="fact-card__note">
@@ -2431,6 +2441,7 @@ function AvailableCashPanel({
   const trialActive = excludedSources.size > 0;
   return (
     <section className="fact-card" aria-label="可动用现金账户范围">
+      <Provenance id="cash" currentMissing={[activeStale.length?`陈旧现金账户 ${activeStale.length} 个`:"", activeUnverified.length?`未核实现金账户 ${activeUnverified.length} 个`:"", activeConflict.length?`冲突现金账户 ${activeConflict.length} 个`:""]} />
       <div className="fact-card__heading">
         <h2>可动用现金账户范围</h2>
         <span>{trialActive ? "本页试算中（不保存）" : "默认范围：全部分类为现金的账户"}</span>
@@ -2541,6 +2552,7 @@ function HoldingsSection({ data }: { data: Dashboard }) {
   const asOfText = Number.isNaN(asOfDate.getTime()) ? "未提供" : dateLabel.format(asOfDate);
   return (
     <section className="holdings-section section-block">
+      <Provenance id="holdings" currentMissing={[!complete?"仅 Top 10 摘要，长尾未保存":"", data.holdingsTotal==null?"持仓分母缺失":"", data.holdingsTruncated?"超过 500 只保存上限":""]} />
       <SectionTitle
         title="持仓 Top 10"
         meta={complete && data.holdingsTotal != null
@@ -2734,6 +2746,7 @@ export function archRowDateLabel(row: ArchNetWorthData["rows"][number]): string 
 function ArchAccountsDetail({ arch, liveNetWorth, weeklyDelta, previousSnapshotAsOf }: { arch: ArchNetWorthData; liveNetWorth: number; weeklyDelta: number | null; previousSnapshotAsOf: string | null }) {
   return (
     <section className="section-block" aria-label="总资产账户明细（新架构）">
+      <Provenance id="archAccounts" currentMissing={[arch.rows.some(r=>r.coverage==="missing")?`缺失账户 ${arch.rows.filter(r=>r.coverage==="missing").length} 个`:""]} />
       <SectionTitle title="总资产账户明细" meta={`新架构（F-ARCH-001）· ${arch.rows.length} 个账户`} />
       <p className="fact-card__note">
         旧同步口径对照（明细追溯）：旧同步净资产 {currency.format(liveNetWorth)}
@@ -3407,6 +3420,7 @@ function NetWorthDailySeries({ months, series }: { months: Dashboard["months"]; 
   const seamDate = model.seamDate;
   return (
     <article className="chart-panel chart-panel--wide" style={{ marginBottom: 12 }}>
+      <Provenance id="netWorthSeries" currentMissing={[series.length===0?"无日粒度点":"", !recentChange?"日序列不足以算近 7 天变化":""]} />
       <div className="chart-heading"><h3>净值日序列</h3><span>纵轴：万美元</span></div>
       <div className="trend-control-row">
         <span className="trend-legend">月度快照：虚线＋圆点 · 日净值：实线</span>
@@ -3468,6 +3482,7 @@ function DailySpendSummaryStrip({ data, onViewCalendar }: { data: Dashboard; onV
   }
   return (
     <section className="spend-summary-strip" aria-label="日花销摘要">
+      <Provenance id="dailyStrip" currentMissing={[daily.days.some(d=>d.partial)?"含部分覆盖日":"", daily.days.length===0?"无日记录":""]} />
       <div className="spend-summary-strip__head">
         <h2>日花销</h2>
         <span>{metaParts.join(" · ")}</span>
@@ -3570,6 +3585,7 @@ function SpendCalendar({ data }: { data: Dashboard }) {
 
   return (
     <section className="section-block spend-cal-section" id="spend-calendar" aria-label="日历（花销 / 入账 / 投资收益·损失）">
+      <Provenance id="calendar" currentMissing={[!daily?"日花销缺失":"", !incomeData?"日入账缺失":"", !investData?"日投资缺失":""]} />
       <SectionTitle title={metric === "spend" ? "日花销" : metricLabel} meta={titleMeta} />
       <div className="spend-cal__metrics">
         <div className="range-control" role="group" aria-label="日历指标切换">
@@ -3825,6 +3841,7 @@ function TopSummaryCards({
   ];
   return (
     <section className="summary-cards" aria-label="顶部摘要：净资产变化、现金覆盖变化、当月支出进度">
+      <Provenance id="summaryCards" currentMissing={[data.live.weeklyDelta==null?"无可比快照":"", coverage.reason??"", spendBasis.missingMonths?`有效完整月缺 ${spendBasis.missingMonths} 个`:""]} />
       {cards.map((card) => (
         <article className="summary-card" key={card.title}>
           <div className="summary-card__heading">
@@ -3875,16 +3892,20 @@ function OverviewFreshnessLine({ view }: { view: OverviewUpgradeData }) {
   const volPanel =
     freshness.volPanelAsOf != null ? `vol_panel asof ${freshness.volPanelAsOf}` : "vol_panel asof 未收录";
   return (
+    <>
     <p className="overview-freshness" aria-label="数据新鲜度">
       {freshness.verified ? "● " : `○ ${freshness.unverifiedText} · `}
       {priceRange} · {pulled} · {volPanel}
     </p>
+    <Provenance id="freshness" currentMissing={[freshness.priceDateMin==null||freshness.priceDateMax==null?"持仓价格日期未收录":"", freshness.generatedAt==null?"拉取时间未收录":"", freshness.volPanelAsOf==null?"vol_panel asof 未收录":""]} />
+    </>
   );
 }
 
 function DualNetWorthHero({ dual }: { dual: OverviewUpgradeData["dualNetWorth"] }) {
   return (
     <section className="dual-hero" aria-label="双净值">
+      <Provenance id="dual" currentMissing={[dual.investable==null?"可投资净值不可用":"", dual.total==null?"总净值不可用":"", dual.homeValue==null?"无单独自住房估值行":""]} />
       <div className="dual-hero__main">
         <h3>可投资净值</h3>
         <strong>{dual.investableAvailable && dual.investable != null ? currency.format(dual.investable) : "暂无可比数据"}</strong>
@@ -3911,6 +3932,7 @@ function OverviewActionBar({ items }: { items: OverviewUpgradeData["actions"] })
   if (items.length === 0) return null;
   return (
     <section className="overview-actions" aria-label="行动条">
+      <Provenance id="actionBar" />
       <ul className="overview-actions__list">
         {items.map((item, index) => (
           <li className="overview-action" key={`${item.kind}-${index}`}>
@@ -3932,6 +3954,7 @@ function ReturnMetricsSection({ view }: { view: OverviewUpgradeData }) {
       : "计算区间未收录";
   return (
     <section className="return-metrics" aria-label="回报口径">
+      <Provenance id="returns" currentMissing={[returns.twr==null?"TWR 不可得":"", returns.mwr==null?"MWR 不可得":"", factors.totalReturn==null?"区间总回报不可得":""]} />
       <h3>回报口径</h3>
       <div className="return-metrics__pair">
         <div className="return-metric">
@@ -4014,6 +4037,7 @@ function OverviewTab({
       <FactAlertsSection data={data} coverageMonths={coverage.months} trialActive={excludedCashSources.size > 0} />
       <TotalAssetsConclusionCard data={data} refreshFailed={refreshFailed} />
       <section className="metric-grid" aria-label="本月关键指标">
+        <Provenance id="metrics" currentMissing={[current.totalSpend==null?"当月总支出待核对":"", coverage.reason??""]} />
         <Metric label="月收入" value={<span title={currency.format(current.income)}>{compactCurrency.format(current.income)}</span>} />
         <Metric label="月支出" value={current.totalSpend == null ? "—" : <span title={currency.format(current.totalSpend)}>{compactCurrency.format(current.totalSpend)}</span>} note={current.totalSpend == null ? `固定 ${compactCurrency.format(current.fixedSpend)} · 灵活支出待核对` : `固定 ${compactCurrency.format(current.fixedSpend)}`} />
         <Metric label="储蓄率" value={savingsRate == null ? "—" : <>{trendIndicator(savingsRate)} {percent.format(savingsRate)}</>} tone={valueTone(savingsRate)} />
@@ -4029,6 +4053,7 @@ function OverviewTab({
         </div>
       ) : null}
       <section className="fire-teaser" aria-label="FIRE 进度摘要">
+        <Provenance id="fireTeaser" currentMissing={[data.fire.completeMonthsUsed===0?"完整有效月为 0":""]} />
         <p>{fireSummaryLine(data.fire)}</p>
         <button type="button" onClick={onOpenFireTab}>查看完整 FIRE 面板</button>
       </section>
@@ -4055,6 +4080,7 @@ function FireTab({ data, spendBasis }: { data: Dashboard; spendBasis: ReturnType
     <section className="fire-section section-block" id="fire-panel">
       <SectionTitle title="FIRE 进度" meta={data.fire.completeMonthsUsed > 0 ? `4% 规则 · 近 ${data.fire.completeMonthsUsed} 个完整有效月` : "4% 规则 · 完整月份不足"} />
       <FireProgress data={data} />
+      <Provenance id="fire" currentMissing={[data.fire.completeMonthsUsed===0?"完整有效月为 0":data.fire.completeMonthsUsed<12?`完整有效月仅 ${data.fire.completeMonthsUsed} 个（目标 12）`:""]} />
       <FireAssumptionsPanel data={data} />
       <WhatIfPanel data={data} spendBasis={spendBasis} />
     </section>
@@ -4094,6 +4120,7 @@ function ArchDemoPreviewSection({ foldHint }: { foldHint: ReactNode }) {
         {foldHint}
       </summary>
       <div className="arch-demo">
+        <Provenance id="archDemo" />
         <div className="arch-demo-switch arch-demo-switch--3" role="group" aria-label="演示场景">
           {ARCH_DEMO_SCENARIOS.map((item) => (
             <button
@@ -4220,6 +4247,7 @@ function ArchDemoPreviewSection({ foldHint }: { foldHint: ReactNode }) {
 function RecurringChargesPanel({ charges }: { charges: RecurringChargeRow[] }) {
   return (
     <section className="recurring-panel" aria-label="订阅与周期支出">
+      <Provenance id="recurring" currentMissing={[charges.length===0?"暂无识别结果":""]} />
       <div className="recurring-panel__heading">
         <h2>订阅与周期支出</h2>
         <span>{charges.length > 0 ? `${charges.length} 项 · 年化合计 ${currencyPrecise.format(recurringAnnualizedTotal(charges))}` : "暂无识别结果"}</span>
@@ -4301,6 +4329,7 @@ function CashFlowForecastPanel({ forecast }: { forecast: Dashboard["cashFlowFore
   if (!forecast) {
     return (
       <section className="forecast-panel" aria-label="未来现金流预测">
+        <Provenance id="forecast" currentMissing={[!forecast?"预测数据缺失":""]} />
         <div className="recurring-panel__heading">
           <h2>未来现金流预测</h2>
           <span>暂无预测数据</span>
@@ -4319,6 +4348,7 @@ function CashFlowForecastPanel({ forecast }: { forecast: Dashboard["cashFlowFore
   const landingDays = visibleDays.filter((day) => day.items.length > 0);
   return (
     <section className="forecast-panel" aria-label="未来现金流预测">
+        <Provenance id="forecast" currentMissing={[!forecast?"预测数据缺失":""]} />
       <div className="recurring-panel__heading">
         <h2>未来现金流预测</h2>
         <span>未来 {rangeDays} 天 · 起点 {dateLabel.format(monthDate(forecast.startDate))}</span>
@@ -4546,6 +4576,7 @@ function TxReviewQueuePanel({ queue }: { queue: TxReviewQueueData | null }) {
 
   return (
     <section className="tx-review-panel" aria-label="交易待复核队列">
+      <Provenance id="txReview" currentMissing={[queue==null?"队列暂不可用":""]} />
       <div className="recurring-panel__heading">
         <h2>交易待复核队列</h2>
         <span>{queue ? `待复核 ${queue.pendingTotal} 笔` : "暂无数据"}</span>
@@ -4697,6 +4728,7 @@ function DetailTab({
         <details className="evidence-fold">
           <summary><span>账户明细 — {data.accounts.length} 条 · 快照 {data.sourceMonth}</span>{foldHint}</summary>
           <section className="accounts-section section-block">
+            <Provenance id="accounts" currentMissing={[data.accounts.some(a=>!a.live)?"有账户沿用月度快照":""]} />
             <SectionTitle title="账户明细" meta={`快照 ${data.sourceMonth}`} />
             <div className="account-groups">
               {accountGroups.map(([institution, rows]) => (
@@ -5292,6 +5324,7 @@ function RefreshObservationsPanel({
   return (
     <details className="refresh-band__ledger">
       <summary aria-label="刷新观测（刷新链各阶段的只读记录）">刷新观测</summary>
+      <Provenance id="refreshObs" />
       {observations.isPending ? (
         <p className="refresh-band__note">正在读取观测记录…</p>
       ) : observations.isError || !result || result.access !== "owner" ? (
@@ -5412,6 +5445,7 @@ function RefreshStatusBand({
       }));
   return (
     <section className="refresh-band" aria-label="刷新状态与数据可用性">
+      <Provenance id="refreshBand" currentMissing={[!hasData?"尚无成功数据":"", !serverLedger?"服务端来源台账缺失，客户端回退":""]} />
       <div className="refresh-band__row">
         <span className="refresh-band__status">
           <span aria-hidden="true">{refreshStatusSymbol(refresh.status)}</span>
@@ -5617,20 +5651,20 @@ export function App() {
         {dashboard.isPending ? (
           <div className="state-screen"><div className="loader" /><p>正在读取财务快照…</p></div>
         ) : dashboard.isError ? (
-          <div className="state-screen"><h1>暂时无法读取数据</h1><p>请稍后再试，已输入的内容不会丢失。</p><button type="button" onClick={() => dashboard.refetch()}>重试</button></div>
+          <div className="state-screen"><Provenance id="appState" currentMissing={["dashboard 读取失败"]} /><h1>暂时无法读取数据</h1><p>请稍后再试，已输入的内容不会丢失。</p><button type="button" onClick={() => dashboard.refetch()}>重试</button></div>
         ) : guestDenied ? (
           <div className="state-screen private-state"><div className="private-state__mark" aria-hidden="true">$</div><h1>财务数据仅所有者可查看</h1><p>此看板包含私人账户与持仓信息，已停止向共享访客展示。</p></div>
         ) : response?.data ? (
           <DashboardView data={response.data} refreshFailed={status === "error"} trading={response.trading ?? null} tradingIngest={response.tradingIngest ?? null} tradingObservations={tradingObservations.data ?? null} txReviewQueue={response.txReviewQueue ?? null} optionsTab={response.optionsTab ?? null} overviewUpgrade={response.overviewUpgrade ?? null} />
         ) : status === "error" ? (
-          <div className="empty-state">
+          <div className="empty-state"><Provenance id="appState" currentMissing={["尚无已保存 dashboard 数据"]} />
             <div className="empty-state__rule" />
             <p>数据暂不可用：已保存的数据当前无法读取，这里没有可展示的旧值。请重新更新，从数据源重新读取后即可恢复显示。</p>
             <button type="button" onClick={() => refresh.mutate()} disabled={isRefreshing}>{isRefreshing ? "正在更新…" : "重新更新"}</button>
             {visibleMessage ? <small>{visibleMessage}</small> : null}
           </div>
         ) : (
-          <div className="empty-state">
+          <div className="empty-state"><Provenance id="appState" currentMissing={["尚无已保存 dashboard 数据"]} />
             <div className="empty-state__rule" />
             <p>首次同步会读取 Firance 月度快照，并把可匹配的账户余额更新到最新。</p>
             <button type="button" onClick={() => refresh.mutate()} disabled={isRefreshing}>{isRefreshing ? "正在同步…" : "开始首次同步"}</button>

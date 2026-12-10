@@ -68,6 +68,275 @@ const inputCls =
 const sectionCls =
   "rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5";
 
+/* ---------------- L2.1 provenance disclosure ---------------- */
+
+// Presentation-only explanation attached to each conclusion/status
+// surface. It never fetches or writes: every dynamic sentence is
+// derived from the dashboard payload (or the unsaved form draft)
+// already on screen, and the formulas quoted here are cross-locked
+// to production code by validate-l2-provenance.mjs.
+function ProvenanceNote({
+  id,
+  surface,
+  children,
+}: {
+  id: string;
+  surface: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = `provenance-${id}`;
+  return (
+    <div className="mt-3 border-t border-[var(--border)] pt-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={`${surface}的来源、公式与缺失项（${open ? "收起" : "展开"}）`}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 rounded-lg border border-[var(--border)] px-3 py-2 text-left text-sm font-bold text-[var(--text)]"
+      >
+        <span>来源、公式与缺失项</span>
+        <span aria-hidden="true" className="shrink-0 text-[var(--dim)]">
+          {open ? "− 收起" : "+ 展开"}
+        </span>
+      </button>
+      {open ? (
+        <div id={panelId} className="mt-2 space-y-2 text-sm leading-6 text-[var(--dim)]">
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function AccessProvenance({ state }: { state: "loading" | "error" | "forbidden" }) {
+  const surface = state === "loading" ? "读取中状态" : state === "error" ? "读取失败状态" : "无权访问状态";
+  return (
+    <ProvenanceNote id={`access-${state}`} surface={surface}>
+      {state === "loading" ? (
+        <p>
+          <strong className="text-[var(--text)]">来源与判定：</strong>
+          本页正在等待 getDashboard 返回；只要这次查询仍是 pending，就显示读取中。此时还没有可展示的账本
+          payload，页面不会拿旧数字、外部日历或猜测值填充。
+        </p>
+      ) : state === "error" ? (
+        <p>
+          <strong className="text-[var(--text)]">来源与判定：</strong>
+          查询本身失败，或服务端返回固定类别 failure = internal 时，显示读取失败。服务端会整段丢弃异常细节，
+          所以具体原因未记录/无法确认；本次没有展示任何账本行或汇总数字。
+        </p>
+      ) : (
+        <p>
+          <strong className="text-[var(--text)]">来源与判定：</strong>
+          服务端先检查 ctx.viewer.isOwner 是否严格等于 true，未通过时在读取数据库之前返回
+          forbidden。拒绝 payload 里的 0 和空数组只是不泄漏数据的占位，不是账本真的为零，界面也不会把它们当结论展示。
+        </p>
+      )}
+      <p>
+        <strong className="text-[var(--text)]">标签与缺失项：</strong>
+        当前状态是【派生值】（由查询或权限判定得到）；此分支没有【原始记录】、【推断值】、【计划值】或【自设值】。
+        当前缺失的是整份可展示账本 payload，记录条数、时长、类型与日期都无法确认。
+      </p>
+    </ProvenanceNote>
+  );
+}
+
+function OverviewProvenance({ data }: { data: Dashboard }) {
+  const missing = [
+    data.totalCount === 0
+      ? "没有日期不晚于今天的已存记录"
+      : data.unknownMinutesCount > 0
+        ? `${data.unknownMinutesCount} 条已计入记录的时长未知`
+        : "已计入记录的时长均有值",
+    data.futureRecordCount > 0
+      ? `${data.futureRecordCount} 条未来日期记录未计入本区`
+      : "没有未来日期记录被排除",
+    data.totalCount > 0 && data.thisMonthCount === 0 ? "本月没有已计入记录" : null,
+  ].filter((item): item is string => item !== null);
+  return (
+    <ProvenanceNote id="overview" surface="总览">
+      <p>
+        <strong className="text-[var(--text)]">来源与时间窗口：</strong>
+        本账本 family_activities 表的全部已存行；手动表单由服务端标为「手动」，聊天代记标为「聊天记录」，旧行可能没有来源。
+        不读外部日历或外部账户。已计入集合没有起始日期下限，只取活动日期 ≤ {data.today}；今天按
+        America/Los_Angeles 计算，本月是 {data.thisMonth}。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">公式：</strong>
+        累计次数 = 已计入行数；累计已知时长 = 非空 minutes 之和，minutes 为空的行只计入「时长未知」条数，永不按 0
+        折算；本月次数 = 日期前 7 位等于 {data.thisMonth} 的已计入行数；最近一次 = 已计入行按日期、再按 id
+        升序排列后的末行日期，星期和「今天」前缀由该日历日期与 {data.today} 比较换算；未来条数 = 全部行数 − 已计入行数。时长少于 60 分钟直接显示分钟，达到 60 分钟时用
+        floor（总分钟 / 60）小时加余数分钟，余数为 0 时省略分钟，不四舍五入。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">状态句阈值：</strong>
+        累计为 0 时显示空账本；累计大于 0 且本月为 0 时显示本月尚无新记录；本月大于 0
+        时显示保持着记下来的节奏。最后一句只由「本月至少 1 条」触发，不判断频率、时长、质量或连续性；本区没有比率或分数。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">标签、假设与缺失项：</strong>
+        日期、类型快照、时长、备注和来源是【原始记录】，本区数字与状态句是【派生值】；没有【推断值】或【计划值】，
+        未来日期行也只是被排除的已存行，不是计划。当前缺失项：{missing.join("；")}。每行只记录日历日期，没有开始/结束时刻或逐行时区；
+        payload 不含录入时刻，也不能判断全账本有多少旧来源或空备注。没有记进账本的活动未记录/无法确认，不能解读为没有陪伴。
+      </p>
+    </ProvenanceNote>
+  );
+}
+
+function WeeklyProvenance({ data }: { data: Dashboard }) {
+  const zeroWeeks = data.series.filter((p) => p.newCount === 0).length;
+  const recentPoints = Math.min(4, data.series.length);
+  const first = data.series[0];
+  const last = data.series[data.series.length - 1];
+  return (
+    <ProvenanceNote id="weekly" surface="每周积累">
+      <p>
+        <strong className="text-[var(--text)]">来源与时间窗口：</strong>
+        与总览相同的 family_activities 已计入行（活动日期 ≤ {data.today}，今天按 America/Los_Angeles）。
+        {first && last
+          ? `当前序列从 ${first.weekStart} 所在周到 ${last.weekStart} 所在周，共 ${data.series.length} 个周点。`
+          : "当前没有已计入记录，所以序列为空。"}
+        不使用外部数据，也不按录入时刻分周。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">公式：</strong>
+        周一到周日为一周；每行归入其活动日期所在周的周一，newCount = 该周行数，cumulative =
+        从首周到该周的 newCount 累加。序列从首条已计入记录所在周逐周加 7
+        天，到当前周与末条记录周中较晚者；未来行已排除，所以实际止于当前周。折叠摘要的「近 4 周」=
+        最后最多 4 个周点的 newCount 之和；当前实际取 {recentPoints} 个周点，不足 4 周时不补造更早的周。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">画法与取整：</strong>
+        周点横向等距，纵轴从 0 线性到 max（1，最大累计值）；网格只标 0、Math.round（最大值 / 2）和最大值并去重，
+        所以只有中间网格数可能四舍五入，记录条数本身不取整。+N 只在 newCount 大于 0
+        时显示；只有一个周点时放在中央。折线只是直线连接周点，不代表周内逐日数据。图下日期只显示月日，完整起止周见本说明。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">标签与缺失项：</strong>
+        活动日期是【原始记录】，周新增、累计、近 4 周合计与曲线位置是【派生值】；没有【推断值】、【计划值】、比率、分数或连续性判定。
+        当前有 {zeroWeeks} 个零新增周、{data.unknownMinutesCount} 条时长未知记录（仍按 1 次计入）、
+        {data.futureRecordCount} 条未来日期记录被排除。零新增只表示没有已存记录，未记活动未记录/无法确认；
+        删除记录后整条序列会按现存行重算，与删除前相比可以降低。
+      </p>
+    </ProvenanceNote>
+  );
+}
+
+function calendarBounds(data: Dashboard): { minMonth: string; maxMonth: string } {
+  const dataMonths = data.calendar.map((m) => m.month);
+  const firstDataMonth = dataMonths[0] ?? data.thisMonth;
+  const lastDataMonth = dataMonths[dataMonths.length - 1] ?? data.thisMonth;
+  return {
+    minMonth: firstDataMonth < data.thisMonth ? firstDataMonth : data.thisMonth,
+    maxMonth: lastDataMonth > data.thisMonth ? lastDataMonth : data.thisMonth,
+  };
+}
+
+function calendarMonthStats(data: Dashboard, month: string) {
+  const entry = data.calendar.find((m) => m.month === month);
+  const [yy = 1970, mm = 1] = month.split("-").map(Number);
+  const daysInMonth = new Date(yy, mm, 0).getDate();
+  const recordedDays = entry?.days.length ?? 0;
+  return {
+    daysInMonth,
+    recordedDays,
+    blankDays: daysInMonth - recordedDays,
+    total: entry?.days.reduce((sum, d) => sum + d.count, 0) ?? 0,
+  };
+}
+
+function CalendarProvenance({ data, month }: { data: Dashboard; month: string }) {
+  const bounds = calendarBounds(data);
+  const stats = calendarMonthStats(data, month);
+  return (
+    <ProvenanceNote id="calendar" surface="月历">
+      <p>
+        <strong className="text-[var(--text)]">来源与时间窗口：</strong>
+        family_activities 中活动日期 ≤ {data.today} 的已存行（今天按 America/Los_Angeles），按日期前 7
+        位的月份和完整日期分组。当前查看 {month}；可翻月范围是 {bounds.minMonth} 到 {bounds.maxMonth}，
+        即最早数据月与本月取较早者、最后数据月与本月取较晚者。服务端只返回有记录的月份和日期。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">公式：</strong>
+        每格 ● ×N 的 N = 活动日期恰好等于该日的已计入行数；月合计 = 该月各日 N 之和。折叠摘要的本月次数 =
+        日期前 7 位等于 {data.thisMonth} 的行数，最近一次 = 已计入行按日期、再按 id 升序后的末行日期。
+        日历周一排第一列，月初前置空格 =（月初星期序号 + 6）mod 7；今天同时用描边和「今天」文字标出，状态不只靠颜色。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">标签与缺失项：</strong>
+        活动日期是【原始记录】，每日次数、月合计和翻月边界是【派生值】；没有【推断值】或【计划值】。当前月共
+        {stats.daysInMonth} 天，其中 {stats.recordedDays} 天有已计入记录、{stats.blankDays} 天留空，合计
+        {stats.total} 次；另有 {data.futureRecordCount} 条未来日期记录不进日历，{data.unknownMinutesCount}
+        条时长未知记录仍按次计入。留空包括尚未到达的日期，也可能只是没有记录；未记活动未记录/无法确认，不等于没有陪伴。
+      </p>
+    </ProvenanceNote>
+  );
+}
+
+function RecentProvenance({ data }: { data: Dashboard }) {
+  const rows = data.recentActivities;
+  const allStored = data.totalCount + data.futureRecordCount;
+  const omitted = Math.max(0, allStored - rows.length);
+  const unknownMinutes = rows.filter((r) => r.minutes === null).length;
+  const unknownSources = rows.filter((r) => r.source === null).length;
+  const missingNotes = rows.filter((r) => r.note === null).length;
+  const futureRows = rows.filter((r) => r.date > data.today).length;
+  return (
+    <ProvenanceNote id="recent" surface="最近记录">
+      <p>
+        <strong className="text-[var(--text)]">来源与范围：</strong>
+        family_activities 的全部已存行，包括未来日期行；服务端按 id 降序取最多 30
+        条，不按活动日期排序，所以「最近」指 id 较大的行，不保证是活动日期最新。界面默认显示返回结果的前 5
+        条，「查看全部」也只展开本次返回的最多 30 条。当前全账本 {allStored} 条、本次返回 {rows.length} 条、
+        {omitted} 条未包含在本次 payload。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">字段与状态：</strong>
+        日期、保存时的类型名快照、minutes、备注和来源照存档显示，星期和「今天」前缀由日历日期换算；时长为空写「时长未知」，非空时少于 60
+        分钟显示分钟，达到 60 分钟用 floor（minutes / 60）小时加余数分钟，不四舍五入。来源只承认服务端写入的「手动」或「聊天记录」；
+        服务端先把空值或其它存档值归一为 null，界面再显示「旧来源未记录」，所以下面的来源未记录条数就是 payload 中 source 为 null 的条数；具体原因无法确认。删除需两次点击确认，服务端按 id
+        删除恰好一行；未确认成功时显示固定失败句，具体原因未记录/无法确认，重新读取后以账本现存行为准。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">标签与缺失项：</strong>
+        每行字段是【原始记录】，排序、截取条数和时长换算显示是【派生值】；没有【推断值】或【计划值】，未来日期行不是计划。
+        本次返回行里有 {unknownMinutes} 条时长未知、{unknownSources} 条来源未记录、{missingNotes} 条无备注、
+        {futureRows} 条日期在今天之后。payload 不含录入时刻和请求键；类型名当时来自预置、自设还是聊天文本也未记录/无法确认。
+      </p>
+    </ProvenanceNote>
+  );
+}
+
+function TypeProvenance({ data }: { data: Dashboard }) {
+  const presetCount = data.types.filter((t) => t.isPreset).length;
+  const customCount = data.types.length - presetCount;
+  const duplicateRows = data.types.length - new Set(data.types.map((t) => t.name)).size;
+  return (
+    <ProvenanceNote id="types" surface="管理活动类型">
+      <p>
+        <strong className="text-[var(--text)]">来源与范围：</strong>
+        本账本 activity_types 表的当前行，按 id 升序。首次读取且没有 types_seeded 标记时，服务端在同一批里尝试写入 7
+        个预置类型：一起吃饭、陪玩、户外、阅读、运动、旅行、其他，preset_key 冲突的行不重复写；标记存在后不再自动补回，即使列表被删空。
+        当前共 {data.types.length} 行，其中预置 {presetCount} 行、非预置 {customCount} 行、完全同名的额外行
+        {duplicateRows} 行（旧数据同名行会保留，不静默合并）。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">规则与状态：</strong>
+        isPreset 为真时显示「预置」文字。新增名称先去首尾空白，长度须为 1 到 20；已有完全同名行时返回既有行并提示已在列表，
+        不再新增。删除只删类型表的一行，已存活动保留保存时的类型名快照。成功用 ✓ 加文字、失败用 ⚠
+        加粗体文字，不只靠颜色；失败的具体类别没有在界面展开，无法确认是权限、行已不存在还是内部失败。
+      </p>
+      <p>
+        <strong className="text-[var(--text)]">标签与缺失项：</strong>
+        列表行是【原始记录】，非预置名称是【自设值】，行数与状态提示是【派生值】；预置名称是应用预置，不冒充自设，
+        本区没有【推断值】或【计划值】。payload 不含创建时间、preset_key 或已删除类型历史，这些在界面上未记录/无法确认；
+        类型本身不证明某次活动发生过，活动事实只看 family_activities 行。
+      </p>
+    </ProvenanceNote>
+  );
+}
+
 /* ---------------- accumulation chart ---------------- */
 
 function AccumulationChart({ series }: { series: WeekPoint[] }) {
@@ -149,20 +418,22 @@ function AccumulationChart({ series }: { series: WeekPoint[] }) {
 
 /* ---------------- month calendar ---------------- */
 
-function MonthCalendar({ data }: { data: Dashboard }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const month = picked ?? data.thisMonth;
+function MonthCalendar({
+  data,
+  month,
+  onMonthChange,
+}: {
+  data: Dashboard;
+  month: string;
+  onMonthChange: (month: string) => void;
+}) {
   const countByDate = new Map<string, number>();
   for (const m of data.calendar) {
     for (const d of m.days) countByDate.set(d.date, d.count);
   }
-  const dataMonths = data.calendar.map((m) => m.month);
-  const firstDataMonth = dataMonths[0] ?? data.thisMonth;
-  const lastDataMonth = dataMonths[dataMonths.length - 1] ?? data.thisMonth;
-  const minMonth = firstDataMonth < data.thisMonth ? firstDataMonth : data.thisMonth;
-  const maxMonth = lastDataMonth > data.thisMonth ? lastDataMonth : data.thisMonth;
+  const { minMonth, maxMonth } = calendarBounds(data);
   const [yy = 1970, mm = 1] = month.split("-").map(Number);
-  const daysInMonth = new Date(yy, mm, 0).getDate();
+  const { daysInMonth, total: monthTotal } = calendarMonthStats(data, month);
   const leading = (new Date(yy, mm - 1, 1).getDay() + 6) % 7; // Monday-first
   const cells: Array<{ date: string; day: number; count: number } | null> = [];
   for (let i = 0; i < leading; i++) cells.push(null);
@@ -170,9 +441,6 @@ function MonthCalendar({ data }: { data: Dashboard }) {
     const date = `${month}-${String(d).padStart(2, "0")}`;
     cells.push({ date, day: d, count: countByDate.get(date) ?? 0 });
   }
-  const monthTotal = [...countByDate.entries()]
-    .filter(([date]) => date.startsWith(month))
-    .reduce((sum, [, c]) => sum + c, 0);
   const monthNum = Number(month.split("-")[1]);
   return (
     <div>
@@ -181,7 +449,7 @@ function MonthCalendar({ data }: { data: Dashboard }) {
           type="button"
           aria-label="上个月"
           disabled={month <= minMonth}
-          onClick={() => setPicked(shiftMonth(month, -1))}
+          onClick={() => onMonthChange(shiftMonth(month, -1))}
           className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)] disabled:opacity-40"
         >
           ← 上个月
@@ -191,7 +459,7 @@ function MonthCalendar({ data }: { data: Dashboard }) {
           type="button"
           aria-label="下个月"
           disabled={month >= maxMonth}
-          onClick={() => setPicked(shiftMonth(month, 1))}
+          onClick={() => onMonthChange(shiftMonth(month, 1))}
           className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)] disabled:opacity-40"
         >
           下个月 →
@@ -526,6 +794,36 @@ function RecordForm({ data }: { data: Dashboard }) {
           作为新的一条保存
         </button>
       ) : null}
+      <ProvenanceNote id="record-form" surface="手动记录与保存状态">
+        <p>
+          <strong className="text-[var(--text)]">来源与默认值：</strong>
+          这里只处理你正在填写的手动草稿；日期默认服务端按 America/Los_Angeles 算出的 {data.today}。
+          类型列表非空且尚未选择、或原选择已不在列表时，默认按 id 升序的第一行名称；列表为空时改填类型名。
+          真正保存时来源由服务端固定写成「手动」，表单不能自报来源；聊天代记走另一动作并固定写成「聊天记录」。
+        </p>
+        <p>
+          <strong className="text-[var(--text)]">校验与缺失处理：</strong>
+          日期须是真实日历日期且不晚于今天；类型名去首尾空白后长度 1 到 20；时长留空存为 null（未知），
+          填写时须是 1 到 1440 的整数分钟；备注去首尾空白后长度最多 80，留空存为 null。请求键长度 8 到 64，
+          用来识别同一次提交的重试。当前草稿
+          {typeNames.length === 0 ? "没有可选类型列表" : `有 ${typeNames.length} 个类型行可选`}、
+          {minutesText.trim() === "" ? "时长留空（未知）" : "时长已填写"}、
+          {note.trim() === "" ? "备注留空" : "备注已填写"}。
+        </p>
+        <p>
+          <strong className="text-[var(--text)]">保存状态判定：</strong>
+          同请求键、同日期/类型/时长/备注指纹且行仍存在是重复提交；有来源的指纹还比较来源，旧指纹没有来源键时只比较四项内容。
+          指纹不同是冲突；请求键已标 deleted、或账本说已保存但活动行已不存在，是已删除拒绝；未来日期、无权、非真实日期、
+          内部失败和网络失败各有固定文字，不只靠颜色。保存途中改过草稿时整份新草稿保留；只有结果已解决且当前草稿仍与提交快照逐字段相同，
+          才清空时长和备注。内部或网络失败的具体原因未记录/无法确认。
+        </p>
+        <p>
+          <strong className="text-[var(--text)]">标签与未记录项：</strong>
+          未保存的日期、类型、时长和备注是【自设值】，保存成功后成为【原始记录】，校验与保存状态是【派生值】；
+          没有【推断值】或【计划值】，未来日期会被拒绝而不是存成计划。表单不收集开始/结束时刻、逐行时区或活动质量，
+          这些未记录/无法确认；留空时长也不会被估算。
+        </p>
+      </ProvenanceNote>
     </form>
   );
 }
@@ -738,10 +1036,12 @@ function TypeManager({ types }: { types: TypeRow[] }) {
 function FoldSection({
   title,
   summary,
+  provenance,
   children,
 }: {
   title: string;
   summary: string;
+  provenance: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -762,6 +1062,7 @@ function FoldSection({
           {open ? "收起" : "展开"}
         </button>
       </div>
+      {provenance}
       {open ? <div className="mt-3">{children}</div> : null}
     </section>
   );
@@ -779,6 +1080,7 @@ function RecentRecords({ data }: { data: Dashboard }) {
   return (
     <section className={sectionCls} aria-label="最近记录">
       <h2 className="font-display text-lg font-bold">最近记录</h2>
+      <RecentProvenance data={data} />
       {rows.length === 0 ? (
         <p className="py-4 text-sm text-[var(--dim)]">
           还没有任何记录。点上面的「＋记一条」，或在聊天里告诉 Muse，由 Muse 代记（来源会标为聊天记录）。
@@ -814,13 +1116,18 @@ function RecentRecords({ data }: { data: Dashboard }) {
 export function App() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => api.getDashboard({}) });
   const [formOpen, setFormOpen] = useState(false);
+  const [calendarPickedMonth, setCalendarPickedMonth] = useState<string | null>(null);
+  const calendarMonth = calendarPickedMonth ?? dashboard.data?.thisMonth ?? "";
 
   return (
     <div className="min-h-full bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim />
       <main className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-16 pt-6">
         {dashboard.isPending ? (
-          <p className="py-16 text-center text-sm text-[var(--dim)]">正在打开账本…</p>
+          <div>
+            <p className="py-16 text-center text-sm text-[var(--dim)]">正在打开账本…</p>
+            <AccessProvenance state="loading" />
+          </div>
         ) : dashboard.isError || dashboard.data.failure === "internal" ? (
           <section className={sectionCls}>
             <p role="alert" className="text-base font-bold">
@@ -834,6 +1141,7 @@ export function App() {
             >
               重新读取
             </button>
+            <AccessProvenance state="error" />
           </section>
         ) : dashboard.data.forbidden ? (
           <section className={sectionCls}>
@@ -841,6 +1149,7 @@ export function App() {
             <p className="mt-2 text-sm leading-6 text-[var(--dim)]">
               这里记录的是所有者的家庭时光账本，当前访问身份无权查看，也不能写入或删除任何记录。
             </p>
+            <AccessProvenance state="forbidden" />
           </section>
         ) : (
           <>
@@ -893,6 +1202,7 @@ export function App() {
                   条记录日期在今天之后，未计入累计；这些记录会在日期到达后自动计入累计，无需重新记录，也可以直接在最近记录里删除。
                 </p>
               ) : null}
+              <OverviewProvenance data={dashboard.data} />
             </section>
 
             <section className={sectionCls} aria-label="记一条家庭活动">
@@ -920,6 +1230,7 @@ export function App() {
               summary={`累计 ${dashboard.data.totalCount} 次 · 近 4 周 +${dashboard.data.series
                 .slice(-4)
                 .reduce((sum, p) => sum + p.newCount, 0)} 次`}
+              provenance={<WeeklyProvenance data={dashboard.data} />}
             >
               <p className="mb-2 text-sm text-[var(--dim)]">按周累计次数，长期看这条线怎么长。</p>
               <AccumulationChart series={dashboard.data.series} />
@@ -932,14 +1243,23 @@ export function App() {
                   ? `本月 ${dashboard.data.thisMonthCount} 次 · 最近一次 ${formatDay(dashboard.data.lastActivityDate, dashboard.data.today)}`
                   : `本月 ${dashboard.data.thisMonthCount} 次 · 还没有记录`
               }
+              provenance={<CalendarProvenance data={dashboard.data} month={calendarMonth} />}
             >
               <p className="mb-3 text-sm text-[var(--dim)]">有记录的日期标出次数（● ×N），没有标记的日期留空。</p>
-              <MonthCalendar data={dashboard.data} />
+              <MonthCalendar
+                data={dashboard.data}
+                month={calendarMonth}
+                onMonthChange={setCalendarPickedMonth}
+              />
             </FoldSection>
 
             <RecentRecords data={dashboard.data} />
 
-            <FoldSection title="管理活动类型" summary="类型可以自由增删，删掉的类型不会影响已经记下的活动。">
+            <FoldSection
+              title="管理活动类型"
+              summary="类型可以自由增删，删掉的类型不会影响已经记下的活动。"
+              provenance={<TypeProvenance data={dashboard.data} />}
+            >
               <TypeManager types={dashboard.data.types} />
             </FoldSection>
           </>

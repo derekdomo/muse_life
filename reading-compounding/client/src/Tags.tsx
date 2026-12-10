@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { sourceLabelOf, type Library } from "./lib";
+import { Provenance } from "./Provenance";
 
 type TagEntry = {
   snippets: Library["snippets"];
@@ -128,16 +129,37 @@ export function Tags({
     return countB - countA || a[0].localeCompare(b[0], "zh");
   });
 
+  const provenance = (
+    <Provenance
+      title="主题聚合与计数"
+      lines={[
+        "【派生值】在本机现算：取未删除的已保存片段（草稿不算）与未删除知识卡的全部标签行，按标签文字精确相等聚合（不做同义词或大小写归一），同一条片段/卡在同一标签下只数一次；N 条片段 · M 张卡即各自去重后的行数。排序按片段数+卡数从多到少，平手按中文 locale 标签名。",
+        "【自设值】你采用的标签与【推断值】AI 建议标签都会入聚合；「仅为建议标签，尚未采用」指该标签下没有一条是你采用的。建议标签的模型与生成时刻未记录/无法确认。展开里的引文/核心是【原始记录】，已复用次数是该卡复用记录行数。",
+        "没有标签的内容不会出现在这里，主题全貌因此可能不完整；代码不推断未打标签内容的主题。",
+      ]}
+      missing={[
+        ...(tags.length === 0 ? ["暂无任何标签"] : []),
+        ...(tags.some(([, e]) => e.suggestedOnly) ? ["有仅为建议、尚未采用的标签"] : []),
+        ...(library.snippets.some((x) => x.status === "saved" && x.tags.length === 0) ? ["有已保存片段无标签（不入聚合）"] : []),
+        ...(library.cards.some((x) => x.tags.length === 0) ? ["有知识卡无标签（不入聚合）"] : []),
+      ]}
+    />
+  );
+
   if (tags.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
-        还没有标签。在片段或知识卡上加主题标签后，同一主题跨书的内容会自动聚到这里。
-      </p>
+      <div>
+        <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+          还没有标签。在片段或知识卡上加主题标签后，同一主题跨书的内容会自动聚到这里。
+        </p>
+        {provenance}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {provenance}
       {tags.map(([tag, entry]) => (
         <TagSection
           key={tag}

@@ -353,3 +353,9 @@ owner 视角实机以本人打开为准。
 **验证**：新增 `validate-l0-access-errors.mjs` **73/73**（合成数据；真实仓库 handler + 由本 app migrations 建的内存 SQLite）。它钉住仓库 14 action / 11 个新 access 响应及保留的旧枚举；对全部 14 个 action 实跑 identified guest，证明零 `ctx.db` 调用、零 spawn、零 fetch、零 invalidation 且完整 DB snapshot 不变；核对 viewer-less 通道对严格 owner 路径仍拒绝、对既有同步路径仍放行；覆盖 ingest 忽略/失败/坏日期/成功/重复、四类 arch 运营失败与成功、交易 granted-empty/URL 校验与 fetch 失败/保存追加成功、分类规则及存储失败；执行 L0.5 扫描；4 项源码变异真实执行翻转（M1 反转 `accessForIssue`、M2 回显 daily caller 日期、M3 把 summary forbidden 标成 granted-empty、M4 移除 URL gate 后由零 fetch 变一次 fetch）。内存 harness 对 Bun SQLite 缺失的生产 D1 `db.batch` 只做顺序执行真实 Drizzle builders 的最小适配，生产代码未因此改动。既有验证器仅在契约必要处同步：daily-spend 精确响应键集加入 `access`，monthly-facts 与 tx-review 的固定返回串加入 access；本轮临时副本中全部 32 个既有验证器（23 个 `.mjs` + 9 个 `.ts`）均通过。仓库本身无 `node_modules` 且未在仓库安装；冻结锁因本地 SDK tarball integrity 与锁记录不一致无法直接安装，故验证在 `/tmp` 副本非冻结安装依赖后实跑，仓库 lockfile 未改。Client/server typecheck 均只剩与改动前基线逐字相同的 13 个 `server/src/recurringCharges.ts` 既有错误，`actions.ts` 零错误；因此不得把 typecheck 写成全绿。
 
 **局限**：本轮未读取 artifact 源码、日志或数据，线上 19 个 action 的计数与独有类别来自回灌说明，未在仓库侧独立核名；5 个线上独有 action 仍是明确漂移。仓库验证证明的是现有 14 个 handler 与内存 DB 契约，不证明线上独有 action、生产 D1 batch 原子性或所有者实机打开结果。
+
+## L2.1 来源、公式与缺失项（2026-12-10，呈现层）
+- 客户端新增 `client/src/Provenance.tsx`：56 个用户可见结论/汇总/判定/图表/比率/变化/预测/状态表面（含空态与部分数据分支）各紧邻一份可展开「来源、公式与缺失项」，写真实来源与窗口、代码实际公式/阈值/假设/取整/缺失处理、现有 payload 可判断的动态当前缺失项（62 处接线），并以文字标签区分原始值/原始记录、派生值、推断值、计划值、自设值（按适用）。代码/payload 未记录的口径（如交易上游统计公式、GEX 上游公式、自住房估值来源、逐只持仓价格日期）如实写未记录/无法确认。
+- 只动呈现与说明层：未改公式、口径、阈值、数据、schema、权限、刷新/同步状态机、服务端或页面结构；未触发刷新/同步/Plaid/mutation。
+- 验证：`validate-l2-provenance.mjs` 静态交叉锁定 36 组说明常量/阈值与生产代码、覆盖 56 表面与标签、6 个内存变异翻红；typecheck 与既有回归实跑，预存失败 validate-monthly-facts 72/73（服务端 ingest issue:null 断言，本轮未动服务端）。
+- 局限：需服务端新字段才能确认的项（逐源成功时刻、逐笔日历构成、分类依据原文、交易/GEX 上游公式）列为未记录/无法确认，未为此改服务端。
