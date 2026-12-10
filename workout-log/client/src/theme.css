@@ -31,6 +31,7 @@
   --dim: #626a5c;
   --border: #c9cec2;
   --accent: #719f17;
+  --on-accent: #10130b;
   --accent-ink: #10130b;
   --signal: #dd7418;
   --danger: #b43a2f;
@@ -54,6 +55,7 @@
     --dim: #9ea895;
     --border: #353d32;
     --accent: #c7f36b;
+    --on-accent: #11150c;
     --accent-ink: #11150c;
     --signal: #ff9f43;
     --danger: #ff7769;
@@ -533,6 +535,14 @@ textarea:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%
 .plan-saved { margin: 12px 0 0; color: color-mix(in srgb, var(--accent) 72%, var(--text)); font-size: 13px; font-weight: 800; }
 .plan-editor-note { margin: 10px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
 
+/* W4.1: template version list in the plan editor (read-only). */
+.plan-version-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.plan-version-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px dashed var(--border); }
+.plan-version-name { font-size: 13px; font-weight: 850; white-space: nowrap; }
+.plan-version-current { color: color-mix(in srgb, var(--accent) 72%, var(--text)); font-size: 11px; font-weight: 800; }
+.plan-version-old { color: var(--dim); font-size: 11px; font-weight: 700; }
+.plan-version-meta { color: var(--dim); font-size: 11px; text-align: right; line-height: 1.5; }
+
 .plan-conflict-card { margin-top: 12px; padding: 14px 16px; border: 2px solid var(--danger); border-radius: var(--radius); background: var(--surface); }
 .plan-conflict-notice { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.65; }
 .plan-conflict-candidates { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
@@ -550,7 +560,7 @@ select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, 
   .routine-option { grid-template-columns: 52px 132px 1fr 36px; min-height: 122px; }
   .routine-name { font-size: 62px; }
   .routine-name-home { font-size: 38px; }
-  .plan-exercise-row { grid-template-columns: 1fr 92px 130px auto; align-items: end; }
+  .plan-exercise-row { grid-template-columns: 1fr 76px 120px 110px 76px auto; align-items: end; }
   .plan-field-name { grid-column: auto; }
   .plan-row-actions { grid-column: auto; }
   .plan-schedule-row { grid-template-columns: 44px 200px 1fr; }
@@ -568,22 +578,62 @@ select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, 
    home entries, the guided flow cards, and the in-workout plan
    overview. Meaning always rides on text + symbols, never colour
    alone; every control is at least 44px tall. */
+/* W4.2: read-only recovery tip on the start page. Meaning rides on
+   the tier symbol + label + numeric level together, never colour
+   alone; the card uses only the shared surface/text tokens so it
+   reads identically in light and dark mode. */
+.readiness-tip { margin-top: 20px; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.readiness-tip-kicker { margin: 0; color: var(--signal); font-size: 12px; font-weight: 800; letter-spacing: .06em; }
+.readiness-tip-main { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.readiness-tip-symbol { font-size: 26px; font-weight: 900; line-height: 1; }
+.readiness-tip-label { font: 800 26px/1.05 "DIN Alternate", "Avenir Next Condensed", sans-serif; letter-spacing: -.02em; }
+.readiness-tip-level { color: var(--dim); font-size: 13px; font-weight: 800; }
+.readiness-tip-facts { margin: 9px 0 0; font-size: 13px; line-height: 1.6; }
+.readiness-tip-headline { margin: 8px 0 0; font-size: 15px; font-weight: 800; line-height: 1.55; }
+.readiness-tip-trigger { margin: 8px 0 0; font-size: 13px; line-height: 1.6; }
+.readiness-tip-missing { margin: 8px 0 0; padding-left: 18px; color: var(--dim); font-size: 12px; line-height: 1.6; }
+.readiness-tip-reasons { margin-top: 10px; }
+.readiness-tip-reasons > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; font-weight: 800; list-style: none; }
+.readiness-tip-reasons > summary::-webkit-details-marker { display: none; }
+.readiness-tip-reasons ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 12px; line-height: 1.6; }
+.readiness-tip-note { margin: 10px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
+.readiness-tip-refresh { min-height: 44px; margin-top: 12px; padding: 0 18px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; }
+.readiness-tip-refresh:disabled { opacity: .55; cursor: wait; }
+.readiness-tip-status { margin: 8px 0 0; font-size: 12px; line-height: 1.55; }
+
 .today-plan { margin-top: 20px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .today-plan-kicker { margin: 0 0 6px; color: var(--signal); font-size: 12px; font-weight: 800; letter-spacing: .06em; }
 .today-plan-title { margin: 0; font: 800 34px/1.05 "DIN Alternate", "Avenir Next Condensed", sans-serif; letter-spacing: -.02em; }
 .today-plan-note { margin: 9px 0 0; color: var(--dim); font-size: 13px; line-height: 1.6; }
 .today-plan-start { width: 100%; min-height: 54px; margin-top: 16px; border: 0; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-size: 17px; font-weight: 850; cursor: pointer; }
 .today-plan-start:disabled { opacity: .55; cursor: wait; }
+.rotation-steps { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.rotation-step { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--dim); }
+.rotation-step-symbol { width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 50%; font-size: 12px; font-weight: 800; color: var(--dim); }
+.rotation-step.is-done { color: var(--dim); }
+.rotation-step.is-done .rotation-step-symbol { color: var(--text); }
+.rotation-step.is-next { color: var(--text); font-weight: 700; }
+.rotation-step.is-next .rotation-step-symbol { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.rotation-step-name { flex: 1; }
+.rotation-step-state { font-size: 12px; color: var(--dim); }
+.schedule-mode-section { margin-top: 20px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.mode-toggle-button { min-height: 48px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 800; cursor: pointer; }
+.mode-toggle-button.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.mode-toggle-button:disabled { cursor: default; opacity: .85; }
+.mode-toggle-button:not(.is-active):disabled { opacity: .55; cursor: wait; }
+.schedule-mode-note { margin: 12px 0 0; color: var(--dim); font-size: 13px; line-height: 1.6; }
+.schedule-mode-sequence { margin: 8px 0 0; font-size: 13px; font-weight: 700; }
 .today-plan-retry { min-height: 44px; margin-top: 14px; padding: 0 18px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; }
 
-.home-details { margin-top: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.home-details > summary { min-height: 52px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 800; font-size: 15px; list-style: none; }
-.home-details > summary::-webkit-details-marker { display: none; }
-.home-details > summary span { color: var(--dim); font-size: 11px; font-weight: 650; text-align: right; }
-.home-details > .routine-selector { border-bottom: 0; }
-.home-details .this-week-section, .home-details .history-section { padding: 4px 16px 16px; }
-.home-details .weekly-review { margin: 0 16px 16px; }
-.home-details .muscle-heatmap-grid, .home-details .history-list { margin: 0 16px 16px; }
+/* Start-screen tabs (2026-12-07): sticky pill tab bar replacing the
+   old stack of collapsed .home-details sections. The active tab is
+   a filled pill with heavier type — state never rides on colour
+   alone (aria-selected + fill + weight). */
+.start-tabs { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px 0 12px; background: var(--bg); }
+.start-tab { min-height: 48px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--dim); font-size: 15px; font-weight: 700; cursor: pointer; }
+.start-tab.is-active { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 850; }
+.tab-panel-heading { padding-top: 26px; }
 
 .plan-overview { margin-top: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .plan-overview > summary { min-height: 52px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-weight: 800; font-size: 14px; list-style: none; }
@@ -657,18 +707,5 @@ select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, 
 .muscle-swatch-secondary { background: repeating-linear-gradient(45deg, #0072b2 0 2px, rgba(0, 114, 178, .14) 2px 6px); border: 1px solid #0072b2; }
 .muscle-legend p.muscle-legend-unplaced { font-size: 11px; }
 .muscle-diagram-empty { margin: 10px 0 0; color: var(--dim); font-size: 12px; }
-
-/* W4.2: read-only readiness tip from 健康看板. Symbol + text + number
-   always render together (color-vision rule); the re-sync button meets
-   the 44px touch target. */
-.readiness-tip { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line, #e2e2e2); border-radius: 10px; background: var(--surface); }
-.readiness-tip-tier { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 15px; font-weight: 700; }
-.readiness-tip-symbol { font-size: 18px; }
-.readiness-tip-level { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--dim); }
-.readiness-tip-headline { margin: 0 0 6px; font-size: 14px; }
-.readiness-tip-evidence { margin: 0 0 6px; font-size: 12px; color: var(--dim); line-height: 1.5; }
-.readiness-tip-meta { margin: 0 0 10px; font-size: 12px; color: var(--dim); }
-.readiness-tip-empty { margin: 0 0 10px; font-size: 13px; color: var(--dim); }
-.readiness-tip-resync { min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line, #d8d8d8); background: var(--bg); font-size: 14px; font-weight: 600; }
-.readiness-tip-resync:disabled { opacity: .6; }
-.readiness-tip-note { margin: 8px 0 0; font-size: 12px; color: var(--dim); }
+.readiness-tip-sync { margin: 10px 0 0; font-size: 12px; font-weight: 800; line-height: 1.55; }
+.readiness-tip-times { margin: 4px 0 0; padding-left: 18px; color: var(--dim); font-size: 12px; line-height: 1.6; }

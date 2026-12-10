@@ -40,24 +40,30 @@ import {
 } from "./body-trends";
 import {
   buildReadinessTip,
-  canReadinessTipModifyPlan,
   decideReadinessTipSave,
   validateReadinessAdvice,
+  type ReadinessAdviceInput,
   type ReadinessTip,
-  type ReadinessTipAdviceInput,
 } from "./readiness-tip";
 import {
-  buildVersionList,
-  computeVersionMigration,
-  normalizePlanUnit,
-  normalizeRestSeconds,
-  PLAN_VERSION_FIRST,
-  REST_SECONDS_MAX,
-  REST_SECONDS_MIN,
+  buildRotationView,
+  isRotationWorkoutCode,
+  parseRotationSequence,
+  parseRotationState,
+  recordRotationCompletion,
+  validateRotationSequence,
+  type RotationState,
+} from "./rotation";
+import {
+  bindSetSnapshot,
+  currentVersionOf,
+  historySetDisplay,
+  isPlanUnit,
+  planVersionListEntry,
+  planVersionTransition,
   validateRestSeconds,
-  type PlanVersionEntry,
-  type VersionedExerciseInput,
-  type VersionedScheduleInput,
+  type PlanExerciseVersionRow,
+  type PlanScheduleVersionRow,
 } from "./plan-versioning";
 
 // L0.5 action error boundary: handlers may deliberately throw a
@@ -103,83 +109,113 @@ function defineAction<Req extends z.ZodType, Res extends z.ZodType>(spec: {
   });
 }
 
-const routineSchema = z.enum(["push", "pull", "legs", "home_posture", "home_snowboard"]);
+const routineSchema = z.enum(["push", "pull", "legs", "shoulder", "home_posture", "home_snowboard"]);
 const unitSchema = z.enum(["lb", "kg"]);
 
-export const ROUTINE_KEYS = ["push", "pull", "legs", "home_posture", "home_snowboard"] as const;
+export const ROUTINE_KEYS = ["push", "pull", "legs", "shoulder", "home_posture", "home_snowboard"] as const;
 export type RoutineKey = (typeof ROUTINE_KEYS)[number];
 export const SCHEDULE_CODES = [...ROUTINE_KEYS, "swim", "rest"] as const;
 
+// W-HOMEB-RETIRE-001 (2026-12-07, owner ruling): Home B
+// (home_snowboard) is RETIRED from this artifact — snowboard
+// off-snow training is canonical in the ski-training app now, and
+// Home B was never recorded here (zero workouts in its history;
+// the dashboard's only home_snowboard entries were plan-derived
+// week-frequency rows). The routine key stays in routineSchema /
+// ROUTINE_KEYS / the DB enums so stored rows and plan history
+// keep decoding, but it is no longer a plan template:
+// PLAN_TEMPLATE_KEYS is the set the plan seed, the plan read /
+// write path and the per-routine dashboard loaders iterate, the
+// schedule can no longer place it (validatePlanInput), and
+// startWorkout refuses it. Migration 0014 removes the stored
+// template rows (archived verbatim into plan_exercise_history)
+// and turns the Wednesday slot into a rest day.
+// ROTATION-001 (2026-12-07): "shoulder" joined the template keys —
+// the shoulder day is a formal template now (《训练计划 v2》PDF
+// 肩日）, no longer only a Friday schedule note pointing at the
+// PDF. It is placed by the rotation sequence (and startable
+// manually), not by the weekly schedule.
+// W-SHOULDER-MERGE-001 (2026-12-09, owner: 「把肩融进已有的吧，
+// 只做三分化训练」): the standalone shoulder day is RETIRED —
+// its exercises were merged into the existing three-way split by
+// migration 0016 （史密斯推肩 / 前平举 / 肩胛上顶 → push, 面拉 →
+// pull; the shoulder day's 侧平举 is absorbed by push day's
+// existing 哑铃侧平举）. Like Home B, the routine key stays in
+// routineSchema / ROUTINE_KEYS / the DB enums so stored rows and
+// plan history keep decoding, but it is no longer a plan
+// template: PLAN_TEMPLATE_KEYS drops it, the schedule can no
+// longer place it (validatePlanInput), startWorkout refuses it,
+// and the rotation sequence's old 游+肩 step became a standalone
+// swim step.
+export const PLAN_TEMPLATE_KEYS = ["push", "pull", "legs", "home_posture"] as const;
+export type PlanTemplateKey = (typeof PLAN_TEMPLATE_KEYS)[number];
+export const RETIRED_ROUTINE_KEYS: readonly RoutineKey[] = ["home_snowboard", "shoulder"];
+
+export function isPlanTemplateKey(routine: string): routine is PlanTemplateKey {
+  return (PLAN_TEMPLATE_KEYS as readonly string[]).includes(routine);
+}
+
+// W4.1: an exercise template row also carries its weight unit (same
+// lb/kg enum as workouts.unit) and its default rest in seconds
+// (rest: null = no per-exercise default). unit defaults to "lb" for
+// rows seeded before versioning existed.
 export type PlanExercise = {
   key: string;
   name: string;
   sets: number;
   target: string;
-  // W4.1 (additive): per-exercise unit and default rest seconds for
-  // the rest timer (null = the timer's own default).
   unit: "lb" | "kg";
-  restSeconds: number | null;
+  rest: number | null;
 };
-export type PlanTemplateMap = Record<RoutineKey, PlanExercise[]>;
+export type PlanTemplateMap = Record<PlanTemplateKey, PlanExercise[]>;
 
 // Default plan (2026-10-18 frequency sync, approved by the user):
 // gym Push/Pull/Legs stay the 3 heavy sessions with the posture and
-// snowboard upgrades applied; Home A posture runs 2x/week, Home B
-// snowboard 1x/week. These constants are ONLY the idempotent seed and
-// the fallback when the plan tables are unreadable — the live plan is
-// the persisted rows, editable through updatePlan.
-// The seed shape predates W4.1: unit defaults to "lb" and
-// rest_seconds to NULL at the database level, so the seed rows carry
-// neither field.
-export type SeedPlanExercise = { key: string; name: string; sets: number; target: string };
-export const DEFAULT_PLAN_TEMPLATES: Record<RoutineKey, SeedPlanExercise[]> = {
+// snowboard upgrades applied; Home A posture runs 2x/week.
+// W-HOMEB-RETIRE-001: Home B snowboard is retired (see
+// PLAN_TEMPLATE_KEYS above) — the seed carries no snowboard
+// template and Wednesday is a rest day. These constants are ONLY
+// the idempotent seed and the fallback when the plan tables are
+// unreadable — the live plan is the persisted rows, editable
+// through updatePlan.
+export const DEFAULT_PLAN_TEMPLATES: PlanTemplateMap = {
   push: [
-    { key: "barbell-bench", name: "杠铃卧推", sets: 4, target: "6–8" },
-    { key: "overhead-press", name: "站姿推举", sets: 3, target: "8–10" },
-    { key: "incline-dumbbell-press", name: "上斜哑铃卧推", sets: 3, target: "8–12" },
-    { key: "dips", name: "双杠臂屈伸", sets: 3, target: "10–12" },
-    { key: "lateral-raise", name: "哑铃侧平举", sets: 3, target: "12–15" },
-    { key: "push-up-plus", name: "前锯肌 Push-up Plus", sets: 2, target: "12" },
+    { key: "barbell-bench", name: "杠铃卧推", sets: 4, target: "6–8", unit: "lb", rest: null },
+    { key: "overhead-press", name: "站姿推举", sets: 3, target: "8–10", unit: "lb", rest: null },
+    { key: "incline-dumbbell-press", name: "上斜哑铃卧推", sets: 3, target: "8–12", unit: "lb", rest: null },
+    { key: "dips", name: "双杠臂屈伸", sets: 3, target: "10–12", unit: "lb", rest: null },
+    { key: "lateral-raise", name: "哑铃侧平举", sets: 3, target: "12–15", unit: "lb", rest: null },
+    { key: "push-up-plus", name: "前锯肌 Push-up Plus", sets: 2, target: "12", unit: "lb", rest: null },
   ],
   pull: [
-    { key: "wide-lat-pulldown", name: "高位下拉 · 宽握", sets: 4, target: "8–12" },
-    { key: "close-lat-pulldown", name: "高位下拉 · 窄握/反握", sets: 3, target: "10–12" },
-    { key: "close-seated-row", name: "坐姿划船 · 窄距", sets: 4, target: "10–12" },
-    { key: "wide-seated-row", name: "坐姿划船 · 宽距", sets: 3, target: "10–12" },
-    { key: "face-pull", name: "面拉", sets: 3, target: "15–20" },
-    { key: "reverse-pec-deck", name: "反向蝴蝶机 · 后三角", sets: 3, target: "12–15" },
-    { key: "rope-curl", name: "绳索弯举", sets: 3, target: "10–12" },
+    { key: "wide-lat-pulldown", name: "高位下拉 · 宽握", sets: 4, target: "8–12", unit: "lb", rest: null },
+    { key: "close-lat-pulldown", name: "高位下拉 · 窄握/反握", sets: 3, target: "10–12", unit: "lb", rest: null },
+    { key: "close-seated-row", name: "坐姿划船 · 窄距", sets: 4, target: "10–12", unit: "lb", rest: null },
+    { key: "wide-seated-row", name: "坐姿划船 · 宽距", sets: 3, target: "10–12", unit: "lb", rest: null },
+    { key: "face-pull", name: "面拉", sets: 3, target: "15–20", unit: "lb", rest: null },
+    { key: "reverse-pec-deck", name: "反向蝴蝶机 · 后三角", sets: 3, target: "12–15", unit: "lb", rest: null },
+    { key: "rope-curl", name: "绳索弯举", sets: 3, target: "10–12", unit: "lb", rest: null },
   ],
   legs: [
-    { key: "back-squat", name: "深蹲", sets: 4, target: "6–8" },
-    { key: "romanian-deadlift", name: "罗马尼亚硬拉", sets: 3, target: "8–10" },
-    { key: "bulgarian-split-squat", name: "保加利亚分腿蹲 · 负重", sets: 3, target: "10" },
-    { key: "lying-leg-curl", name: "俯卧腿弯举", sets: 3, target: "10–12" },
-    { key: "calf-raise", name: "提踵", sets: 3, target: "15–20" },
-    { key: "tibialis-raise", name: "靠墙胫骨前肌抬脚尖", sets: 2, target: "20" },
+    { key: "back-squat", name: "深蹲", sets: 4, target: "6–8", unit: "lb", rest: null },
+    { key: "romanian-deadlift", name: "罗马尼亚硬拉", sets: 3, target: "8–10", unit: "lb", rest: null },
+    { key: "bulgarian-split-squat", name: "保加利亚分腿蹲 · 负重", sets: 3, target: "10", unit: "lb", rest: null },
+    { key: "lying-leg-curl", name: "俯卧腿弯举", sets: 3, target: "10–12", unit: "lb", rest: null },
+    { key: "calf-raise", name: "提踵", sets: 3, target: "15–20", unit: "lb", rest: null },
+    { key: "tibialis-raise", name: "靠墙胫骨前肌抬脚尖", sets: 2, target: "20", unit: "lb", rest: null },
   ],
   home_posture: [
-    { key: "supine-chin-tuck", name: "仰卧收下巴", sets: 3, target: "10" },
-    { key: "prone-ytw", name: "俯趴 Bench Y-T-W", sets: 2, target: "8" },
-    { key: "side-external-rotation", name: "侧卧外旋 · 小片", sets: 2, target: "12" },
-    { key: "thoracic-extension", name: "胸椎伸展 · Bench 边缘", sets: 2, target: "60秒" },
-  ],
-  home_snowboard: [
-    { key: "single-leg-balance", name: "单腿平衡触点", sets: 2, target: "60秒" },
-    { key: "home-bulgarian-split-squat", name: "保加利亚分腿蹲 · Bench 抱片", sets: 3, target: "12" },
-    { key: "lateral-lunge", name: "侧向弓步", sets: 2, target: "10 每侧" }, // W-HOMEB-002 (2026-11-16): replaces bench-step-up at equal volume
-    { key: "home-calf-raise", name: "提踵 · 抱片", sets: 3, target: "20" },
-    { key: "tibialis-raise", name: "靠墙胫骨前肌抬脚尖", sets: 2, target: "20" },
-    { key: "wall-sit", name: "靠墙静蹲", sets: 3, target: "45秒" },
-    { key: "dead-bug", name: "死虫", sets: 3, target: "10" },
-    { key: "side-plank", name: "侧平板", sets: 2, target: "40秒" },
+    { key: "supine-chin-tuck", name: "仰卧收下巴", sets: 3, target: "10", unit: "lb", rest: null },
+    { key: "prone-ytw", name: "俯趴 Bench Y-T-W", sets: 2, target: "8", unit: "lb", rest: null },
+    { key: "side-external-rotation", name: "侧卧外旋 · 小片", sets: 2, target: "12", unit: "lb", rest: null },
+    { key: "thoracic-extension", name: "胸椎伸展 · Bench 边缘", sets: 2, target: "60秒", unit: "lb", rest: null },
   ],
 };
 
 export const DEFAULT_PLAN_SCHEDULE: { day_index: number; routine_code: string; note: string }[] = [
   { day_index: 0, routine_code: "home_posture", note: "在家 A · 体态 20 分钟" },
   { day_index: 1, routine_code: "push", note: "健身房重练" },
-  { day_index: 2, routine_code: "home_snowboard", note: "在家 B · 单板 25 分钟，与腿日隔 48 小时以上；侧向弓步已替换 Bench 登阶（2026-11-16 起生效，侧向弓步→脉冲弓步渐进，等量 2 组），出行周停练" },
+  { day_index: 2, routine_code: "rest", note: "休息（在家 B · 单板已下线，雪下训练以滑雪 app 为准）" },
   { day_index: 3, routine_code: "pull", note: "健身房重练" },
   { day_index: 4, routine_code: "home_posture", note: "在家 A · 体态 20 分钟" },
   { day_index: 5, routine_code: "swim", note: "游泳 1–2 次安排在本日或休息日" },
@@ -204,11 +240,11 @@ const setResponse = z.object({
   reps: z.number().nullable(),
   // W3.1 (additive): per-set RIR 0–5, null = not recorded.
   rir: z.number().nullable(),
-  completed: z.boolean(),
-  // W4.1 (additive): the planned default rest seconds snapshotted
-  // at session creation. Null = the plan had no custom default for
-  // this exercise when the session was built.
+  // W4.1 (additive): the build-time snapshot of the exercise's plan
+  // default rest (seconds) from the template version this session
+  // was built with; null = no per-exercise default was set.
   rest_seconds: z.number().nullable(),
+  completed: z.boolean(),
 });
 
 const workoutResponse = z.object({
@@ -224,6 +260,10 @@ const workoutResponse = z.object({
   session_rpe: z.number().nullable(),
   pain_flags: z.array(z.string()),
   session_notes: z.string().nullable(),
+  // W4.1 (additive, optional): the plan template version this
+  // session's sets were built from; null for sessions started
+  // before template versioning existed.
+  plan_version: z.number().nullable().optional(),
   sets: z.array(setResponse),
   // W1.3 (additive): true only on a workout freshly created by
   // startWorkout whose prefill weights were converted from the previous
@@ -251,21 +291,26 @@ async function loadWorkout(ctx: Ctx, workoutId: number) {
     session_rpe: workout.sessionRpe,
     pain_flags: decodePainFlags(workout.painFlags),
     session_notes: workout.sessionNotes,
-    sets: setRows.map((row) => ({
-      id: row.id,
-      workout_id: row.workoutId,
-      exercise_key: row.exerciseKey,
-      exercise_name: row.exerciseName,
-      set_number: row.setNumber,
-      target_reps: row.targetReps,
-      weight: row.weight,
-      reps: row.reps,
-      rir: row.rir,
-      completed: row.completed,
-      // W4.1: the session snapshot — history renders from this, not
-      // from the live template.
-      rest_seconds: row.restSeconds,
-    })),
+    plan_version: workout.planVersion ?? null,
+    sets: setRows.map((row) => {
+      // W4.1: name / target render from the SET'S OWN stored
+      // snapshot (historySetDisplay takes no template input), so a
+      // newer template version can never rewrite this session.
+      const display = historySetDisplay(row);
+      return {
+        id: row.id,
+        workout_id: row.workoutId,
+        exercise_key: row.exerciseKey,
+        exercise_name: display.exerciseName,
+        set_number: row.setNumber,
+        target_reps: display.targetReps,
+        weight: row.weight,
+        reps: row.reps,
+        rir: row.rir,
+        rest_seconds: row.restSeconds ?? null,
+        completed: row.completed,
+      };
+    }),
   };
 }
 
@@ -452,7 +497,7 @@ const muscleHeatmapResponse = z.object({
   heatmap_version: z.number(),
 });
 // W5.1 (additive): the static exercise -> muscle-group mapping
-// itself (MUSCLE-MAP.md v1 — the same map the guide's muscle
+// itself (MUSCLE-MAP.md v2 — the same map the guide's muscle
 // diagram and the receipt's muscle facts use), so the history
 // view can show the owner the exact table the heatmap counts
 // with. Read-only data: correcting the map is a code change,
@@ -572,24 +617,94 @@ const receiptDeloadAdvisoryEntryResponse = z.object({
   advisory_version: z.number(),
 });
 
-// W4.2: the readiness tip as stored and returned. The tier/label/
-// symbol/level/headline pin space-4's H2.1 contract; score and
-// signalCount stay null (never 0) when the source had none; reasons
-// and missingSignals pass through verbatim; readStartedAt is the
-// version (the instant the space-4 read began).
+// W4.2 (additive): one H2.1 readiness advice exactly as the health
+// dashboard (space-4) produces it — the input shape of the internal
+// sync channel (saveReadinessTip's payload and getDashboard's
+// optional caller-supplied advice). Field bounds mirror space-4's
+// readinessAdviceSchema; the pure validateReadinessAdvice in
+// server/src/readiness-tip.ts then checks the whole object against
+// the H2.1 tier contract (tier / status / meta agreement) before
+// anything is stored or displayed. `date` (the readiness date the
+// advice belongs to) and `source_updated_at` (the instant the
+// source read began — the save arbitration version) are the sync
+// channel's provenance stamps, both optional on a bare advice.
+const readinessAdviceInputSchema = z.object({
+  tier: z.enum(["normal", "reduced", "recovery", "insufficient"]),
+  label: z.string().min(1),
+  symbol: z.string().min(1),
+  level: z.number().int().min(0).max(3),
+  headline: z.string().min(1),
+  status: z.enum(["恢复", "量力而行", "准备就绪", "全力以赴", "数据不足"]),
+  score: z.number().min(0).max(10).nullable(),
+  confidence: z.enum(["高", "中", "低"]),
+  signalCount: z.number().int().nonnegative(),
+  reasons: z.array(z.string().min(1)).max(24),
+  missingSignals: z.array(z.string().min(1)).max(6),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  source_updated_at: z.string().datetime().nullable().optional(),
+});
+
+// W4.2 (additive): the start page's read-only recovery tip, built
+// ONLY by buildReadinessTip from a validated H2.1 advice (or its
+// honest absence). score / confidence / signal_count are nullable
+// because the no-advice fallback leaves them unrecorded — null is
+// passed through, never 0-filled. read_only is literal true: the
+// tip carries no weight, set, rep or completion field by design.
 const readinessTipResponse = z.object({
   tier: z.enum(["normal", "reduced", "recovery", "insufficient"]),
   label: z.string(),
   symbol: z.string(),
-  level: z.number().int(),
+  level: z.number(),
   headline: z.string(),
-  status: z.string(),
+  status: z.enum(["恢复", "量力而行", "准备就绪", "全力以赴", "数据不足"]),
   score: z.number().nullable(),
-  confidence: z.string(),
-  signalCount: z.number().nullable(),
+  confidence: z.enum(["高", "中", "低"]).nullable(),
+  signal_count: z.number().nullable(),
+  trigger: z.string(),
   reasons: z.array(z.string()),
-  missingSignals: z.array(z.string()),
-  readStartedAt: z.string(),
+  missing_signals: z.array(z.string()),
+  advice_date: z.string().nullable(),
+  source_updated_at: z.string().nullable(),
+  read_only: z.literal(true),
+  tip_version: z.number(),
+});
+
+// W4.2: saveReadinessTip's receipt, mirroring space-4's
+// save-callback outcome vocabulary. ok stays true for "duplicate",
+// "conflict" and "ignored" — the callback itself succeeded; only
+// the write was superseded or already present. The action returns
+// no advice data to its caller.
+const saveReadinessTipResponse = z.object({
+  ok: z.boolean(),
+  forbidden: z.boolean(),
+  outcome: z.enum(["applied", "duplicate", "conflict", "ignored", "forbidden"]),
+});
+// W4.2: refreshReadinessTip's receipt — acceptance only, no data.
+const refreshReadinessTipResponse = z.object({
+  forbidden: z.boolean(),
+  accepted: z.boolean(),
+  task_id: z.string().nullable(),
+  message: z.string(),
+});
+
+// L1.1/L1.5 (additive): the persistent refresh state of the one
+// external source (健康看板 readiness advice), as the dashboard
+// reports it. last_attempt_at / last_success_at are null when no
+// sync evidence exists (e.g. a cache written before migration
+// 0017) — unknown is stated, never derived from the advice date.
+// task_id is the owner's alone: the viewer-less sync channel and
+// any non-owner receive null. result / error are fixed concise
+// sentences written by this server, never a raw exception. stale
+// says the advice's DATA date is past its 24-hour daily cycle.
+const readinessSyncResponse = z.object({
+  source: z.string(),
+  status: z.enum(["idle", "running", "success", "error"]),
+  task_id: z.string().nullable(),
+  last_attempt_at: z.string().nullable(),
+  last_success_at: z.string().nullable(),
+  result: z.string().nullable(),
+  error: z.string().nullable(),
+  stale: z.boolean(),
 });
 
 const dashboardResponse = z.object({
@@ -653,15 +768,19 @@ const dashboardResponse = z.object({
   // Existing consumers （健康看板 sync) ignore both fields.
   body_measurements: z.array(bodyMeasurementEntryResponse).optional(),
   body_trends: bodyTrendsResponse.optional(),
-  // W4.2 (additive, optional): the read-only readiness tip synced from
-  // 健康看板 (space-4) — its H2.1 readinessAdvice passed through
-  // verbatim plus the read-start version stamp. Null when no tip has
-  // been synced yet (the start page then shows its honest
-  // data-insufficient state). Display only: the client renders it and
-  // never feeds it into any plan, weight, set, or completion logic
-  // (canReadinessTipModifyPlan is pinned false). Existing consumers
-  // （健康看板 sync) ignore the field; the forbidden response omits it.
-  readiness_tip: readinessTipResponse.nullable().optional(),
+  // W4.2 (additive, optional): the start page's read-only recovery
+  // tip — space-4's H2.1 readiness advice as cached by the internal
+  // sync channel (or supplied by this call), mapped by
+  // buildReadinessTip. Present on every non-forbidden response;
+  // the forbidden response is unchanged. Existing consumers
+  // （健康看板 sync) ignore the field. Display only: nothing in the
+  // startWorkout prefill, the W3.2 engine or any plan read ever
+  // consumes it.
+  readiness_tip: readinessTipResponse.optional(),
+  // L1.1 (additive, optional): that source's persistent sync state
+  // (see readinessSyncResponse). Present alongside readiness_tip;
+  // existing consumers ignore it.
+  readiness_sync: readinessSyncResponse.optional(),
 });
 
 const planExerciseResponse = z.object({
@@ -669,12 +788,17 @@ const planExerciseResponse = z.object({
   name: z.string(),
   sets: z.number(),
   target: z.string(),
-  // W4.1 (additive, optional): per-exercise unit and default rest
-  // seconds. Older payloads omit both; readers default unit to
-  // "lb" and rest_seconds to null.
-  unit: z.enum(["lb", "kg"]).optional(),
+  // W4.1 (additive, optional): the exercise's weight unit (lb/kg,
+  // the workouts.unit enum) and its default rest in seconds. Both
+  // are present ONLY when they differ from the defaults (unit "lb",
+  // rest null = no per-exercise default); absence means the
+  // default, so an untouched plan's response is byte-identical to
+  // the pre-W4.1 shape.
+  unit: unitSchema.optional(),
   rest_seconds: z.number().nullable().optional(),
 });
+// W4.1 (additive): one template version in the version list —
+// version number + edit time + that version's row counts.
 // W6.1 (additive): one muscle group's planned weekly coverage
 // under the CURRENT plan templates + schedule, computed by the pure
 // buildPlanCoverage in server/src/plan-coverage.ts. Plan facts
@@ -696,6 +820,13 @@ const planCoverageResponse = z.object({
   unmapped_exercises: z.array(z.string()),
   uncovered_count: z.number(),
   coverage_version: z.number(),
+});
+const planVersionEntryResponse = z.object({
+  version: z.number(),
+  created_at: z.string(),
+  exercise_count: z.number(),
+  schedule_count: z.number(),
+  is_current: z.boolean(),
 });
 const planRoutineResponse = z.object({
   routine: routineSchema,
@@ -764,6 +895,34 @@ const resolvePlanConflictResponse = z.object({
   outcome: z.enum(["resolved", "already_resolved", "stale"]).optional(),
 });
 
+// ROTATION-001 (additive): the rotation queue view on getPlan — the
+// sequence definition plus the running cycle's state, computed by
+// the pure builders in server/src/rotation.ts. next_code is the
+// first uncompleted step (the next session); steps carry each
+// step's completion date so the queue renders as text + symbols,
+// never colour alone.
+const rotationStepResponse = z.object({
+  index: z.number(),
+  code: z.string(),
+  done: z.boolean(),
+  done_date: z.string().nullable(),
+});
+const rotationResponse = z.object({
+  sequence: z.array(z.string()),
+  cycle: z.number(),
+  starts_on: z.string(),
+  next_code: z.string().nullable(),
+  steps: z.array(rotationStepResponse),
+  cycle_complete: z.boolean(),
+  last_cycle_completed_on: z.string().nullable(),
+  version: z.number(),
+});
+const rotationActionResponse = z.object({
+  ok: z.boolean(),
+  forbidden: z.boolean(),
+  error: z.string().nullable(),
+});
+
 const planResponse = z.object({
   forbidden: z.boolean(),
   routines: z.array(planRoutineResponse),
@@ -791,18 +950,15 @@ const planResponse = z.object({
   // present the empty body as the plan. A successful read omits the
   // field entirely, exactly as before.
   read_error: z.string().optional(),
-  // W4.1 (additive, optional): the template version the live plan
-  // rows are stamped with, plus the full version registry (newest
-  // first, each with created_at and a current/read-only mark).
-  // Present on every successful owner read; a pre-W4.1 client
-  // ignores both fields.
-  plan_version: z.number().optional(),
-  plan_versions: z.array(z.object({
-    version: z.number(),
-    created_at: z.string(),
-    note: z.string(),
-    current: z.boolean(),
-  })).optional(),
+  // W4.1 (additive, optional): the current template version number
+  // and the full version list (every version's number + edit time),
+  // read inside the same version bracket as the plan body. Present
+  // on every successful read; omitted on the forbidden and
+  // read_error responses, exactly like the plan body itself. (This
+  // is the TEMPLATE version — a different counter from the internal
+  // plan_meta consistency token, which stays unexposed as before.)
+  template_version: z.number().optional(),
+  versions: z.array(planVersionEntryResponse).optional(),
   // W6.1 (additive, optional): the planned weekly muscle-group
   // coverage of the plan body above, computed from the SAME
   // bracketed templates + schedule rows this response returns, so
@@ -810,6 +966,15 @@ const planResponse = z.object({
   // every successful read; omitted on the forbidden and read_error
   // responses, exactly like the plan body itself.
   plan_coverage: planCoverageResponse.optional(),
+  // ROTATION-001 (additive, optional): the scheduling mode —
+  // "week" (固定周, the weekly schedule decides today) or
+  // "rotation" (轮转, the queue's next uncompleted step decides
+  // today) — plus the rotation queue view. Both modes' definitions
+  // always coexist: switching the mode never deletes the weekly
+  // schedule or the rotation sequence/state. Present on every
+  // successful getPlan read; omitted on forbidden / read_error.
+  schedule_mode: z.enum(["week", "rotation"]).optional(),
+  rotation: rotationResponse.optional(),
 });
 const updatePlanResponse = z.object({
   ok: z.boolean(),
@@ -867,6 +1032,76 @@ async function readPlanVersion(ctx: Ctx): Promise<string | null> {
     .where(eq(schema.planMeta.key, PLAN_META_VERSION_KEY))
     .limit(1);
   return rows[0]?.value ?? null;
+}
+
+// ROTATION-001: scheduling mode + rotation definition/state live
+// in plan_meta (the plan bookkeeping table) under these keys —
+// deliberately OUTSIDE the versioned plan tables: updatePlan's
+// template transition never writes them, so editing the plan
+// preserves the queue's progress exactly, and switching the mode
+// never deletes either mode's definition.
+const SCHEDULE_MODE_KEY = "schedule_mode";
+const ROTATION_SEQUENCE_KEY = "rotation_sequence";
+const ROTATION_STATE_KEY = "rotation_state";
+
+async function readPlanMetaValue(ctx: Ctx, key: string): Promise<string | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select({ value: schema.planMeta.value })
+    .from(schema.planMeta)
+    .where(eq(schema.planMeta.key, key))
+    .limit(1);
+  return rows[0]?.value ?? null;
+}
+
+function planMetaUpsert(db: ReturnType<Ctx["db"]>, key: string, value: string) {
+  return db
+    .insert(schema.planMeta)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: schema.planMeta.key, set: { value } });
+}
+
+// The full rotation picture for a read: the mode (absence of the
+// key = "week", the pre-rotation default), the sequence (stored
+// JSON, defaulting to 推→拉→腿→rest→游泳） and the queue state
+// (stored JSON, defaulting to a fresh cycle starting today). Pure
+// parsing/validation lives in server/src/rotation.ts; this loader
+// only reads the meta rows.
+async function loadRotation(ctx: Ctx): Promise<{
+  mode: "week" | "rotation";
+  sequence: string[];
+  state: RotationState;
+}> {
+  const todayKey = laDateKey(new Date());
+  const modeRaw = await readPlanMetaValue(ctx, SCHEDULE_MODE_KEY);
+  const sequence = parseRotationSequence(await readPlanMetaValue(ctx, ROTATION_SEQUENCE_KEY));
+  const state = parseRotationState(await readPlanMetaValue(ctx, ROTATION_STATE_KEY), sequence, todayKey);
+  return { mode: modeRaw === "rotation" ? "rotation" : "week", sequence, state };
+}
+
+// Record a finished workout against the rotation queue (called by
+// completeWorkout only, after the completion itself landed). A
+// no-op unless rotation mode is on: the queue advances only from
+// real completions, and the pure recorder decides whether this
+// routine closes a step (or the whole cycle).
+async function recordWorkoutForRotation(
+  ctx: Ctx,
+  routine: string,
+  workoutId: number,
+  completedAt: Date,
+): Promise<void> {
+  const { mode, sequence, state } = await loadRotation(ctx);
+  if (mode !== "rotation") return;
+  const next = recordRotationCompletion({
+    sequence,
+    state,
+    code: routine,
+    dateKey: laDateKey(completedAt),
+    workoutId,
+  });
+  if (!next) return;
+  const db = ctx.db<typeof schema>();
+  await planMetaUpsert(db, ROTATION_STATE_KEY, JSON.stringify(next));
 }
 
 // W-PLAN-SAFE-001 P0 tail (decision binding): a canonical stamp of
@@ -944,7 +1179,7 @@ async function ensurePlanSeeded(ctx: Ctx): Promise<void> {
     .limit(1);
   if (marker.length > 0) return;
   const seedGuard = sql`NOT EXISTS (SELECT 1 FROM plan_meta WHERE key = ${PLAN_META_SEEDED_KEY})`;
-  const exerciseSelects = ROUTINE_KEYS.flatMap((routine) =>
+  const exerciseSelects = PLAN_TEMPLATE_KEYS.flatMap((routine) =>
     DEFAULT_PLAN_TEMPLATES[routine].map((exercise, index) =>
       sql`SELECT ${routine}, ${index}, ${exercise.key}, ${exercise.name}, ${exercise.sets}, ${exercise.target}`,
     ),
@@ -971,62 +1206,139 @@ async function ensurePlanSeeded(ctx: Ctx): Promise<void> {
       SELECT * FROM (${sql.join(dailySelects, sql` UNION ALL `)})
       WHERE ${seedGuard}
     `),
+    // W4.1: the seed template IS template version 1 — its registry
+    // row lands in the same batch, under the same execution-time
+    // guard as the default rows, and BEFORE the marker insert
+    // below: the guard reads the marker, so it must run while the
+    // marker is still absent in the normal seed flow (a first user
+    // save that landed first already wrote the marker, so this
+    // writes zero rows then; the save's own version row stands).
+    db.run(sql`
+      INSERT INTO plan_versions (version, created_at, note)
+      SELECT 1, ${Date.now()}, ${"初始模板"}
+      WHERE ${seedGuard}
+      ON CONFLICT DO NOTHING
+    `),
     db.insert(schema.planMeta).values({ key: PLAN_META_VERSION_KEY, value: "0" }).onConflictDoNothing(),
     db.insert(schema.planMeta).values({ key: PLAN_META_SEEDED_KEY, value: "1" }).onConflictDoNothing(),
   ]);
 }
 
-// The live templates: persisted rows in sort order, per routine. A
-// routine with no rows (should not happen after ensurePlanSeeded)
-// falls back to the default template for that routine.
+// The live templates from already-read plan_exercises rows, per
+// routine. A routine with no rows (should not happen after
+// ensurePlanSeeded) falls back to the default template for that
+// routine. Shared by loadPlanTemplates and getPlan's bracketed read
+// (which reads the rows itself so an attempt touches plan_exercises
+// exactly once, as the bracket's interleaving model assumes).
+function planTemplatesFromRows(
+  rows: (typeof schema.planExercises.$inferSelect)[],
+): PlanTemplateMap {
+  const templates = {} as PlanTemplateMap;
+  for (const routine of PLAN_TEMPLATE_KEYS) templates[routine] = [];
+  for (const row of rows) {
+    if (isPlanTemplateKey(row.routine)) {
+      templates[row.routine].push({
+        key: row.exerciseKey,
+        name: row.exerciseName,
+        sets: row.sets,
+        target: row.targetReps,
+        unit: row.unit,
+        rest: row.restSeconds ?? null,
+      });
+    }
+  }
+  for (const routine of PLAN_TEMPLATE_KEYS) {
+    if (templates[routine].length === 0) templates[routine] = [...DEFAULT_PLAN_TEMPLATES[routine]];
+  }
+  return templates;
+}
+
 async function loadPlanTemplates(ctx: Ctx): Promise<PlanTemplateMap> {
   const db = ctx.db<typeof schema>();
   const rows = await db
     .select()
     .from(schema.planExercises)
     .orderBy(asc(schema.planExercises.sortOrder), asc(schema.planExercises.id));
-  const templates = {} as PlanTemplateMap;
-  for (const routine of ROUTINE_KEYS) templates[routine] = [];
-  for (const row of rows) {
-    if ((ROUTINE_KEYS as readonly string[]).includes(row.routine)) {
-      templates[row.routine as RoutineKey].push({
-        key: row.exerciseKey,
-        name: row.exerciseName,
-        sets: row.sets,
-        target: row.targetReps,
-        // W4.1: per-exercise unit and default rest seconds travel
-        // with the template; the session snapshot binds them at
-        // creation time.
-        unit: normalizePlanUnit(row.unit),
-        restSeconds: row.restSeconds,
-      });
-    }
-  }
-  for (const routine of ROUTINE_KEYS) {
-    if (templates[routine].length === 0) {
-      templates[routine] = DEFAULT_PLAN_TEMPLATES[routine].map((exercise) => ({
-        ...exercise,
-        unit: "lb" as const,
-        restSeconds: null as number | null,
-      }));
-    }
-  }
-  return templates;
+  return planTemplatesFromRows(rows);
 }
 
-// W4.1: the live template version is the max version stamped on the
-// plan tables (they are always written together, one version per
-// save). Falls back to the plan_versions registry, then to 0 when no
-// versioned plan exists yet.
-async function readLivePlanVersion(ctx: Ctx): Promise<number> {
+// W4.1: the live plan rows in the versioned shape the pure
+// plan-versioning module works on (updatePlan's transition input,
+// startWorkout's version read). Live tables hold ONLY the current
+// version's rows, so no version filter is needed here.
+async function loadCurrentVersionRows(ctx: Ctx): Promise<{
+  exercises: PlanExerciseVersionRow[];
+  schedule: PlanScheduleVersionRow[];
+}> {
   const db = ctx.db<typeof schema>();
-  try {
-    const rows = await db.select({ version: schema.planVersions.version }).from(schema.planVersions);
-    if (rows.length > 0) return Math.max(...rows.map((row) => row.version));
-  } catch {
-    // Pre-0012 database: the registry table does not exist yet.
-  }
-  return 0;
+  const exerciseRows = await db
+    .select()
+    .from(schema.planExercises)
+    .orderBy(asc(schema.planExercises.sortOrder), asc(schema.planExercises.id));
+  const scheduleRows = await db
+    .select()
+    .from(schema.planSchedule)
+    .orderBy(asc(schema.planSchedule.dayIndex));
+  return {
+    exercises: exerciseRows.map((row) => ({
+      routine: row.routine,
+      sortOrder: row.sortOrder,
+      exerciseKey: row.exerciseKey,
+      exerciseName: row.exerciseName,
+      sets: row.sets,
+      targetReps: row.targetReps,
+      unit: row.unit,
+      restSeconds: row.restSeconds ?? null,
+      planVersion: row.planVersion,
+    })),
+    schedule: scheduleRows.map((row) => ({
+      dayIndex: row.dayIndex,
+      routineCode: row.routineCode,
+      note: row.note,
+      planVersion: row.planVersion,
+    })),
+  };
+}
+
+// W4.1: the template version list for getPlan — every registry row
+// (version number + edit time) with its exercise/schedule row
+// counts: the current version counts the live tables, older
+// versions count their archived history rows. The live rows are
+// passed in from the caller's own read (getPlan's bracketed read
+// already holds them; this helper never re-reads the live tables).
+async function loadPlanVersionList(
+  ctx: Ctx,
+  liveExercises: { planVersion: number }[],
+  liveSchedule: { planVersion: number }[],
+): Promise<z.infer<typeof planVersionEntryResponse>[]> {
+  const db = ctx.db<typeof schema>();
+  const registry = await db
+    .select()
+    .from(schema.planVersions)
+    .orderBy(asc(schema.planVersions.version));
+  if (registry.length === 0) return [];
+  const historyExercises = await db
+    .select({ planVersion: schema.planExerciseHistory.planVersion })
+    .from(schema.planExerciseHistory);
+  const historySchedule = await db
+    .select({ planVersion: schema.planScheduleHistory.planVersion })
+    .from(schema.planScheduleHistory);
+  const current = Math.max(...registry.map((row) => row.version));
+  const countFor = (
+    live: { planVersion: number }[],
+    history: { planVersion: number }[],
+    version: number,
+  ) =>
+    (version === current ? live : history).filter((row) => row.planVersion === version).length;
+  return registry.map((row) =>
+    planVersionListEntry({
+      version: row.version,
+      createdAtMs: row.createdAt.getTime(),
+      exerciseCount: countFor(liveExercises, historyExercises, row.version),
+      scheduleCount: countFor(liveSchedule, historySchedule, row.version),
+      currentVersion: current,
+    }),
+  );
 }
 
 // W-PLAN-SAFE-001 follow-up (conflict visibility): every
@@ -1131,9 +1443,11 @@ export function validatePlanInput(input: {
       name: string;
       sets: number;
       target: string;
-      // W4.1 (additive, optional): per-exercise unit and default
-      // rest seconds. Absent = keep old behavior (unit "lb", no
-      // custom rest default).
+      // W4.1 (additive, optional): unit / rest may be omitted by
+      // older payloads — omitted unit keeps the stored unit,
+      // omitted rest keeps the stored rest; when present they are
+      // validated here (unit in the lb/kg enum, rest an integer
+      // 15–600 or null).
       unit?: string;
       rest_seconds?: number | null;
     }[];
@@ -1142,10 +1456,20 @@ export function validatePlanInput(input: {
   daily_items: { key: string; title: string; detail: string }[];
 }): string | null {
   const keyPattern = /^[a-z0-9][a-z0-9-]*$/;
-  if (input.routines.length !== ROUTINE_KEYS.length) return "训练日模板不完整";
+  if (input.routines.length !== PLAN_TEMPLATE_KEYS.length) return "训练日模板不完整";
   const seenRoutines = new Set<string>();
   for (const entry of input.routines) {
-    if (!(ROUTINE_KEYS as readonly string[]).includes(entry.routine)) return "未知训练日";
+    // W-HOMEB-RETIRE-001: the retired Home B template gets its own
+    // rejection — a client still carrying it must not silently
+    // resurrect a routine the owner took offline.
+    // W-SHOULDER-MERGE-001: same for the retired shoulder day.
+    if (entry.routine === "shoulder") {
+      return "肩日已并入推日 / 拉日（只做三分化），请刷新页面后重新保存";
+    }
+    if ((RETIRED_ROUTINE_KEYS as readonly string[]).includes(entry.routine)) {
+      return "在家 B · 单板已下线（雪下训练以滑雪 app 为准），请刷新页面后重新保存";
+    }
+    if (!isPlanTemplateKey(entry.routine)) return "未知训练日";
     if (seenRoutines.has(entry.routine)) return "训练日模板有重复";
     seenRoutines.add(entry.routine);
     if (entry.exercises.length < 1 || entry.exercises.length > 15) return "每个训练日需要 1–15 个动作";
@@ -1159,13 +1483,10 @@ export function validatePlanInput(input: {
         return "组数需要在 1–10 之间";
       }
       if (exercise.target.trim() === "" || exercise.target.length > 30) return "目标次数不能为空或太长";
-      // W4.1: unit must be lb/kg when given; rest seconds, when
-      // given, must be an integer 15–600 (validated by the pure
-      // plan-versioning module — rejected here, never clamped).
-      if (exercise.unit !== undefined && exercise.unit !== "lb" && exercise.unit !== "kg") {
-        return "单位不合法";
+      if (exercise.unit !== undefined && !isPlanUnit(exercise.unit)) {
+        return "单位只能是 lb 或 kg";
       }
-      const restError = validateRestSeconds(exercise.rest_seconds ?? null);
+      const restError = validateRestSeconds(exercise.rest_seconds);
       if (restError) return restError;
     }
   }
@@ -1175,6 +1496,12 @@ export function validatePlanInput(input: {
     if (!Number.isInteger(entry.day_index) || entry.day_index < 0 || entry.day_index > 6) return "周安排日期不合法";
     if (days.has(entry.day_index)) return "周安排有重复的日期";
     days.add(entry.day_index);
+    if (entry.routine_code === "shoulder") {
+      return "周安排里不能再排肩日（肩已并入推日 / 拉日，只做三分化）";
+    }
+    if ((RETIRED_ROUTINE_KEYS as readonly string[]).includes(entry.routine_code)) {
+      return "周安排里不能再排在家 B · 单板（已下线，雪下训练以滑雪 app 为准）";
+    }
     if (!(SCHEDULE_CODES as readonly string[]).includes(entry.routine_code)) return "周安排里有未知安排";
     if (entry.note.length > 120) return "周安排备注太长";
   }
@@ -1886,7 +2213,10 @@ async function loadComparableHistory(
 ): Promise<z.infer<typeof comparableHistoryEntryResponse>[]> {
   const entries: z.infer<typeof comparableHistoryEntryResponse>[] = [];
   const templates = await loadPlanTemplates(ctx);
-  for (const routine of ROUTINE_KEYS) {
+  // W-HOMEB-RETIRE-001: the per-routine dashboard loaders iterate
+  // PLAN_TEMPLATE_KEYS, not ROUTINE_KEYS — the retired Home B has
+  // no template and no recorded history to compare.
+  for (const routine of PLAN_TEMPLATE_KEYS) {
     const recentCompleted = await loadRoutineRecentCompleted(ctx, routine);
     for (const raw of selectComparableHistory(recentCompleted, templates[routine].map((exercise) => exercise.key))) {
       entries.push({
@@ -1919,7 +2249,7 @@ async function loadProgressionAdvice(
 ): Promise<z.infer<typeof progressionAdviceEntryResponse>[]> {
   const entries: z.infer<typeof progressionAdviceEntryResponse>[] = [];
   const templates = await loadPlanTemplates(ctx);
-  for (const routine of ROUTINE_KEYS) {
+  for (const routine of PLAN_TEMPLATE_KEYS) {
     const recentCompleted = await loadRoutineRecentCompleted(ctx, routine);
     const selections = selectProgressionSessions(
       recentCompleted,
@@ -1969,7 +2299,7 @@ async function loadDeloadAdvisories(
 ): Promise<z.infer<typeof deloadAdvisoryEntryResponse>[]> {
   const entries: z.infer<typeof deloadAdvisoryEntryResponse>[] = [];
   const templates = await loadPlanTemplates(ctx);
-  for (const routine of ROUTINE_KEYS) {
+  for (const routine of PLAN_TEMPLATE_KEYS) {
     const recentCompleted = await loadRoutineRecentCompleted(ctx, routine);
     const selections = selectDeloadSessions(
       recentCompleted,
@@ -2011,7 +2341,7 @@ async function loadDeloadAdvisories(
 // itself is the pure buildActionTrends in server/src/action-
 // trends.ts; this loader only feeds it the SAME per-routine
 // 20-workout completed windows loadComparableHistory reads (most
-// recent first), routine by routine in ROUTINE_KEYS order, and maps
+// recent first), routine by routine in PLAN_TEMPLATE_KEYS order, and maps
 // the result onto the wire shape. An exercise that appears in
 // several routines (e.g. tibialis-raise in legs + home) keeps ONE
 // entry per (routine, exercise) — trends never merge or compare
@@ -2022,7 +2352,7 @@ async function loadActionTrends(
   ctx: Ctx,
 ): Promise<z.infer<typeof actionTrendEntryResponse>[]> {
   const entries: z.infer<typeof actionTrendEntryResponse>[] = [];
-  for (const routine of ROUTINE_KEYS) {
+  for (const routine of PLAN_TEMPLATE_KEYS) {
     const recentCompleted = await loadRoutineRecentCompleted(ctx, routine);
     const workouts: ActionTrendWorkout[] = recentCompleted.map((workout) => ({
       routine,
@@ -2114,7 +2444,7 @@ async function loadWeekFrequency(
   }));
   const templates = await loadPlanTemplates(ctx);
   const planExercises: WeekFrequencyPlanExercise[] = [];
-  for (const routine of ROUTINE_KEYS) {
+  for (const routine of PLAN_TEMPLATE_KEYS) {
     for (const exercise of templates[routine]) {
       planExercises.push({
         routine,
@@ -2267,71 +2597,6 @@ function muscleMapEntries(): z.infer<typeof muscleMapEntryResponse>[] {
 // "lb" — the same "most recent session's unit"口径 the action
 // trends use. Nothing is stored back: the series is recomputed on
 // every read, and no conclusion is derived anywhere.
-// W4.2: load the cached readiness tip (the single id = 1 row), or
-// null when no tip has ever been synced. The payload is parsed and
-// re-validated on read — a corrupt row is treated as missing, never
-// rendered half-parsed.
-async function loadReadinessTip(
-  ctx: Ctx,
-): Promise<z.infer<typeof readinessTipResponse> | null> {
-  try {
-    const db = ctx.db<typeof schema>();
-    const rows = await db
-      .select({
-        payload: schema.readinessTipCache.payload,
-        sourceReadStartedAt: schema.readinessTipCache.sourceReadStartedAt,
-      })
-      .from(schema.readinessTipCache)
-      .where(eq(schema.readinessTipCache.id, 1))
-      .limit(1);
-    const row = rows[0];
-    if (!row) return null;
-    const parsed = JSON.parse(row.payload) as ReadinessTip;
-    if (validateReadinessAdvice(parsed) !== null) return null;
-    if (parsed.readStartedAt !== row.sourceReadStartedAt) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export type ReadinessTipPersistOutcome = "applied" | "duplicate" | "conflict" | "ignored";
-
-// W4.2: atomic compare-and-write for the tip cache, mirroring the
-// strength snapshot's L1-RACE-001 contract. The write is versioned by
-// the read-start instant: a newer read always wins; the same instant
-// with an identical payload is a duplicate, with a different payload
-// a conflict (first writer wins); an older instant is ignored so a
-// slow sync task can never roll the panel back to stale advice.
-async function persistReadinessTip(
-  ctx: Ctx,
-  tip: ReadinessTip,
-): Promise<ReadinessTipPersistOutcome> {
-  const decision = decideReadinessTipSave(null, tip.readStartedAt);
-  if (decision === "ignore") return "ignored";
-  const db = ctx.db<typeof schema>();
-  const now = new Date();
-  const payload = JSON.stringify(tip);
-  const written = await db
-    .insert(schema.readinessTipCache)
-    .values({ id: 1, payload, sourceReadStartedAt: tip.readStartedAt, createdAt: now, updatedAt: now })
-    .onConflictDoUpdate({
-      target: schema.readinessTipCache.id,
-      set: { payload, sourceReadStartedAt: tip.readStartedAt, updatedAt: now },
-      setWhere: sql`excluded.source_read_started_at > ${schema.readinessTipCache.sourceReadStartedAt}`,
-    })
-    .returning({ id: schema.readinessTipCache.id });
-  if (written.length === 0) {
-    const existing = await loadReadinessTip(ctx);
-    if (existing && existing.readStartedAt === tip.readStartedAt) {
-      return JSON.stringify({ ...existing }) === payload ? "duplicate" : "conflict";
-    }
-    return "ignored";
-  }
-  ctx.invalidateQueries(["dashboard"]);
-  return "applied";
-}
-
 async function loadBodyMeasurements(
   ctx: Ctx,
   now: Date,
@@ -2913,20 +3178,177 @@ async function loadReceiptDeloadAdvisories(
   return entries;
 }
 
-// W4.2: derived sync task that carries 健康看板's readiness advice
-// into 训练记录 as a read-only tip. The task reads space-4's
-// published getDashboard action, takes its readinessAdvice field
-// verbatim (never recomputed, never edited), and saves it through the
-// saveReadinessTip callback exactly once after a successful read.
-// Version contract: BEFORE calling getDashboard on 健康看板, record
-// the current instant as readStartedAt, and stamp the payload with
-// that read-start instant — never the finish instant. The save
-// applies an atomic compare-and-write on readStartedAt, so a read
-// that started earlier can never overwrite a newer tip even when it
-// finishes later. A response with forbidden: true counts as a failed
-// read, not as an empty source: do not replace the last good tip
-// with an empty one. Do not invent advice, scores, or signal counts.
-const READINESS_TIP_SYNC_PROMPT = `Read today's training advice from the user's existing web artifact named 健康看板 (slug space-4). Use its published getDashboard action and take ONLY its readinessAdvice field — pass it through verbatim: tier, label, symbol, level, headline, status, score, confidence, signalCount, reasons, missingSignals. Never recompute readiness, never edit the advice, never invent a tier, score, or signal count. If readinessAdvice is null or missing, pass null (do not fabricate). Version contract: BEFORE you call getDashboard on 健康看板, record the current instant as readStartedAt, and stamp the payload with that read-start instant — the moment the source read began. Never stamp the finish instant. If the source cannot be read, or returns forbidden: true, do not replace the last good tip: report the failure and save nothing. Call the expected save action exactly once only after a successful source read.`;
+// --- W4.2: recovery tip (read-only H2.1 advice consumption) ---
+// The cached advice row is a CACHE of space-4's derived advice,
+// never a second readiness source: this artifact stores no health
+// raw values and computes no readiness. A stored payload is parsed
+// defensively — anything unparsable or failing the H2.1 contract
+// check reads as "no usable advice" (buildReadinessTip then shows
+// its honest 数据不足 fallback); a corrupt cache can never surface
+// as a tier, and the fallback never overwrites the stored row.
+async function loadStoredReadinessAdvice(ctx: Ctx): Promise<ReadinessAdviceInput | null> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const rows = await db
+      .select()
+      .from(schema.readinessTipSnapshot)
+      .where(eq(schema.readinessTipSnapshot.id, 1))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    const parsed: unknown = JSON.parse(row.payload);
+    if (validateReadinessAdvice(parsed) !== null) return null;
+    const advice = parsed as ReadinessAdviceInput;
+    return { ...advice, sourceUpdatedAt: row.sourceUpdatedAt.toISOString() };
+  } catch {
+    return null;
+  }
+}
+
+// Map the pure module's tip onto the wire shape (snake_case, the
+// dashboard's standing convention). Pass-through only.
+function readinessTipToResponse(tip: ReadinessTip): z.infer<typeof readinessTipResponse> {
+  return {
+    tier: tip.tier,
+    label: tip.label,
+    symbol: tip.symbol,
+    level: tip.level,
+    headline: tip.headline,
+    status: tip.status,
+    score: tip.score,
+    confidence: tip.confidence,
+    signal_count: tip.signalCount,
+    trigger: tip.trigger,
+    reasons: tip.reasons,
+    missing_signals: tip.missingSignals,
+    advice_date: tip.adviceDate,
+    source_updated_at: tip.sourceUpdatedAt,
+    read_only: true,
+    tip_version: tip.tipVersion,
+  };
+}
+
+// --- L1.1–L1.5: persistent sync state for the one external source ---
+// This artifact has exactly ONE external sync source: 健康看板's
+// readiness advice. "Partial success" therefore has a single-source
+// meaning here: when this source fails, the training body (workouts,
+// plan, sets — all local) is wholly unaffected and keeps working,
+// and the advice section keeps showing the last successful advice
+// with its success instant, labelled with the failed attempt —
+// never blanked, never passed off as fresh.
+export const READINESS_SYNC_SOURCE = "health_dashboard_readiness";
+// A running attempt with no callback for this long is a retryable
+// error (L1.2): the next read or refresh settles it as timed out.
+export const READINESS_SYNC_TIMEOUT_MS = 10 * 60_000;
+// L1.5 stale rule, on the DATA date (never the sync instant): the
+// advice is a daily America/Los_Angeles value, so once its data
+// date is no longer today in that frame its 24-hour cycle has
+// passed — a just-synced old advice is still stale, and a missing
+// data date stays unknown rather than borrowing a sync time.
+
+type ReadinessSyncRow = typeof schema.readinessTipSyncState.$inferSelect;
+
+async function loadReadinessSyncRow(ctx: Ctx): Promise<ReadinessSyncRow | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.readinessTipSyncState)
+    .where(eq(schema.readinessTipSyncState.source, READINESS_SYNC_SOURCE))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+// Settle a running attempt that never called back (≥10 minutes) as a
+// retryable error, guarded on the exact attempt so a callback racing
+// this transition is never clobbered. The last success instant and
+// the cached advice are untouched. Returns the current row.
+async function settleReadinessSyncTimeout(ctx: Ctx, nowMs: number): Promise<ReadinessSyncRow | null> {
+  const row = await loadReadinessSyncRow(ctx);
+  if (!row || row.status !== "running" || !row.lastAttemptAt) return row;
+  if (nowMs - row.lastAttemptAt.getTime() < READINESS_SYNC_TIMEOUT_MS) return row;
+  const db = ctx.db<typeof schema>();
+  const updated = await db
+    .update(schema.readinessTipSyncState)
+    .set({
+      status: "error",
+      resultMessage: null,
+      errorMessage: "同步任务 10 分钟内没有回报，已按超时处理，可以重试；上次成功的建议保留不变。",
+    })
+    .where(and(
+      eq(schema.readinessTipSyncState.source, READINESS_SYNC_SOURCE),
+      eq(schema.readinessTipSyncState.status, "running"),
+      row.attemptId
+        ? eq(schema.readinessTipSyncState.attemptId, row.attemptId)
+        : isNull(schema.readinessTipSyncState.attemptId),
+    ))
+    .returning();
+  return updated[0] ?? (await loadReadinessSyncRow(ctx));
+}
+
+// The dashboard's view of the sync state. No row = no sync evidence
+// at all (idle, both instants unknown) — a pre-0017 cache never gets
+// an invented attempt/success time. task_id goes to the owner only.
+function readinessSyncToResponse(
+  ctx: Ctx,
+  row: ReadinessSyncRow | null,
+  tip: ReadinessTip,
+  nowMs: number,
+): z.infer<typeof readinessSyncResponse> {
+  return {
+    source: READINESS_SYNC_SOURCE,
+    status: row?.status ?? "idle",
+    task_id: isOwner(ctx) ? (row?.taskId ?? null) : null,
+    last_attempt_at: row?.lastAttemptAt?.toISOString() ?? null,
+    last_success_at: row?.lastSuccessAt?.toISOString() ?? null,
+    result: row?.resultMessage ?? null,
+    error: row?.errorMessage ?? null,
+    stale: tip.adviceDate !== null && tip.adviceDate < laDateKey(new Date(nowMs)),
+  };
+}
+
+// Settle the CURRENT running attempt, guarded on attempt + running
+// so nothing else (a late task, a duplicate, a timeout race) can be
+// settled twice or overwrite a newer attempt's state. Success moves
+// last_success_at; error leaves it exactly as it was.
+function readinessSyncSettleStatement(
+  ctx: Ctx,
+  attemptId: string,
+  settle: { status: "success" | "error"; result: string | null; error: string | null; nowMs: number },
+) {
+  const db = ctx.db<typeof schema>();
+  return db
+    .update(schema.readinessTipSyncState)
+    .set({
+      status: settle.status,
+      resultMessage: settle.result,
+      errorMessage: settle.error,
+      ...(settle.status === "success" ? { lastSuccessAt: new Date(settle.nowMs) } : {}),
+    })
+    .where(and(
+      eq(schema.readinessTipSyncState.source, READINESS_SYNC_SOURCE),
+      eq(schema.readinessTipSyncState.status, "running"),
+      eq(schema.readinessTipSyncState.attemptId, attemptId),
+    ));
+}
+
+// The sync task refreshReadinessTip spawns: it reads the health
+// dashboard (space-4) through ITS published getDashboard action —
+// the same daemon-internal action channel the strength sync
+// travels in the other direction — and returns space-4's
+// readinessAdvice verbatim through saveReadinessTip. Version
+// contract (mirrors space-4's strength sync): readStartedAt is
+// recorded BEFORE the source read and becomes source_updated_at,
+// so an earlier-started read can never overwrite a newer cache
+// even when it finishes later. L1.3: the attempt id this refresh
+// claimed must come back verbatim on the callback — a callback
+// without it, or with another attempt's id, settles nothing and
+// writes nothing. A failed read also calls back (failure_reason),
+// so the attempt settles as a retryable error at once instead of
+// hanging until the 10-minute timeout; the last good cache is
+// preserved either way.
+function readinessTipSyncPrompt(attemptId: string): string {
+  return `Synchronize today's readiness training advice from the user's existing web artifact named 健康看板 (slug space-4) into 训练记录 (slug space-6). Treat 健康看板 as the only source for readiness: use its published getDashboard action (it takes no arguments) and take ONLY its readinessAdvice field plus its readiness.date. Never compute, estimate or adjust a readiness score, status, tier or advice yourself, and never take advice from any other field or artifact. BEFORE you call getDashboard on 健康看板, record the current instant as readStartedAt. Whatever happens, call the expected save action (saveReadinessTip) exactly once, and in that call ALWAYS pass attempt_id exactly as this string: ${attemptId} — copy it verbatim, never invent or alter it. If the read fails or the response has forbidden: true, pass advice: null, source_updated_at set to readStartedAt, and failure_reason "source_forbidden" (forbidden response) or "source_unavailable" (any other failure) — the save side preserves the last good cached advice and records this attempt as failed. If the read succeeds and readinessAdvice is present, pass it verbatim as advice, pass readiness.date as advice.date, and set source_updated_at to readStartedAt, with no failure_reason. If the read succeeds but readinessAdvice is null (no usable readiness, or a status-period day), pass advice: null with source_updated_at set to readStartedAt and no failure_reason — the save side treats a null advice as "no advice this read" and never overwrites the last good cache with it. Do not create a plausible advice when the source has none.`;
+}
 
 export const Actions = {
   getDashboard: defineAction({
@@ -2944,6 +3366,15 @@ export const Actions = {
       // that signal simply cannot fire; it is never defaulted or
       // invented server-side.
       readiness_score: z.number().min(0).max(10).optional(),
+      // W4.2 (additive, optional): an H2.1 readiness advice the
+      // caller already read from 健康看板 (space-4), for this read
+      // only — when present it takes precedence over the cached
+      // snapshot for the returned readiness_tip; when absent the
+      // cached snapshot (or its honest absence) is used. It is
+      // validated against the H2.1 contract before display and is
+      // never persisted by this read. Omitted by every existing
+      // caller.
+      readiness_advice: readinessAdviceInputSchema.optional(),
     }),
     response: dashboardResponse,
     async handler(ctx, args): Promise<z.infer<typeof dashboardResponse>> {
@@ -3060,6 +3491,28 @@ export const Actions = {
           receiptFields = { receipt: null, receipt_previous: [] };
         }
       }
+      // W4.2 + L1.1: the read-only recovery tip and its source's
+      // persistent sync state, feeding no training field. A running attempt
+      // past the 10-minute callback window settles here as a
+      // retryable timeout error (state row only — no training or
+      // advice row is touched), so a polling client sees the truth
+      // from stored state rather than guessing from elapsed time.
+      const readinessTip = buildReadinessTip(
+        args.readiness_advice
+          ? {
+              ...args.readiness_advice,
+              date: args.readiness_advice.date ?? null,
+              sourceUpdatedAt: args.readiness_advice.source_updated_at ?? null,
+            }
+          : await loadStoredReadinessAdvice(ctx),
+      );
+      const readinessSyncNowMs = Date.now();
+      const readinessSync = readinessSyncToResponse(
+        ctx,
+        await settleReadinessSyncTimeout(ctx, readinessSyncNowMs),
+        readinessTip,
+        readinessSyncNowMs,
+      );
       return {
         forbidden: false,
         active_workout: activeWorkout,
@@ -3074,13 +3527,249 @@ export const Actions = {
         muscle_map_version: MUSCLE_MAP_VERSION,
         ...(await loadBodyMeasurements(ctx, now)),
         deload_advisory: await loadDeloadAdvisories(ctx, args.readiness_score ?? null),
-        // W4.2 (additive): the read-only readiness tip synced from
-        // 健康看板; null when never synced — the start page then shows
-        // its honest data-insufficient state.
-        readiness_tip: await loadReadinessTip(ctx),
+        readiness_tip: readinessTipToResponse(readinessTip),
+        readiness_sync: readinessSync,
         ...(receiptFields ?? {}),
         ...(receiptAdviceFields ?? {}),
         ...(receiptDeloadFields ?? {}),
+      };
+    },
+  }),
+
+  saveReadinessTip: defineAction({
+    description: "Save the health dashboard sync task's H2.1 readiness advice into the one-row recovery-tip cache and settle its persistent sync attempt (owner or internal sync channel; returns no advice data).",
+    request: z.object({
+      // The H2.1 advice exactly as space-4's getDashboard returned
+      // it, or null when that read produced no advice (no usable
+      // readiness / status-period day): a null advice never
+      // overwrites the last good cache.
+      advice: readinessAdviceInputSchema.nullable(),
+      // The instant the source read began (stamped by the sync
+      // task before reading space-4) — the version the arbitration
+      // orders by, never the callback instant.
+      source_updated_at: z.string().datetime(),
+      // L1.3 (additive): the attempt id refreshReadinessTip claimed
+      // for this task, copied back verbatim. Optional in the schema
+      // only so a pre-L1 callback still parses; a missing or
+      // non-current id is ignored whole (see the handler).
+      attempt_id: z.string().min(1).max(128).optional(),
+      // L1.1 (additive): a failed source read calls back with this
+      // fixed category (never raw error text) so the attempt settles
+      // as a retryable error instead of hanging until the timeout.
+      failure_reason: z.enum(["source_forbidden", "source_unavailable"]).optional(),
+    }),
+    response: saveReadinessTipResponse,
+    async handler(ctx, args): Promise<z.infer<typeof saveReadinessTipResponse>> {
+      // Pipeline entry point only (mirrors space-4's save
+      // callbacks): the owner's own spawned sync task returns
+      // through the daemon's internal channel with no browser
+      // viewer, so this action uses the same isOwnerOrSyncChannel
+      // gate as getDashboard's read. It returns NO advice or
+      // training data, and it writes nothing but the one-row tip
+      // cache and that source's sync-state row — no workout, plan
+      // or set row is reachable from here, and every browser-facing
+      // write keeps its strict owner-only gate. The L0.1 exception
+      // is not widened: a present non-owner viewer is still refused,
+      // with zero writes.
+      if (!isOwnerOrSyncChannel(ctx)) {
+        return { ok: false, forbidden: true, outcome: "forbidden" };
+      }
+      const nowMs = Date.now();
+      const db = ctx.db<typeof schema>();
+      // A callback arriving past the 10-minute window finds its
+      // attempt already settled as a timeout below — late data
+      // never resurrects a settled attempt.
+      const state = await settleReadinessSyncTimeout(ctx, nowMs);
+      // L1.3 attempt binding: only the CURRENT attempt's callback
+      // may write or settle anything. A missing id (a pre-L1 task),
+      // another attempt's id, or no state row at all is ignored
+      // with zero writes — it cannot settle the running attempt,
+      // cannot bypass the source-version guard, and a late old task
+      // can neither overwrite a newer advice nor move any state time.
+      if (!args.attempt_id || !state || state.attemptId !== args.attempt_id) {
+        return { ok: true, forbidden: false, outcome: "ignored" };
+      }
+      const attemptId = args.attempt_id;
+      const incomingMs = Date.parse(args.source_updated_at);
+      // A present advice must pass the same H2.1 contract check
+      // the read path applies — an unfaithful payload is never
+      // stored, so it can never be displayed later either.
+      const adviceValid = args.advice === null || validateReadinessAdvice(args.advice) === null;
+      const incomingPayload = args.advice !== null && adviceValid ? JSON.stringify(args.advice) : null;
+      const storedRows = await db
+        .select()
+        .from(schema.readinessTipSnapshot)
+        .where(eq(schema.readinessTipSnapshot.id, 1))
+        .limit(1);
+      const stored = storedRows[0];
+      if (state.status !== "running") {
+        // Idempotent re-delivery of an already-settled attempt: the
+        // exact advice it applied reads as "duplicate", anything
+        // else is ignored. Either way zero writes — in particular
+        // last_success_at never moves on a re-delivery.
+        const duplicate = state.status === "success" && incomingPayload !== null && stored != null
+          && stored.sourceUpdatedAt.getTime() === incomingMs && stored.payload === incomingPayload;
+        return { ok: true, forbidden: false, outcome: duplicate ? "duplicate" : "ignored" };
+      }
+      const settleError = async (error: string) => {
+        await readinessSyncSettleStatement(ctx, attemptId, { status: "error", result: null, error, nowMs });
+        ctx.invalidateQueries();
+      };
+      if (args.failure_reason) {
+        await settleError(args.failure_reason === "source_forbidden"
+          ? "健康看板拒绝了本次读取，可以稍后重试；上次成功的建议保留不变。"
+          : "本次没能读到健康看板，可以稍后重试；上次成功的建议保留不变。");
+        return { ok: true, forbidden: false, outcome: "ignored" };
+      }
+      if (Number.isNaN(incomingMs) || !adviceValid) {
+        await settleError("同步回报的内容未通过校验，未采用；上次成功的建议保留不变。");
+        return { ok: false, forbidden: false, outcome: "ignored" };
+      }
+      if (incomingPayload === null) {
+        // The read worked but the source had no advice (no usable
+        // readiness / status-period day). Not a success — nothing
+        // was applied — and the last good advice stays on screen.
+        await settleError("健康看板本次没有可用的准备度建议；上次成功的建议保留不变。");
+        return { ok: true, forbidden: false, outcome: "ignored" };
+      }
+      const outcome = decideReadinessTipSave({
+        storedSourceUpdatedAtMs: stored ? stored.sourceUpdatedAt.getTime() : null,
+        storedPayload: stored ? stored.payload : null,
+        incomingSourceUpdatedAtMs: incomingMs,
+        incomingPayload,
+      });
+      if (outcome === "applied") {
+        // Cache write + attempt settlement in ONE atomic batch. The
+        // cache statement re-checks the source-version guard inside
+        // the write itself (only a strictly newer read replaces the
+        // row), so no interleaving can land an older advice.
+        await db.batch([
+          db.run(sql`
+            INSERT INTO readiness_tip_snapshot (id, payload, source_updated_at, created_at, updated_at)
+            VALUES (1, ${incomingPayload}, ${incomingMs}, ${nowMs}, ${nowMs})
+            ON CONFLICT(id) DO UPDATE SET
+              payload = excluded.payload,
+              source_updated_at = excluded.source_updated_at,
+              updated_at = excluded.updated_at
+            WHERE readiness_tip_snapshot.source_updated_at < excluded.source_updated_at
+          `),
+          readinessSyncSettleStatement(ctx, attemptId, {
+            status: "success",
+            result: "已同步健康看板的准备度建议。",
+            error: null,
+            nowMs,
+          }),
+        ]);
+        ctx.invalidateQueries();
+      } else if (outcome === "duplicate") {
+        // Same source version, identical advice: the source was
+        // re-read and confirmed current, so this attempt succeeds
+        // and last_success_at moves — the cache row is untouched.
+        await readinessSyncSettleStatement(ctx, attemptId, {
+          status: "success",
+          result: "健康看板的建议与已保存的同一版本一致，已确认最新。",
+          error: null,
+          nowMs,
+        });
+        ctx.invalidateQueries();
+      } else if (outcome === "conflict") {
+        await settleError("同一读取版本出现了不同的建议内容，未采用本次回报；上次成功的建议保留不变。");
+      } else {
+        await settleError("本次读取的版本旧于已保存的建议，未采用；上次成功的建议保留不变。");
+      }
+      return { ok: true, forbidden: false, outcome };
+    },
+  }),
+
+  refreshReadinessTip: defineAction({
+    description: "Start (or reuse the running) sync task that reads the health dashboard's H2.1 readiness advice into the recovery-tip cache, recording its persistent attempt state (owner or internal sync channel; returns acceptance only).",
+    request: z.object({}),
+    response: refreshReadinessTipResponse,
+    async handler(ctx): Promise<z.infer<typeof refreshReadinessTipResponse>> {
+      // Same pipeline-entry gate as saveReadinessTip (see there):
+      // the owner's button and a future artifact-owned schedule
+      // both enter here; the action returns no data, only whether
+      // a sync task was accepted. The task id itself goes to the
+      // owner alone.
+      if (!isOwnerOrSyncChannel(ctx)) {
+        return { forbidden: true, accepted: false, task_id: null, message: "无权同步恢复提示。" };
+      }
+      const nowMs = Date.now();
+      const db = ctx.db<typeof schema>();
+      await db
+        .insert(schema.readinessTipSyncState)
+        .values({ source: READINESS_SYNC_SOURCE, status: "idle" })
+        .onConflictDoNothing();
+      const reuse = (row: ReadinessSyncRow | null) => ({
+        forbidden: false,
+        accepted: true,
+        task_id: isOwner(ctx) ? (row?.taskId ?? null) : null,
+        message: "恢复提示同步已在进行，完成后这里会自动更新。",
+      });
+      const current = await settleReadinessSyncTimeout(ctx, nowMs);
+      // L1.3: a fresh running attempt is the ONLY task for this
+      // source — a double tap (or any repeat click) reuses it,
+      // spawning nothing and moving no attempt time.
+      if (current?.status === "running") return reuse(current);
+      const attemptId = crypto.randomUUID();
+      // Claim the attempt atomically: the update lands only while
+      // the source is not running, so two concurrent refreshes can
+      // never both claim — the loser re-reads and reuses the winner.
+      // last_success_at is not in the set: a new attempt never
+      // erases the last success.
+      const claimed = await db
+        .update(schema.readinessTipSyncState)
+        .set({
+          status: "running",
+          taskId: null,
+          attemptId,
+          lastAttemptAt: new Date(nowMs),
+          resultMessage: null,
+          errorMessage: null,
+        })
+        .where(and(
+          eq(schema.readinessTipSyncState.source, READINESS_SYNC_SOURCE),
+          ne(schema.readinessTipSyncState.status, "running"),
+        ))
+        .returning();
+      if (!claimed[0]) return reuse(await loadReadinessSyncRow(ctx));
+      let taskId: string | null = null;
+      try {
+        const task = await ctx.agent.spawnTask(readinessTipSyncPrompt(attemptId), {
+          expectsAction: "saveReadinessTip",
+          dedupeKey: `readiness-tip-sync-${attemptId}`,
+        });
+        if (task.ok) taskId = task.taskId;
+      } catch {
+        taskId = null;
+      }
+      if (!taskId) {
+        // Spawn failure settles THIS attempt as a retryable error
+        // (fixed sentence, never the raw exception); the last
+        // success and its advice stay exactly as they were.
+        await readinessSyncSettleStatement(ctx, attemptId, {
+          status: "error",
+          result: null,
+          error: "没能启动同步任务，可以稍后重试；上次成功的建议保留不变。",
+          nowMs: Date.now(),
+        });
+        ctx.invalidateQueries();
+        return { forbidden: false, accepted: false, task_id: null, message: "没能启动恢复提示同步，请稍后再试。" };
+      }
+      await db
+        .update(schema.readinessTipSyncState)
+        .set({ taskId })
+        .where(and(
+          eq(schema.readinessTipSyncState.source, READINESS_SYNC_SOURCE),
+          eq(schema.readinessTipSyncState.status, "running"),
+          eq(schema.readinessTipSyncState.attemptId, attemptId),
+        ));
+      ctx.invalidateQueries();
+      return {
+        forbidden: false,
+        accepted: true,
+        task_id: isOwner(ctx) ? taskId : null,
+        message: "已开始同步健康看板的今日建议，完成后这里会自动更新。",
       };
     },
   }),
@@ -3092,6 +3781,17 @@ export const Actions = {
     async handler(ctx, args): Promise<z.infer<typeof startResponse>> {
       if (!isOwner(ctx)) {
         return { forbidden: true, workout: null };
+      }
+      // W-HOMEB-RETIRE-001: the retired Home B routine has no plan
+      // template anymore — refuse the start with a readable error
+      // instead of building a session from an empty fallback.
+      // W-SHOULDER-MERGE-001: same for the retired shoulder day,
+      // with its own message.
+      if (!isPlanTemplateKey(args.routine)) {
+        if (args.routine === "shoulder") {
+          throw new SafeActionError("肩日已并入推日 / 拉日（只做三分化），请刷新页面后重新开始");
+        }
+        throw new SafeActionError("在家 B · 单板已下线，雪下训练请到滑雪 app 记录");
       }
       const db = ctx.db<typeof schema>();
       // W-START-001: only a READY active short-circuits a start. An
@@ -3117,16 +3817,9 @@ export const Actions = {
       // initializing = 1 and stays invisible/unwritable (getDashboard
       // and every mutation exclude initializing rows) until the
       // single conditional UPDATE at the end flips it ready.
-      // W4.1: the session binds the template version at
-      // creation — the version stamp travels on the workout row so
-      // history always knows which template built it. Read before
-      // the sets are created; a concurrent save landing between the
-      // read and the insert can only make the stamp trail the very
-      // latest template by one save, never corrupt the snapshot.
-      const templateVersion = await readLivePlanVersion(ctx);
       const inserted = await db
         .insert(schema.workouts)
-        .values({ routine: args.routine, unit: args.unit, initializing: 1, planVersion: templateVersion })
+        .values({ routine: args.routine, unit: args.unit, initializing: 1 })
         .returning({ id: schema.workouts.id });
       const workoutId = inserted[0]?.id;
       if (!workoutId) throw new SafeActionError("未能开始训练");
@@ -3162,6 +3855,20 @@ export const Actions = {
       await ensurePlanSeeded(ctx);
       const templates = await loadPlanTemplates(ctx);
       const template = templates[args.routine];
+      // W4.1: bind this session to the template version it is built
+      // from — the version is stamped onto the workout row below
+      // (with the ready flip) and every set carries its own snapshot
+      // of the exercise's name / target / rest from THIS version.
+      const currentRows = await loadCurrentVersionRows(ctx);
+      const templateVersion = Math.max(
+        currentVersionOf(currentRows.exercises),
+        currentVersionOf(currentRows.schedule),
+      );
+      const snapshotByKey = new Map(
+        currentRows.exercises
+          .filter((row) => row.routine === args.routine)
+          .map((row) => [row.exerciseKey, bindSetSnapshot(row, templateVersion)] as const),
+      );
       // W3.2: the prefill verdict comes from the single server
       // progression engine, fed with the exercise's two most recent
       // sessions (the W1-CONSISTENCY-001 window) including their
@@ -3205,23 +3912,31 @@ export const Actions = {
             suggestedWeight = advice.suggestedWeight;
             suggestedReps = prior ? prior.reps : null;
           }
+          // W4.1: the set's name / target / rest come from the
+          // build-time snapshot binding (bindSetSnapshot over the
+          // template rows as read above), never re-read later.
+          const snapshot = snapshotByKey.get(exercise.key);
           return {
             workoutId,
             exerciseKey: exercise.key,
-            // W4.1: the name, target and planned default rest are a
-            // snapshot of the template AT CREATION. Later template
-            // edits create a new version and never touch these rows,
-            // so history renders what was actually planned.
-            exerciseName: exercise.name,
+            exerciseName: snapshot?.exerciseName ?? exercise.name,
             setNumber: index + 1,
-            targetReps: exercise.target,
-            restSeconds: exercise.restSeconds,
+            targetReps: snapshot?.targetReps ?? exercise.target,
+            restSeconds: snapshot?.restSeconds ?? null,
             weight: suggestedWeight,
             reps: suggestedReps,
           };
         });
       });
       await db.insert(schema.workoutSets).values(values);
+      // W4.1: stamp the template version onto the (still
+      // initializing) workout row — the binding is part of the
+      // build, so it lands before the ready flip and is reclaimed
+      // with the row if this start fails.
+      await db
+        .update(schema.workouts)
+        .set({ planVersion: templateVersion })
+        .where(and(eq(schema.workouts.id, workoutId), eq(schema.workouts.initializing, 1)));
 
       // W-START-001 full arbitration, run after the prefill sets are
       // in and BEFORE this workout becomes ready. Every iteration
@@ -3517,11 +4232,11 @@ export const Actions = {
       // initializing workout gains no sets. RETURNING is the verdict:
       // zero rows, zero inserted.
       const insertedRows = await db.all(sql`
-        INSERT INTO workout_sets (workout_id, exercise_key, exercise_name, set_number, target_reps, rest_seconds, weight, reps, completed, created_at, updated_at)
-        SELECT id, ${previous.exerciseKey}, ${previous.exerciseName}, ${previous.setNumber + 1}, ${previous.targetReps}, ${previous.restSeconds}, ${previous.weight}, NULL, 0, ${nowMs}, ${nowMs}
+        INSERT INTO workout_sets (workout_id, exercise_key, exercise_name, set_number, target_reps, weight, reps, completed, created_at, updated_at, rest_seconds)
+        SELECT id, ${previous.exerciseKey}, ${previous.exerciseName}, ${previous.setNumber + 1}, ${previous.targetReps}, ${previous.weight}, NULL, 0, ${nowMs}, ${nowMs}, ${previous.restSeconds ?? null}
         FROM workouts
         WHERE id = ${args.workout_id} AND completed_at IS NULL AND initializing = 0
-        RETURNING id, workout_id, exercise_key, exercise_name, set_number, target_reps, rest_seconds, weight, reps, rir, completed
+        RETURNING id, workout_id, exercise_key, exercise_name, set_number, target_reps, weight, reps, rir, rest_seconds, completed
       `);
       const row = insertedRows[0] as
         | {
@@ -3531,10 +4246,10 @@ export const Actions = {
             exercise_name: string;
             set_number: number;
             target_reps: string;
-            rest_seconds: number | null;
             weight: number | null;
             reps: number | null;
             rir: number | null;
+            rest_seconds: number | null;
             completed: number;
           }
         | undefined;
@@ -3549,13 +4264,12 @@ export const Actions = {
           exercise_name: row.exercise_name,
           set_number: row.set_number,
           target_reps: row.target_reps,
-          // W4.1: an added set inherits the session snapshot of the
-          // exercise it copies.
-          rest_seconds: row.rest_seconds,
           weight: row.weight,
           reps: row.reps,
           // W3.1: a freshly added set has no RIR recorded yet.
           rir: row.rir,
+          // W4.1: carried from the previous set's own snapshot.
+          rest_seconds: row.rest_seconds ?? null,
           completed: row.completed === 1,
         },
       };
@@ -3610,6 +4324,18 @@ export const Actions = {
         )
         .returning({ id: schema.workouts.id });
       if (updated.length === 0) return { ok: false, forbidden: false };
+      // ROTATION-001: a completed workout is the queue's completion
+      // evidence — record it against the rotation cycle (a no-op
+      // in week mode, or when this routine closes no open step).
+      const completedRows = await db
+        .select({ routine: schema.workouts.routine })
+        .from(schema.workouts)
+        .where(eq(schema.workouts.id, args.workout_id))
+        .limit(1);
+      const completedRoutine = completedRows[0]?.routine;
+      if (completedRoutine) {
+        await recordWorkoutForRotation(ctx, completedRoutine, args.workout_id, completion.completedAt);
+      }
       ctx.invalidateQueries();
       return { ok: true, forbidden: false };
     },
@@ -3682,17 +4408,26 @@ export const Actions = {
       let scheduleRows: (typeof schema.planSchedule.$inferSelect)[] = [];
       let dailyRows: (typeof schema.planDailyItems.$inferSelect)[] = [];
       let conflicts: z.infer<typeof planConflictResponse>[] = [];
-      // W4.1: the template version registry, read inside the same
-      // bracket so the list always belongs to the plan above.
-      let versionRows: { version: number; createdAt: Date; note: string }[] = [];
+      // W4.1: the template version list rides the same bracket —
+      // updatePlan writes the registry row in the same batch that
+      // bumps the token, so a bracketed read can never pair one
+      // version's rows with another version's registry.
+      let versionList: z.infer<typeof planVersionEntryResponse>[] = [];
       let consistent = false;
       for (let attempt = 0; attempt < PLAN_READ_MAX_ATTEMPTS; attempt++) {
         const versionBefore = await readPlanVersion(ctx);
-        templates = await loadPlanTemplates(ctx);
+        // W4.1: the attempt's single plan_exercises read feeds both
+        // the templates and the version list's live counts.
+        const exerciseRows = await db
+          .select()
+          .from(schema.planExercises)
+          .orderBy(asc(schema.planExercises.sortOrder), asc(schema.planExercises.id));
+        templates = planTemplatesFromRows(exerciseRows);
         scheduleRows = await db
           .select()
           .from(schema.planSchedule)
           .orderBy(asc(schema.planSchedule.dayIndex));
+        versionList = await loadPlanVersionList(ctx, exerciseRows, scheduleRows);
         dailyRows = await db
           .select()
           .from(schema.planDailyItems)
@@ -3705,20 +4440,6 @@ export const Actions = {
         // version as the routines above. The bracket's version is
         // stamped onto the conflict entries for decision binding.
         conflicts = await loadPlanConflicts(ctx, versionBefore);
-        try {
-          versionRows = await db
-            .select({
-              version: schema.planVersions.version,
-              createdAt: schema.planVersions.createdAt,
-              note: schema.planVersions.note,
-            })
-            .from(schema.planVersions)
-            .orderBy(desc(schema.planVersions.version));
-        } catch {
-          // Pre-0012 database: no registry table yet — the response
-          // simply omits the version list.
-          versionRows = [];
-        }
         const versionAfter = await readPlanVersion(ctx);
         if (versionBefore === versionAfter) {
           consistent = true;
@@ -3744,7 +4465,8 @@ export const Actions = {
         .select()
         .from(schema.dailyCompletions)
         .where(eq(schema.dailyCompletions.dateKey, dateKey));
-      const liveVersion = versionRows.length > 0 ? versionRows[0].version : 0;
+      const currentTemplateVersion =
+        versionList.find((entry) => entry.is_current)?.version ?? scheduleRows[0]?.planVersion ?? 1;
       // W6.1 (additive): planned weekly muscle-group coverage,
       // computed from the SAME bracketed templates + schedule rows
       // returned below — weekly sessions per routine are the count
@@ -3757,7 +4479,7 @@ export const Actions = {
         weeklySessions[row.routineCode] = (weeklySessions[row.routineCode] ?? 0) + 1;
       }
       const coverageExercises: PlanCoverageExerciseInput[] = [];
-      for (const routine of ROUTINE_KEYS) {
+      for (const routine of PLAN_TEMPLATE_KEYS) {
         for (const exercise of templates[routine]) {
           coverageExercises.push({
             routine,
@@ -3773,9 +4495,30 @@ export const Actions = {
         muscleMap: MUSCLE_MAP,
         muscleGroups: MUSCLE_GROUPS,
       });
+      // ROTATION-001 (additive): the scheduling mode + queue view.
+      // Read after the bracketed plan read; the rotation meta is
+      // not part of the template version, so it cannot mix plan
+      // versions — it only ever describes the queue itself.
+      const rotationData = await loadRotation(ctx);
+      const rotationView = buildRotationView(rotationData.sequence, rotationData.state);
       return {
         forbidden: false,
-        routines: ROUTINE_KEYS.map((routine) => ({ routine, exercises: templates[routine] })),
+        routines: PLAN_TEMPLATE_KEYS.map((routine) => ({
+          routine,
+          exercises: templates[routine].map((exercise) => ({
+            key: exercise.key,
+            name: exercise.name,
+            sets: exercise.sets,
+            target: exercise.target,
+            // W4.1 additive-field convention (same as the conflict
+            // fields above): unit / rest_seconds appear ONLY when
+            // they differ from the defaults (lb / no per-exercise
+            // rest), so a plan that never touched them reads back
+            // byte-identical to the pre-W4.1 shape.
+            ...(exercise.unit !== "lb" ? { unit: exercise.unit } : {}),
+            ...(exercise.rest !== null ? { rest_seconds: exercise.rest } : {}),
+          })),
+        })),
         schedule: scheduleRows.map((row) => ({
           day_index: row.dayIndex,
           routine_code: row.routineCode,
@@ -3784,30 +4527,8 @@ export const Actions = {
         daily_items: dailyRows.map((row) => ({ key: row.itemKey, title: row.title, detail: row.detail })),
         daily_date: dateKey,
         daily_done: doneRows.filter((row) => row.done === 1).map((row) => row.itemKey),
-        // No unconfirmed conflict → both fields omitted, so the
-        // response is byte-for-byte the pre-fix shape.
-        ...(conflicts.length > 0 ? { conflicts, conflict_count: conflicts.length } : {}),
-        // W4.1 (additive): the live template version plus the full
-        // registry (newest first, current/read-only marked). A
-        // pre-0012 database returns plan_version 0 and an empty list.
-        plan_version: liveVersion,
-        plan_versions: buildVersionList(
-          versionRows.map((row) => ({
-            version: row.version,
-            createdAt: row.createdAt,
-            note: row.note,
-          })),
-          liveVersion,
-        ).map((entry) => ({
-          version: entry.version,
-          created_at: entry.createdAt instanceof Date ? entry.createdAt.toISOString() : String(entry.createdAt),
-          note: entry.note,
-          current: entry.current,
-        })),
-        // W6.1 (additive): the planned weekly muscle-group coverage
-        // computed above, serialized to the snake_case response
-        // shape. Omitted nowhere on success — it rides the same
-        // bracketed read as the plan body.
+        template_version: currentTemplateVersion,
+        versions: versionList,
         plan_coverage: {
           muscles: coverage.muscles.map((entry) => ({
             muscle: entry.muscle,
@@ -3821,6 +4542,25 @@ export const Actions = {
           unmapped_exercises: coverage.unmappedExercises,
           uncovered_count: coverage.uncoveredCount,
           coverage_version: coverage.coverageVersion,
+        },
+        // No unconfirmed conflict → both fields omitted, so the
+        // response is byte-for-byte the pre-fix shape.
+        ...(conflicts.length > 0 ? { conflicts, conflict_count: conflicts.length } : {}),
+        schedule_mode: rotationData.mode,
+        rotation: {
+          sequence: rotationView.steps.map((step) => step.code),
+          cycle: rotationView.cycle,
+          starts_on: rotationView.startsOn,
+          next_code: rotationView.nextCode,
+          steps: rotationView.steps.map((step) => ({
+            index: step.index,
+            code: step.code,
+            done: step.done,
+            done_date: step.doneDate,
+          })),
+          cycle_complete: rotationView.cycleComplete,
+          last_cycle_completed_on: rotationView.lastCycleCompletedOn,
+          version: rotationView.version,
         },
       };
     },
@@ -3838,10 +4578,11 @@ export const Actions = {
               name: z.string(),
               sets: z.number(),
               target: z.string(),
-              // W4.1 (additive, optional): per-exercise unit and
-              // default rest seconds. Absent = unit "lb", no custom
-              // rest default.
-              unit: z.enum(["lb", "kg"]).optional(),
+              // W4.1 (additive, optional): the exercise's unit and
+              // default rest (seconds). Omitted = keep the stored
+              // value for that exercise (older payloads stay valid);
+              // rest_seconds null = clear the per-exercise default.
+              unit: unitSchema.optional(),
               rest_seconds: z.number().nullable().optional(),
             }),
           ),
@@ -3880,95 +4621,283 @@ export const Actions = {
       // batch — so the token and the tables can never drift apart,
       // which is what makes getPlan's bracketed version check sound.
       //
-      // W4.1 (template versioning): the batch is extended with the
-      // archive step. Before the live tables are replaced, the
-      // outgoing rows are cloned verbatim into plan_exercise_history
-      // / plan_schedule_history stamped with the old version; the
-      // new rows are stamped with the new version and one
-      // plan_versions row registers it. The pure plan-versioning
-      // module computes the whole migration — this handler only
-      // executes it. History tables are append-only: no later save
-      // ever edits them, so an old template's names and targets
-      // survive any later rename.
-      try {
-        const [liveExercises, liveSchedule, liveVersion] = await Promise.all([
-          db.select().from(schema.planExercises),
-          db.select().from(schema.planSchedule),
-          readLivePlanVersion(ctx),
-        ]);
-        const migration = computeVersionMigration({
-          oldVersion: liveVersion,
-          oldExercises: liveExercises.map((row) => ({
-            routine: row.routine,
-            sortOrder: row.sortOrder,
-            exerciseKey: row.exerciseKey,
-            exerciseName: row.exerciseName,
-            sets: row.sets,
-            targetReps: row.targetReps,
-            unit: normalizePlanUnit(row.unit),
-            restSeconds: row.restSeconds,
-          })),
-          oldSchedule: liveSchedule.map((row) => ({
-            dayIndex: row.dayIndex,
-            routineCode: row.routineCode,
-            note: row.note,
-          })),
-          newExercises: args.routines.flatMap((entry) =>
-            entry.exercises.map((exercise, index) => ({
+      // W4.1 (template versioning): the replace is a VERSION
+      // TRANSITION (planVersionTransition in plan-versioning.ts).
+      // The batch first clones the pre-edit live rows verbatim into
+      // the history tables — the old version stays readable forever
+      // and is never written again — then lands the submitted rows
+      // stamped with the NEW version number, plus the plan_versions
+      // registry row for it. All of it is the same one batch: a
+      // failed save archives nothing and creates no version. An
+      // exercise whose unit / rest_seconds the payload omits keeps
+      // its stored value (matched by routine + key); a brand-new
+      // exercise defaults to lb / no per-exercise rest.
+      //
+      // The pre-edit rows are read as two raw SQL snapshots (the
+      // db.all idiom updateSet / addSet already use), NOT through
+      // the select-builder path getPlan brackets: a save must never
+      // widen the read surface a concurrent bracketed read has to
+      // defend, and correctness here comes from the atomic batch
+      // below, not from the read — a rival save landing between
+      // this read and the batch simply means this transition
+      // archives the rows it saw, while the stored plan still ends
+      // up exactly one of the submitted plans (batches cannot
+      // interleave).
+      const rawExercises = (await db.all(sql`
+        SELECT id, routine, sort_order, exercise_key, exercise_name, sets, target_reps, unit, rest_seconds, plan_version
+        FROM plan_exercises
+        ORDER BY sort_order ASC, id ASC
+      `)) as {
+        id: number;
+        routine: string;
+        sort_order: number;
+        exercise_key: string;
+        exercise_name: string;
+        sets: number;
+        target_reps: string;
+        unit: "lb" | "kg";
+        rest_seconds: number | null;
+        plan_version: number;
+      }[];
+      const rawSchedule = (await db.all(sql`
+        SELECT id, day_index, routine_code, note, plan_version
+        FROM plan_schedule
+        ORDER BY day_index ASC
+      `)) as {
+        id: number;
+        day_index: number;
+        routine_code: string;
+        note: string;
+        plan_version: number;
+      }[];
+      const currentExercises: PlanExerciseVersionRow[] = rawExercises.map((row) => ({
+        routine: row.routine,
+        sortOrder: row.sort_order,
+        exerciseKey: row.exercise_key,
+        exerciseName: row.exercise_name,
+        sets: row.sets,
+        targetReps: row.target_reps,
+        unit: row.unit,
+        restSeconds: row.rest_seconds ?? null,
+        planVersion: row.plan_version,
+      }));
+      const currentSchedule: PlanScheduleVersionRow[] = rawSchedule.map((row) => ({
+        dayIndex: row.day_index,
+        routineCode: row.routine_code,
+        note: row.note,
+        planVersion: row.plan_version,
+      }));
+      const currentByKey = new Map(
+        currentExercises.map((row) => [`${row.routine}\n${row.exerciseKey}`, row]),
+      );
+      const now = new Date();
+      const transition = planVersionTransition({
+        currentExercises,
+        currentSchedule,
+        nextExercises: args.routines.flatMap((entry) =>
+          entry.exercises.map((exercise, index) => {
+            const stored = currentByKey.get(`${entry.routine}\n${exercise.key}`);
+            return {
               routine: entry.routine,
               sortOrder: index,
               exerciseKey: exercise.key,
               exerciseName: exercise.name.trim(),
               sets: exercise.sets,
               targetReps: exercise.target.trim(),
-              unit: normalizePlanUnit(exercise.unit),
-              restSeconds: normalizeRestSeconds(exercise.rest_seconds ?? null),
-            })),
-          ),
-          newSchedule: args.schedule.map((entry) => ({
-            dayIndex: entry.day_index,
-            routineCode: entry.routine_code,
-            note: entry.note,
-          })),
-          createdAt: new Date(),
-          note: "",
-        });
-        const statements: BatchItem[] = [];
-        if (migration.exerciseHistory.length > 0) {
-          statements.push(db.insert(schema.planExerciseHistory).values(migration.exerciseHistory));
-        }
-        if (migration.scheduleHistory.length > 0) {
-          statements.push(db.insert(schema.planScheduleHistory).values(migration.scheduleHistory));
-        }
-        statements.push(
-          db.delete(schema.planExercises),
-          db.delete(schema.planSchedule),
-          db.delete(schema.planDailyItems),
-          db.insert(schema.planExercises).values(migration.stamped.exercises),
-          db.insert(schema.planSchedule).values(migration.stamped.schedule),
-          db.insert(schema.planDailyItems).values(
-            args.daily_items.map((item, index) => ({
-              itemKey: item.key,
-              title: item.title.trim(),
-              detail: item.detail,
-              sortOrder: index,
-            })),
-          ),
-          db.insert(schema.planVersions).values({
-            version: migration.stamped.version,
-            createdAt: migration.stamped.versionRow.createdAt,
-            note: migration.stamped.versionRow.note,
+              unit: exercise.unit ?? stored?.unit ?? "lb",
+              restSeconds:
+                exercise.rest_seconds === undefined
+                  ? stored?.restSeconds ?? null
+                  : exercise.rest_seconds,
+              // Stamped by the transition's clone; the value here is
+              // replaced, never read.
+              planVersion: 0,
+            } satisfies PlanExerciseVersionRow;
           }),
-          db.insert(schema.planMeta).values({ key: PLAN_META_SEEDED_KEY, value: "1" }).onConflictDoNothing(),
-          planVersionIncrement(db),
+        ),
+        nextSchedule: args.schedule.map((entry) => ({
+          dayIndex: entry.day_index,
+          routineCode: entry.routine_code,
+          note: entry.note,
+          planVersion: 0,
+        })),
+        archivedAtMs: now.getTime(),
+      });
+      const statements: BatchItem<"sqlite">[] = [];
+      if (transition.archiveExercises.length > 0) {
+        statements.push(
+          db.insert(schema.planExerciseHistory).values(
+            transition.archiveExercises.map((row, index) => ({
+              // The transition preserves input order, so archive
+              // row i is raw row i — its live id is the source id.
+              sourceId: rawExercises[index]?.id ?? 0,
+              routine: row.routine,
+              sortOrder: row.sortOrder,
+              exerciseKey: row.exerciseKey,
+              exerciseName: row.exerciseName,
+              sets: row.sets,
+              targetReps: row.targetReps,
+              unit: row.unit,
+              restSeconds: row.restSeconds,
+              planVersion: row.planVersion,
+              archivedAt: new Date(row.archivedAtMs),
+            })),
+          ),
         );
-        await db.batch(statements);
+      }
+      if (transition.archiveSchedule.length > 0) {
+        statements.push(
+          db.insert(schema.planScheduleHistory).values(
+            transition.archiveSchedule.map((row, index) => ({
+              sourceId: rawSchedule[index]?.id ?? 0,
+              dayIndex: row.dayIndex,
+              routineCode: row.routineCode,
+              note: row.note,
+              planVersion: row.planVersion,
+              archivedAt: new Date(row.archivedAtMs),
+            })),
+          ),
+        );
+      }
+      statements.push(
+        db.delete(schema.planExercises),
+        db.delete(schema.planSchedule),
+        db.delete(schema.planDailyItems),
+        db.insert(schema.planExercises).values(
+          transition.liveExercises.map((row) => ({
+            routine: row.routine,
+            sortOrder: row.sortOrder,
+            exerciseKey: row.exerciseKey,
+            exerciseName: row.exerciseName,
+            sets: row.sets,
+            targetReps: row.targetReps,
+            unit: row.unit,
+            restSeconds: row.restSeconds,
+            planVersion: row.planVersion,
+          })),
+        ),
+        db.insert(schema.planSchedule).values(
+          transition.liveSchedule.map((row) => ({
+            dayIndex: row.dayIndex,
+            routineCode: row.routineCode,
+            note: row.note,
+            planVersion: row.planVersion,
+          })),
+        ),
+        db.insert(schema.planDailyItems).values(
+          args.daily_items.map((item, index) => ({
+            itemKey: item.key,
+            title: item.title.trim(),
+            detail: item.detail,
+            sortOrder: index,
+          })),
+        ),
+        db
+          .insert(schema.planVersions)
+          .values({ version: transition.version, createdAt: now, note: "" })
+          .onConflictDoNothing(),
+        db.insert(schema.planMeta).values({ key: PLAN_META_SEEDED_KEY, value: "1" }).onConflictDoNothing(),
+        planVersionIncrement(db),
+      );
+      try {
+        await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
       } catch {
         // The batch rolled back: the old plan is untouched. Report a
         // retryable failure instead of throwing — the editor keeps
         // its local draft and offers 保存计划 again.
         return { ok: false, forbidden: false, error: "保存失败，原计划未改动，请重试" };
       }
+      ctx.invalidateQueries();
+      return { ok: true, forbidden: false, error: null };
+    },
+  }),
+
+  // ROTATION-001: switch the scheduling mode (and optionally
+  // replace the rotation sequence). The two modes coexist: this
+  // writes ONLY the plan_meta rotation keys — the weekly schedule,
+  // the templates and the queue state all survive a switch in
+  // either direction, so cutting back to 固定周 never deletes the
+  // rotation definition or its progress. A sequence replacement
+  // keeps the cycle + startsOn and every completed step that still
+  // matches (the parse filter in rotation.ts applies it again on
+  // every read). First activation initialises the queue: cycle 1
+  // starting today.
+  updateScheduleMode: defineAction({
+    description: "Switch the scheduling mode between the fixed weekly schedule and the rotation queue, optionally replacing the rotation sequence; neither mode's definition or progress is deleted.",
+    request: z.object({
+      mode: z.enum(["week", "rotation"]),
+      rotation_sequence: z.array(z.string()).optional(),
+    }),
+    response: rotationActionResponse,
+    async handler(ctx, args): Promise<z.infer<typeof rotationActionResponse>> {
+      if (!isOwner(ctx)) {
+        return { ok: false, forbidden: true, error: null };
+      }
+      let sequence: string[] | null = null;
+      if (args.rotation_sequence !== undefined) {
+        sequence = validateRotationSequence(args.rotation_sequence);
+        if (!sequence) {
+          return { ok: false, forbidden: false, error: "轮转序列不合法：需要 1–10 节，包含至少一节训练课" };
+        }
+      }
+      const db = ctx.db<typeof schema>();
+      const todayKey = laDateKey(new Date());
+      const currentSequence = parseRotationSequence(await readPlanMetaValue(ctx, ROTATION_SEQUENCE_KEY));
+      const effectiveSequence = sequence ?? currentSequence;
+      const storedStateRaw = await readPlanMetaValue(ctx, ROTATION_STATE_KEY);
+      // Re-parse against the effective sequence: this both
+      // initialises a first activation (fresh cycle from today)
+      // and applies the sequence-edit preservation rule.
+      const state = parseRotationState(storedStateRaw, effectiveSequence, todayKey);
+      const statements: BatchItem<"sqlite">[] = [
+        planMetaUpsert(db, SCHEDULE_MODE_KEY, args.mode),
+        planMetaUpsert(db, ROTATION_STATE_KEY, JSON.stringify(state)),
+      ];
+      if (sequence) {
+        statements.push(planMetaUpsert(db, ROTATION_SEQUENCE_KEY, JSON.stringify(sequence)));
+      }
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      return { ok: true, forbidden: false, error: null };
+    },
+  }),
+
+  // ROTATION-001: mark the queue head's non-workout step (rest /
+  // swim) done for today. Workout steps advance only through
+  // completeWorkout — this action refuses them, so a tap can never
+  // fabricate a training completion.
+  completeRotationStep: defineAction({
+    description: "Mark the rotation queue head's rest/swim step as done for today, advancing the queue to the next uncompleted step.",
+    request: z.object({}),
+    response: rotationActionResponse,
+    async handler(ctx): Promise<z.infer<typeof rotationActionResponse>> {
+      if (!isOwner(ctx)) {
+        return { ok: false, forbidden: true, error: null };
+      }
+      const { mode, sequence, state } = await loadRotation(ctx);
+      if (mode !== "rotation") {
+        return { ok: false, forbidden: false, error: "当前是固定周模式，轮转未启用" };
+      }
+      const view = buildRotationView(sequence, state);
+      if (view.nextCode == null) {
+        return { ok: false, forbidden: false, error: "本轮已全部完成" };
+      }
+      if (isRotationWorkoutCode(view.nextCode)) {
+        return { ok: false, forbidden: false, error: "下一节是训练课，完成训练后会自动推进" };
+      }
+      const next = recordRotationCompletion({
+        sequence,
+        state,
+        code: view.nextCode,
+        dateKey: laDateKey(new Date()),
+        workoutId: null,
+      });
+      if (!next) {
+        return { ok: false, forbidden: false, error: "这一节暂时不能标记完成，请刷新后重试" };
+      }
+      const db = ctx.db<typeof schema>();
+      await planMetaUpsert(db, ROTATION_STATE_KEY, JSON.stringify(next));
       ctx.invalidateQueries();
       return { ok: true, forbidden: false, error: null };
     },
@@ -4278,6 +5207,15 @@ export const Actions = {
                   exerciseName: chosenPre.exerciseName,
                   sets: chosenPre.sets,
                   targetReps: chosenPre.targetReps,
+                  // W4.1: mirrors the restore INSERT below (unit
+                  // inherited from a same-routine sibling or 'lb',
+                  // no stored rest on an archived copy, stamped
+                  // with the current template version). The stamp
+                  // ignores these fields; they keep the derived
+                  // post-state row fully shaped.
+                  unit: live?.unit ?? "lb",
+                  restSeconds: null,
+                  planVersion: live?.planVersion ?? 1,
                 }
               : undefined;
         const expectedPostArchived: GroupRow[] =
@@ -4416,8 +5354,11 @@ export const Actions = {
           }
           statements.push(
             db.run(sql`
-              INSERT INTO plan_exercises (id, routine, sort_order, exercise_key, exercise_name, sets, target_reps)
-              SELECT ${chosen.id}, ${chosen.routine}, ${chosen.sortOrder}, ${chosen.exerciseKey}, ${chosen.exerciseName}, ${chosen.sets}, ${chosen.targetReps}
+              INSERT INTO plan_exercises (id, routine, sort_order, exercise_key, exercise_name, sets, target_reps, unit, rest_seconds, plan_version)
+              SELECT ${chosen.id}, ${chosen.routine}, ${chosen.sortOrder}, ${chosen.exerciseKey}, ${chosen.exerciseName}, ${chosen.sets}, ${chosen.targetReps},
+                COALESCE((SELECT unit FROM plan_exercises WHERE routine = ${chosen.routine} ORDER BY id LIMIT 1), 'lb'),
+                NULL,
+                (SELECT COALESCE(MAX(version), 1) FROM plan_versions)
               WHERE ${claimExists()}
             `),
             db
@@ -4639,76 +5580,6 @@ export const Actions = {
       }
       ctx.invalidateQueries();
       return { ok: true, forbidden: false };
-    },
-  }),
-
-  // W4.2: expectsAction callback for this artifact's own readiness-tip
-  // sync tasks. The task return channel carries no viewer (see
-  // isOwnerOrSyncChannel); a present non-owner viewer is forbidden
-  // with zero write. The tip is saved through the atomic
-  // compare-and-write in persistReadinessTip — an older read can
-  // never overwrite a newer tip.
-  saveReadinessTip: defineAction({
-    description: "保存同步任务回传的健康看板训练建议（所有者或内部同步通道，只读提示）。",
-    request: z.object({
-      payload: readinessTipResponse,
-      read_started_at: z.string().min(1),
-    }),
-    response: z.object({
-      ok: z.boolean(),
-      forbidden: z.boolean(),
-      outcome: z.enum(["applied", "duplicate", "conflict", "ignored", "forbidden"]),
-    }),
-    async handler(ctx, args): Promise<{
-      ok: boolean;
-      forbidden: boolean;
-      outcome: "applied" | "duplicate" | "conflict" | "ignored" | "forbidden";
-    }> {
-      if (!isOwnerOrSyncChannel(ctx)) return { ok: false, forbidden: true, outcome: "forbidden" };
-      // The read-only red line is enforced at the type level too:
-      // nothing in this handler touches plans, workouts, or sets.
-      if (canReadinessTipModifyPlan()) {
-        return { ok: false, forbidden: false, outcome: "ignored" };
-      }
-      const verdict = validateReadinessAdvice(args.payload);
-      if (verdict !== null) return { ok: false, forbidden: false, outcome: "ignored" };
-      const tip: ReadinessTip = { ...args.payload, readStartedAt: args.read_started_at };
-      const outcome = await persistReadinessTip(ctx, tip);
-      return { ok: outcome === "applied" || outcome === "duplicate", forbidden: false, outcome };
-    },
-  }),
-
-  // W4.2: start one derived sync task that reads 健康看板's
-  // getDashboard.readinessAdvice and saves it as the read-only tip
-  // (owner only). No dedupeKey and allowParallel: an explicit tap
-  // must always start a fresh read, never be folded into an earlier
-  // task.
-  refreshReadinessTip: defineAction({
-    description: "启动一次从健康看板同步训练建议的任务（仅所有者，只读）。",
-    request: z.object({}),
-    response: z.object({
-      forbidden: z.boolean(),
-      accepted: z.boolean(),
-      taskId: z.string().nullable(),
-      message: z.string(),
-    }),
-    async handler(ctx): Promise<{
-      forbidden: boolean;
-      accepted: boolean;
-      taskId: string | null;
-      message: string;
-    }> {
-      if (!isOwner(ctx)) {
-        return { forbidden: true, accepted: false, taskId: null, message: "训练建议仅所有者可同步" };
-      }
-      const task = await ctx.agent.spawnTask(READINESS_TIP_SYNC_PROMPT, {
-        expectsAction: "saveReadinessTip",
-        allowParallel: true,
-      });
-      if (!task.ok) {
-        return { forbidden: false, accepted: false, taskId: null, message: "建议同步任务暂时无法启动" };
-      }
-      return { forbidden: false, accepted: true, taskId: task.taskId, message: "已开始同步健康建议" };
     },
   }),
 } satisfies ActionsModule;

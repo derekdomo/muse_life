@@ -82,7 +82,10 @@ export const listings = sqliteTable("listings", {
 
 export const refreshState = sqliteTable("refresh_state", {
   id: integer("id").primaryKey(),
-  status: text("status", { enum: ["idle", "running", "error"] }).notNull(),
+  // L1.1: "success" joins the vocabulary — set only by the callback
+  // that actually applied and published a report. SQLite text does
+  // not enforce the enum; legacy idle/running/error rows keep working.
+  status: text("status", { enum: ["idle", "running", "success", "error"] }).notNull(),
   taskId: text("task_id"),
   message: text("message"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
@@ -103,6 +106,14 @@ export const refreshState = sqliteTable("refresh_state", {
   // settles the refresh state, so a half-written candidate report is
   // never visible.
   publishedReportId: integer("published_report_id"),
+  // L1.1 persistent sync times for the app's single external source
+  // (the weekly research task). lastAttemptAt is stamped when a
+  // refresh actually starts; lastSuccessAt only when a callback's
+  // publish CAS lands. Both nullable with NO backfill: legacy rows
+  // have no recorded attempt/success, stay null, and the UI honestly
+  // says 未知 — never derived from the report asOf or updatedAt.
+  lastAttemptAt: integer("last_attempt_at", { mode: "timestamp_ms" }),
+  lastSuccessAt: integer("last_success_at", { mode: "timestamp_ms" }),
 });
 
 // HH1.3 owner decisions, keyed by the listing's stable identity

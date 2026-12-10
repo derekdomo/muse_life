@@ -2,8 +2,12 @@ import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const workouts = sqliteTable("workouts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  // "shoulder" stays in the enum for stored-row compatibility: the
+  // standalone shoulder day was retired as a plan template on
+  // 2026-12-09 (merged into push/pull, migration 0016), but the key
+  // must keep decoding wherever it was ever written.
   routine: text("routine", {
-    enum: ["push", "pull", "legs", "home_posture", "home_snowboard"],
+    enum: ["push", "pull", "legs", "shoulder", "home_posture", "home_snowboard"],
   }).notNull(),
   unit: text("unit", { enum: ["lb", "kg"] }).notNull().default("lb"),
   startedAt: integer("started_at", { mode: "timestamp_ms" })
@@ -26,9 +30,10 @@ export const workouts = sqliteTable("workouts", {
   sessionRpe: integer("session_rpe"),
   painFlags: text("pain_flags"),
   sessionNotes: text("session_notes"),
-  // W4.1 (migration 0012, additive): the template version that built
-  // this session. NULL for sessions created before versioning
-  // existed — never backfilled with a guess.
+  // W4.1 (migration 0012, additive): the plan template version this
+  // session's sets were built from (see planVersions). NULL for
+  // workouts started before template versioning existed — unknown,
+  // never guessed. Written once by startWorkout; never updated.
   planVersion: integer("plan_version"),
 });
 
@@ -47,11 +52,16 @@ export const workoutSets = sqliteTable("workout_sets", {
   // (reps in reserve), an integer 0–5. NULL = not recorded; a NULL
   // RIR never feeds any calculation (prefill / progression / volume).
   rir: integer("rir"),
-  completed: integer("completed", { mode: "boolean" }).notNull().default(false),
-  // W4.1 (migration 0012, additive): per-set snapshot of the planned
-  // default rest seconds at session creation. NULL = the plan had no
-  // custom default for this exercise when the session was built.
+  // W4.1 (migration 0012, additive): the build-time snapshot of the
+  // exercise's plan default rest (seconds) from the template version
+  // this session was built with — copied onto the set by
+  // startWorkout / addSet exactly like exerciseName / targetReps, so
+  // a later template edit can never change what a past session's
+  // rest default was. NULL = the template set no per-exercise
+  // default (or the set predates versioning); the rest timer then
+  // uses its own default.
   restSeconds: integer("rest_seconds"),
+  completed: integer("completed", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -64,12 +74,17 @@ export const workoutSets = sqliteTable("workout_sets", {
 // are persisted rows, not code constants. startWorkout builds a session
 // from these rows; the plan editor rewrites them through updatePlan.
 //
-// W4.1 (migration 0012): every save stamps the live rows with the new
-// template version and clones the outgoing rows into the read-only
-// history tables first — all in one atomic batch, so a version is
-// never half-archived. Each exercise row also carries its unit
-// (lb/kg) and an optional default rest-seconds for the rest timer
-// (NULL = the timer's own default).
+// W4.1 (migration 0012, additive): the plan is TEMPLATE-VERSIONED.
+// These two tables hold ONLY the current version's rows; every row
+// carries the version that wrote it (planVersion), the exercise's
+// weight unit (unit, same lb/kg enum as workouts.unit) and its
+// default rest (restSeconds, seconds; NULL = no per-exercise
+// default). An edit never rewrites rows in place semantically: the
+// pre-edit rows are cloned verbatim into the history tables below
+// and the submitted rows land stamped with the new version, all in
+// updatePlan's single atomic batch (planVersionTransition in
+// server/src/plan-versioning.ts). planVersions is the registry the
+// version list reads (version number + edit time).
 export const planExercises = sqliteTable("plan_exercises", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   routine: text("routine").notNull(),
@@ -78,42 +93,41 @@ export const planExercises = sqliteTable("plan_exercises", {
   exerciseName: text("exercise_name").notNull(),
   sets: integer("sets").notNull(),
   targetReps: text("target_reps").notNull(),
-  version: integer("version").notNull().default(1),
   unit: text("unit", { enum: ["lb", "kg"] }).notNull().default("lb"),
   restSeconds: integer("rest_seconds"),
+  planVersion: integer("plan_version").notNull().default(1),
 });
 
 // One row per weekday (day_index 0 = Monday … 6 = Sunday). routine_code
 // is a workout routine key or the non-workout codes "swim" / "rest".
-// W4.1: stamped with the template version like plan_exercises.
 export const planSchedule = sqliteTable("plan_schedule", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   dayIndex: integer("day_index").notNull(),
   routineCode: text("routine_code").notNull(),
   note: text("note").notNull().default(""),
-  version: integer("version").notNull().default(1),
+  planVersion: integer("plan_version").notNull().default(1),
 });
 
-// Template version registry (W4.1, migration 0012, additive). One row
-// per saved version: version 1, 2, 3, ... with the save instant and
-// an optional note. Written by updatePlan in the same atomic batch as
-// the plan rows themselves.
+// W4.1 (migration 0012): the template version registry — one row per
+// version, written by the seed (version 1) and by every successful
+// updatePlan (the new version) inside the same atomic batch as the
+// plan rows themselves. created_at is the edit instant. Read-only
+// once written: no code path updates or deletes a registry row.
 export const planVersions = sqliteTable("plan_versions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  version: integer("version").notNull().unique(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  version: integer("version").primaryKey(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   note: text("note").notNull().default(""),
 });
 
-// Read-only archive of superseded plan_exercises rows (W4.1). Cloned
-// verbatim from the outgoing live rows before each save, stamped
-// with the version they lived under. Never edited afterwards — an
-// old template's names and targets survive any later rename.
+// W4.1 (migration 0012): read-only history of superseded template
+// versions. updatePlan clones the pre-edit live rows here verbatim
+// (sourceId = the live row's id at archival, planVersion = the
+// version those rows belonged to, archivedAt = the edit instant)
+// before the new version's rows land. Nothing ever updates or
+// deletes a history row.
 export const planExerciseHistory = sqliteTable("plan_exercise_history", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  version: integer("version").notNull(),
+  sourceId: integer("source_id").notNull(),
   routine: text("routine").notNull(),
   sortOrder: integer("sort_order").notNull(),
   exerciseKey: text("exercise_key").notNull(),
@@ -122,16 +136,18 @@ export const planExerciseHistory = sqliteTable("plan_exercise_history", {
   targetReps: text("target_reps").notNull(),
   unit: text("unit", { enum: ["lb", "kg"] }).notNull().default("lb"),
   restSeconds: integer("rest_seconds"),
+  planVersion: integer("plan_version").notNull(),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// Read-only archive of superseded plan_schedule rows (W4.1). Same
-// verbatim-clone discipline as plan_exercise_history.
 export const planScheduleHistory = sqliteTable("plan_schedule_history", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  version: integer("version").notNull(),
+  sourceId: integer("source_id").notNull(),
   dayIndex: integer("day_index").notNull(),
   routineCode: text("routine_code").notNull(),
   note: text("note").notNull().default(""),
+  planVersion: integer("plan_version").notNull(),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 // The daily posture micro-routine items (checklist on the home screen).
@@ -209,6 +225,49 @@ export const bodyMeasurements = sqliteTable("body_measurements", {
     .$defaultFn(() => new Date()),
 });
 
+// W4.2 (migration 0011, additive): the single cached copy of the
+// health dashboard's (space-4) H2.1 readiness advice, delivered by
+// the internal sync channel (saveReadinessTip) and read back by
+// getDashboard as the start page's read-only recovery tip. Exactly
+// one row (id = 1): payload is the advice JSON exactly as space-4
+// produced it — this artifact is a cache, never a second source:
+// it stores no health raw values, computes no readiness, and the
+// payload is validated against the H2.1 contract again on every
+// read (an unfaithful payload displays as 数据不足, never as a
+// corrected tier). source_updated_at is the instant the source
+// read began (the sync version the save arbitration orders by).
+export const readinessTipSnapshot = sqliteTable("readiness_tip_snapshot", {
+  id: integer("id").primaryKey(),
+  payload: text("payload").notNull(),
+  sourceUpdatedAt: integer("source_updated_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// L1.1 (migration 0017, additive): the persistent refresh state of
+// this artifact's ONE external sync source (the health dashboard's
+// readiness advice), one row per source. status / task / attempt /
+// attempt+success instants / concise result+error live here so the
+// client judges completion from stored state, never from a timer.
+// The table starts EMPTY: a pre-0017 cached advice has no sync
+// evidence, so its last attempt/success stay unknown (null) —
+// nothing is backfilled from the advice date or the cache row's
+// updated_at. last_success_at moves only on a callback that really
+// applied (or same-version re-confirmed) an advice; failures keep
+// it, and the cached advice, untouched.
+export const readinessTipSyncState = sqliteTable("readiness_tip_sync_state", {
+  source: text("source").primaryKey(),
+  status: text("status", { enum: ["idle", "running", "success", "error"] })
+    .notNull()
+    .default("idle"),
+  taskId: text("task_id"),
+  attemptId: text("attempt_id"),
+  lastAttemptAt: integer("last_attempt_at", { mode: "timestamp_ms" }),
+  lastSuccessAt: integer("last_success_at", { mode: "timestamp_ms" }),
+  resultMessage: text("result_message"),
+  errorMessage: text("error_message"),
+});
+
 // Per-day completion of one daily micro-routine item. date_key is the
 // America/Los_Angeles calendar date (YYYY-MM-DD). Purely informational:
 // it never gates starting or finishing a workout.
@@ -217,25 +276,6 @@ export const dailyCompletions = sqliteTable("daily_completions", {
   dateKey: text("date_key").notNull(),
   itemKey: text("item_key").notNull(),
   done: integer("done").notNull().default(0),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
-});
-
-// Readiness tip cache (W4.2, migration 0011, additive). Single row
-// (id = 1) holding the latest tip synced from 健康看板 (space-4):
-// payload is the JSON tip, source_read_started_at is the version (the
-// instant the space-4 read began — the L1-RACE-001 contract, so an
-// older read can never overwrite a newer tip). Read-only data: it is
-// rendered on the start page and never feeds any plan, weight, set,
-// or completion logic.
-export const readinessTipCache = sqliteTable("readiness_tip_cache", {
-  id: integer("id").primaryKey(),
-  payload: text("payload").notNull(),
-  sourceReadStartedAt: text("source_read_started_at").notNull(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" })
-    .notNull()
-    .$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

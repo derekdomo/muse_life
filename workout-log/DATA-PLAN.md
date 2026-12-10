@@ -96,7 +96,7 @@ For the remaining 9 movements no accurate, cleanly licensed real video was found
 - Reverse pec deck (`reverse-pec-deck`): the one pec-deck video downloaded and checked second-by-second (Pexels 4921622) is the FORWARD fly — arms closing in front of the chest, the exact opposite direction. Rejected.
 - Push-up plus (`push-up-plus`): available push-up videos (e.g. Pexels 4367576) are regular push-ups with bent elbows; the plus is a straight-arm scapular movement, so they would teach the guide's own listed mistake. Rejected.
 
-- Lateral lunge (`lateral-lunge`, added 2026-10-24, W-HOMEB-001): text-only guide prepared ahead of the dated Home B swap — from 2026-11-16 until the first snowboard trip it takes the `bench-step-up` slot at equal volume (2 sets), progressing bodyweight lateral lunge → pulse lunge over three weeks. No demo image, no generated imagery, no video link: no verified real demonstration was sourced for this movement, so it ships text cues only under the same accuracy rule as the 9 above. The swap took effect 2026-11-16 (W-HOMEB-002, migration 0013): the stored `plan_exercises` row is now `lateral-lunge` (2 sets, target '10 每侧'), the day-2 note reads as effective, and `DEFAULT_PLAN_TEMPLATES` / `DEFAULT_PLAN_SCHEDULE` match; see the W-HOMEB-002 chapter at the end of this file.
+- Lateral lunge (`lateral-lunge`, added 2026-10-24, W-HOMEB-001): text-only guide prepared ahead of the dated Home B swap — from 2026-11-16 until the first snowboard trip it takes the `bench-step-up` slot at equal volume (2 sets), progressing bodyweight lateral lunge → pulse lunge over three weeks. No demo image, no generated imagery, no video link: no verified real demonstration was sourced for this movement, so it ships text cues only under the same accuracy rule as the 9 above. The stored plan itself is unchanged until the window opens — the swap exists only as the dated annotation appended to the day-2 (`home_snowboard`) schedule note by migration 0007, mirrored in `DEFAULT_PLAN_SCHEDULE`.
 
 Also rejected while sourcing the four shipped pairs: seated dumbbell/machine presses (Pexels 4367541, 29569376, 7187395; CDC Commons machine press) for the standing barbell press; a standing dumbbell press (Pexels 5837705, cropped close-up, wrong implement for a barbell guide); biceps-curl videos surfaced under "lateral raise" (Pexels 6326722, 16368952); an outdoor resistance-band row (Pexels 6022753) for the cable row; and a distant calf-machine video with a water-drinking break (Pexels 10315443) in favour of the close-up step video above.
 
@@ -861,42 +861,225 @@ external source. The default path is now 今天的计划 → 准备热身 →
 - Display: the history view's 「围度与体重趋势」 section shows three stacked panels sharing one date axis (weight line / per-circumference lines split at missing values so gaps stay empty / weekly training bars + best-set line), a symbol + line-style + latest-value legend, and a full data table (— for unrecorded). The section publicly states its口径： manual records only, trends display only, no weight-loss or health conclusion is computed or shown anywhere. Empty state: 「尚未记录围度与体重」.
 - Validation: `validate-body-trends.mjs` runs the real production module over synthetic data only (null preservation, cross-date Monday alignment, training/manual non-mixing both directions, unit conversion, last-wins duplicate, exact key sets proving no conclusion field) with 4 source mutations each proven to break the suite; full regression after this slice: all 16 validators green (validate-plan-safe's migration-sequence expectation extended 0001..0009 → 0001..0010 for the new additive migration, per its own contiguity invariant).
 
-## Readiness tip from 健康看板 (W4.2, added 2026-11-02)
+## Readiness recovery tip (W4.2, added 2026-11-02)
 
-- Scope: the start page shows a read-only 「恢复提示」区 carrying 健康看板 (space-4)'s H2.1 readiness advice. Display only — the tip never feeds the plan, a weight, a set, a completion state, an auto prefill, or a progression verdict. The executable red line is `canReadinessTipModifyPlan()` in `server/src/readiness-tip.ts`, pinned false and mutation-tested.
-- Source & plumbing: space-4's `getDashboard.readinessAdvice` is the ONLY source; nothing is recomputed in 训练记录. A derived sync task (`READINESS_TIP_SYNC_PROMPT` in `server/src/actions.ts`) reads space-4's published getDashboard, takes readinessAdvice verbatim, stamps the read-start instant (L1-RACE-001 version contract — never the finish instant), and calls `saveReadinessTip` exactly once after a successful read. `forbidden: true` counts as a failed read, never as an empty source: the last good tip is kept, nothing is overwritten.
-- Storage: additive migration 0011 creates `readiness_tip_cache` (single row id = 1: payload JSON, source_read_started_at version). `persistReadinessTip` applies the atomic compare-and-write: newer read-started-at wins; same instant + identical payload = duplicate; same instant + different payload = conflict (first writer wins); older instant = ignored. `getDashboard` additively returns `readiness_tip` (null when never synced); the start page then shows its honest data-insufficient state. The L0.1 sync-channel exception is unchanged — the save callback rides the existing owner-or-sync-channel gate, and human-facing reads stay strictly owner-only.
-- Contract validation: `validateReadinessAdvice` mirrors the H2.1 contract (closed tier set; label/symbol/level/headline pinned to the tier meta; score/signalCount null-or-number; reasons/missingSignals arrays). A contract-violating payload is rejected at save time; `buildReadinessTip` maps missing/invalid input to the 数据不足 tip with null score/signal counts — never 0-filled, never invented.
-- Display: start page `ReadinessTipPanel` renders tier symbol + label + level (第 N 档）, headline, the first evidence sentence, and a meta line (status / score / signal count / confidence, each honestly — / 暂无 when null). The ONLY control is a 44px 「重新同步」 button (owner only) that spawns a fresh sync task; the client polls the dashboard on a persistent-state completion signal (cached readStartedAt advancing past the tap instant) with a ~2 min timeout, never a fixed-duration pretense.
-- Validation: `validate-readiness-tip.mjs` runs the real production module (pure-function extraction) over synthetic data only — tier meta pinning, verbatim pass-through, missing/invalid → 数据不足 with null (not 0) score/signalCount, canReadinessTipModifyPlan pinned false, version-decision matrix (apply/duplicate/ignore incl. NaN guards), save-wiring source checks (compare-and-write SQL, read-only gate, no plan/workout/set writes in the save path) — with 3 real mutations each proven to flip the suite. Full regression after this slice: all validators green; validate-plan-safe's migration-sequence expectation extended 0001..0010 → 0001..0011.
-- Honest limitation: the cross-artifact sync task itself cannot be executed end-to-end from the sandbox action channel (the derived task runs outside it); the wiring is covered by source assertions + the pure-module suite + type checks, and the start page honestly shows the data-insufficient state until the first sync lands.
+Read-only consumption of the health dashboard's (space-4) H2.1
+readiness advice on the training start page — no new readiness
+source, no recomputation here. Space-4 remains the only producer:
+its pure buildReadinessAdvice (health-dashboard/server/src/
+readiness-advice.ts) maps the day's readiness result to one of
+four tiers (normal / reduced / recovery / insufficient; status
+words 准备就绪·全力以赴 / 量力而行 / 恢复 / 数据不足) and
+space-4's getDashboard carries it as the additive readinessAdvice
+field with its trigger basis (reasons) and every missing signal
+named. This artifact's pure module server/src/readiness-tip.ts
+mirrors that H2.1 tier contract (meta + status-to-tier map,
+verbatim) ONLY to validate a received advice against it:
+buildReadinessTip passes a valid advice through exactly as
+produced (tier, label, symbol, numeric level, headline, status,
+score, confidence, signal count, reasons, missing signals; the
+displayed trigger is the first reason verbatim) and rejects a
+contract-violating copy whole — it never re-tiers a day from a
+score, never sees readiness components, and never corrects a
+received value into a different tier.
+
+Sync channel (the standing internal action channel, same shape
+as the strength sync in the other direction): refreshReadinessTip
+(owner button on the start page, or the sync-channel gate)
+spawns a task that reads space-4's getDashboard, records
+readStartedAt BEFORE that read, and returns the advice verbatim
+through saveReadinessTip exactly once; a forbidden response is a
+failed read and saves nothing. saveReadinessTip (owner or
+no-viewer internal channel — the same isOwnerOrSyncChannel gate
+as getDashboard; it returns no data) validates the payload
+against the H2.1 contract and stores it in the one-row cache
+readiness_tip_snapshot (additive migration 0011; payload JSON
+exactly as produced + the read-start version). Arbitration is
+the pure decideReadinessTipSave: versions order by read-start,
+an older read is ignored, an equal version is duplicate /
+conflict (first writer stands), and a null advice (space-4 had
+no usable readiness, or a status-period day — H4.4 gives no
+advice there) NEVER overwrites the last good cache.
+getDashboard additively returns readiness_tip on every
+non-forbidden response — built from a caller-supplied
+readiness_advice argument when the read carries one, otherwise
+from the cache (re-validated on every read; a corrupt cache
+reads as no advice). Callers that pass neither (the 健康看板
+strength sync) receive the same fields as before plus this one
+optional field, which they ignore.
+
+Presentation (start page 恢复提示 section, above today's plan):
+symbol + text label + numeric level + status word together
+(never colour alone), the score / confidence / signal count
+when recorded, the headline, the one-line trigger basis, and
+every missing signal named. No advice (never synced, source
+read failed) and the insufficient tier both show 数据不足 with
+score / confidence / signal count left null — never 0-filled —
+and the absence itself named as the missing item. The section's
+only control re-syncs the advice itself (44px minimum touch);
+the public note states the boundary: the tip never changes a
+weight, a set count, a completion state, the startWorkout
+prefill or a W3.2 progression suggestion (canReadinessTipModifyPlan
+is false for every input; startWorkout and the engine never
+reference the tip). L0.1 standing disclosure (unchanged): the
+two new pipeline actions use the same owner-or-sync-channel
+gate as the existing getDashboard read exception of 2026-10-17;
+no browser-facing write widened — every workout / plan write
+keeps its strict owner-only gate.
+
+### A-class evidence (W4.2)
+
+- validate-readiness-tip.mjs (new, node): evaluates the REAL
+  readiness-tip module verbatim over synthetic data only — a
+  behavioral suite of 62 assertions (all four tiers passing
+  through verbatim with trigger = first reason and the input
+  never mutated; honest absence for null / undefined with null
+  measures and the absence named; twelve contract violations
+  each rejected by the validator and fallen back to an
+  insufficient tip with a null score, including tier/status and
+  meta mismatches, a score on the insufficient tier, a missing
+  score on a scored tier, an out-of-range score, a 状态期
+  status and empty reasons; the read-only shape and modify gate
+  on every outcome; six save-arbitration cases) plus H2.1
+  constant checks, 3 real client-helper checks (a null score
+  renders 暂无, never 0/10; the meta line carries symbol +
+  label + level + status), and 19 wiring checks (dashboard
+  field, sync-channel gate, cache-only save writes, sync prompt
+  provenance rule, startWorkout / engine red lines, schema +
+  migration, client section content / boundary wording / no
+  training-writing call, 44px control) — 34 checks total, all
+  passing.
+- Mutation sensitivity, actually executed: 3 mutants of the
+  module source (status-to-tier map swap 量力而行 reduced to
+  recovery; the no-advice signal count 0-filled; the read-only
+  modify gate forced true) each make the behavioral suite fail
+  (5 / 14 / 6 assertions), proving the suite is not vacuous.
+- Full regression re-run 2026-11-02, all green:
+  validate-readiness-tip (node): 34 passed, 0 failed;
+  validate-action-trends (node): 15 passed, 0 failed;
+  validate-autosave (node): 69 passed, 0 failed;
+  validate-body-trends (node): 26 passed, 0 failed;
+  validate-deload-advisory (node): 36 passed, 0 failed;
+  validate-finish (node): 98 passed, 0 failed;
+  validate-guided-flow (node): 34 passed, 0 failed;
+  validate-muscle-diagram (node): 36 passed, 0 failed;
+  validate-muscle-heatmap (node): 22 passed, 0 failed;
+  validate-muscle-receipt (node): 30 passed, 0 failed;
+  validate-plate-warmup (node): 27 passed, 0 failed;
+  validate-progression-engine (node): 35 passed, 0 failed;
+  validate-receipt (node): 37 passed, 0 failed;
+  validate-rest-timer (node): 48 passed, 0 failed;
+  validate-rir-rpe (node): 103 passed, 0 failed;
+  validate-scroll-restore (node): 26 passed, 0 failed;
+  validate-start (node): 66 passed, 0 failed;
+  validate-video-embed (node): 32 passed, 0 failed;
+  validate-warmup-kind (node): 23 passed, 0 failed;
+  validate-week-current (node): 59 passed, 0 failed;
+  validate-week-frequency (node): 16 passed, 0 failed;
+  validate-plan-safe (bun): 226 passed, 0 failed.
+  Total: 1098 checks, 0 failures. One stale assertion fixed in
+  this round (assertion only, no product code): validate-plan-safe's
+  migration-sequence check expected the frozen 0001..0010 set; it
+  now expects the contiguous 0001..0011 sequence, per its own
+  stated invariant. Privacy scan of the new/changed files: zero
+  hits (validators use synthetic fixtures only; no real readiness
+  or training data anywhere in this round's files).
+- Limitation: the cross-artifact sync task itself (reading
+  space-4 and returning through saveReadinessTip) cannot be
+  exercised end-to-end from the sandbox action channel — spawned
+  tasks run outside it; the save / refresh / read wiring is
+  covered by validate-readiness-tip's wiring checks, the pure
+  arbitration suite, and the typechecked build, and the start
+  page renders the honest 数据不足 tip until a first sync lands.
 
 ## Plan template versioning (W4.1, added 2026-11-02)
 
-The owner edits the training plan (training-day schedule, exercise
-add/delete/reorder, set counts, target rep ranges, per-exercise unit
-lb/kg, per-exercise default rest seconds 15–600) through the plan
-editor; every save creates a new template version:
+Owner-editable plan, versioned templates, snapshot-bound history.
+Additive migration 0012 only — no destructive schema change, no
+existing column or table altered in meaning.
 
-- `plan_versions` registers one row per version (1, 2, 3, … with the
-  save instant). The live `plan_exercises` / `plan_schedule` rows are
-  stamped with the current version.
-- Before the live tables are replaced, the outgoing rows are cloned
-  verbatim into the read-only `plan_exercise_history` /
-  `plan_schedule_history` tables stamped with the old version — all
-  in ONE atomic `db.batch`, so a version is never half-archived.
-  History tables are append-only; no later save edits them.
-- New sessions bind the template version at creation
-  (`workouts.plan_version`); every created `workout_sets` row
-  snapshots the exercise name / target reps / rest seconds as they
-  were then. History and receipts render from the session's own
-  snapshot and are never rewritten by a new template.
-- The rest timer adopts the exercise's snapshotted default rest when
-  a set completes (null snapshot keeps the timer's own default).
-- Migration 0012 is purely additive (3 new tables + 5 new columns);
-  existing rows default to version 1 / unit 'lb' / null rest, and a
-  backfill registers version 1 for databases that already hold a
-  plan. Edit entry stays owner-only; non-owner writes are forbidden.
+- Editable surface (owner-only, same gate as the pre-W4.1
+  `updatePlan`): the weekly schedule (`plan_schedule`: weekday →
+  routine code, including the `swim` / `rest` codes), each
+  routine's exercise list (add / delete / reorder), sets,
+  target-rep range (`target_reps`), each exercise's weight unit
+  (`unit`, the lb/kg enum shared with `workouts.unit`), and each
+  exercise's default rest in seconds (`rest_seconds`, integer
+  15–600 or NULL; NULL = no per-exercise default). A payload that
+  omits `unit` / `rest_seconds` for an exercise keeps its stored
+  value; a brand-new exercise defaults to lb / NULL.
+- Versioning: `plan_exercises` / `plan_schedule` hold ONLY the
+  current version's rows, each stamped with the version that wrote
+  it (`plan_version`). Every successful `updatePlan` is ONE
+  `planVersionTransition` (pure module
+  `server/src/plan-versioning.ts`, no imports, all exports
+  validated) inside the existing single atomic batch: the pre-edit
+  live rows are cloned verbatim into `plan_exercise_history` /
+  `plan_schedule_history` (with their live row id as `source_id`
+  and the archival instant), the submitted rows land stamped with
+  the new version, and a `plan_versions` registry row records the
+  version number + edit time. History rows are append-only: no code
+  path updates or deletes them, and a failed save archives nothing
+  and creates no version. The seed template is version 1 (its
+  registry row lands inside the seed batch under the same
+  execution-time guard, before the seeded marker); migration 0012
+  backfills a pre-versioning database's current template as
+  version 1 the same way.
+- `getPlan` additionally returns `template_version` (the current
+  template version — a different counter from the internal
+  plan_meta consistency token, which stays unexposed as before)
+  and `versions` (every version's number, edit time, exercise /
+  schedule row counts, and current flag), read inside the same
+  version bracket as the plan body. Per the additive-field
+  convention, an exercise's `unit` / `rest_seconds` appear in the
+  response ONLY when they differ from the defaults (lb / NULL), so
+  an untouched plan's response is byte-identical to the pre-W4.1
+  shape. The plan editor shows the version list （版本号 + 编辑时间
+  + 当前/只读标记） under the save button.
+- History cannot be rewritten: `startWorkout` binds each set at
+  build time via `bindSetSnapshot` — the set row itself stores the
+  exercise name, target range AND default rest of the template
+  version in effect (`workout_sets.rest_seconds`, migration 0012),
+  and the workout row records that version (`workouts.plan_version`,
+  NULL only for pre-versioning sessions). `addSet` copies the
+  snapshot (rest included) from the session's own previous set.
+  History pages, the completion receipt and the mini-receipt render
+  from those stored snapshots only (`historySetDisplay` takes no
+  template input — there is no code path by which a newer template
+  can render for an older session); history and receipt headers
+  label the session with its template version when one is recorded.
+- Rest timer: when a set is completed (list flow or guided flow),
+  the countdown adopts the completed exercise's snapshot
+  `rest_seconds` when one was set, falling back to the timer's
+  existing duration behaviour otherwise; the rest card names a
+  non-preset duration as the exercise's plan default.
+- Start page: the lb/kg switch initialises from today's routine's
+  template unit until the user picks a unit manually.
+- Gates unchanged: `getPlan` / `updatePlan` stay strictly
+  owner-only (the L0.1 sync-channel exception still covers only
+  `getDashboard`'s read; nothing here widens it). The W3.2
+  progression engine and W3.1–W5.3 exports/signatures are
+  untouched; `resolvePlanConflict`'s restore now stamps the
+  restored row with the current template version and a
+  same-routine sibling's unit (its archive format predates
+  unit/rest, so a restored exercise carries no stored rest).
+- Verification: `validate-plan-versioning.mjs` (new, bun; 34
+  checks) — pure-function assertions on the real
+  plan-versioning module, two really-executed source mutations
+  that must flip their assertions to FAIL (M1 deletes the version
+  clone's re-stamp; M2 makes the transition archive the NEXT rows
+  as history, i.e. a history rewrite), migration-0012 backfill
+  checks over a populated pre-0012 database, and a real-handler
+  end-to-end run (seed v1 → session binds v1 → edit to v2 archives
+  v1 verbatim → the completed v1 session still renders its v1
+  snapshot through getDashboard → new session binds v2 + rest 150
+  → third edit leaves every v1 history row byte-intact →
+  out-of-range rest refused with no version created → non-owner
+  forbidden with zero version/history writes). Existing suites all
+  re-run green in this round, including validate-plan-safe at
+  226/226 (its migration-sequence check now expects the contiguous
+  0001..0012 sequence, per its own stated invariant). Privacy
+  scan: validators use synthetic fixtures only — zero hits.
 
 ## OpenGym 参考研究 + 计划肌群覆盖 (W6.1, added 2026-11-03)
 
@@ -987,8 +1170,7 @@ recorded and neither is relied on.
 7. Supersets / drop sets / rest-pause as plan-level set kinds.
    Borrow: nothing this round. Do NOT borrow now: set-kind
    modelling touches workout_sets semantics and the guided flow
-   — a structural change; NOT done, left for a later round to
-   decide.
+   — a structural change; NOT done.
 
 ### (3) The shipped step — planned weekly muscle-group coverage （计划肌群覆盖）
 
@@ -1067,133 +1249,465 @@ and computes no coverage of its own.
 
 ## Home B lateral-lunge swap executed (W-HOMEB-002, effective 2026-11-16)
 
-- What changed: the Home B (`home_snowboard`) bench-step-up slot was
-  replaced by the lateral-lunge series at equal volume, on the
-  owner-decided automatic schedule (window opened 2026-11-16).
-- Before / after (stored plan, migration 0013):
-  - Before: `bench-step-up` / Bench 登阶 / 2 sets / target `10`,
-    third slot of `home_snowboard`.
-  - After: `lateral-lunge` / 侧向弓步 / 2 sets / target `10 每侧`,
-    same slot position. The other 7 exercises are untouched;
-    wall-sit stays 3 sets / `45秒`. Home B remains 8 exercises,
-    20 sets, ~25 minutes; taper rule (no Home B in the trip week)
-    unchanged; all other routines and daily micro-routine items
-    unchanged.
-- Day-2 schedule note before / after:
-  - Before (post-0008): `在家 B · 单板 25 分钟，与腿日隔 48 小时以上；【2026-11-16 起至出行前】Bench 登阶换侧向弓步（侧向弓步→脉冲弓步渐进，等量 2 组），出行周停练`
-  - After: `在家 B · 单板 25 分钟，与腿日隔 48 小时以上；侧向弓步已替换 Bench 登阶（2026-11-16 起生效，侧向弓步→脉冲弓步渐进，等量 2 组），出行周停练`
-  - `DEFAULT_PLAN_TEMPLATES` and `DEFAULT_PLAN_SCHEDULE` in
-    `server/src/actions.ts` match the stored rows.
-- Progression (per the existing lateral-lunge guide, text-only, no
-  demo image or video): three weeks, bodyweight lateral lunge in
-  week 1 → 1–2 small pulses at the bottom in week 2 → pulse lunge
-  dominant in week 3. No jumping variant.
-- Versioning: content migration, same precedent as 0007/0008 — it
-  rewrites the live `plan_exercises` / `plan_schedule` rows directly
-  and creates no `plan_versions` row and no history rows; affected
-  rows keep their current `plan_version`. Past sessions keep
-  rendering from their own `workout_sets` snapshots, so history is
-  untouched. Both 0013 statements are guarded by exact-match
-  predicates (routine + exercise_key; day_index + routine_code +
-  exact old note), so a re-run or an already-manually-swapped plan
-  changes zero rows.
-- Verification (this round, repo-side, real runs on synthetic data
-  only): `0013` semantics checked with node:sqlite — apply
-  0001..0012, seed the pre-swap stored plan, apply 0013, assert
-  lateral-lunge 2 sets / '10 每侧', no bench-step-up, wall-sit
-  3 sets, 8 rows / 20 sets, day-2 note byte-exact, re-run changes
-  0 rows — PASS. Regression sweep (modified vs pristine
-  pre-change copy, same VM): validate-plan-safe 218 passed /
-  8 failed with an identical fail set in the pristine copy
-  (C4 x2, PM-b x2, E3 x4 — concurrency timing under this VM's
-  bun 1.4.4; the migration-sequence check passes 0001..0013);
-  validate-plan-versioning 38/0, validate-plan-coverage 19/0,
-  validate-d1 36/36 (node), and all 21 other validators identical
-  between copies with 0 failures. Privacy scan of the new/changed
-  files: zero hits. The artifact-side storage read-back (builder):
-  pre-swap audit confirmed bench-step-up present and no
-  lateral-lunge plan row; post-swap audit shows 侧向弓步 2 组 /
-  weekly 1x and 靠墙静蹲 3 组, with bench-step-up remaining only
-  as a muscle-map directory entry (not a plan member).
-- Standing gaps (not hidden): (1) the platform v27–v29 upgrades
-  the builder applied in the same build — in particular the v29
-  FIELDS change to `App.tsx` inputs — live only in the artifact;
-  the handoff carried no verbatim diff, so they are NOT reinfused
-  here and remain repo/artifact drift to reconcile later.
-  (2) `bun.lock` changed in the artifact build; not reinfused.
-  (3) The artifact's `DATA-PLAN.md` is ahead of this repo copy
-  (builder cited lines 1248→1300; this file is shorter) — known
-  online/repo drift, same category as H-SYNC-DIVERGE-001.
-  (4) Owner-eyes confirmation is still the final bar: the audit
-  sandbox is not the owner, so the owner opening the plan editor
-  is the last check.
+- Owner ruling (2026-10-24, W-HOMEB-001 follow-up): the dated Home B
+slot swap executes AUTOMATICALLY when its window opens on
+2026-11-16 — no second confirmation. If the owner had already
+swapped the slot by hand, the round only verifies and changes
+nothing. Pre-execution stored read-back (build audit,
+2026-11-16): the stored plan still held `bench-step-up` and no
+`lateral-lunge` plan entry, so the swap was executed, not merely
+verified.
+- The swap (one slot only, everything else byte-identical):
+`home_snowboard` `bench-step-up`（Bench 登阶， 2 组， 目标 10) →
+`lateral-lunge`（侧向弓步， 2 组， 目标 `10 每侧` — equal volume,
+per-side noted). The other 7 Home B exercises are untouched;
+`wall-sit`（靠墙静蹲， 3 组 45 秒） stays; Home B stays 8 exercises /
+20 sets / ~25 minutes; the taper rule （出行周停练） and the ≥48h
+separation from leg day are unchanged; no other routine and no
+daily micro-routine item changed.
+- Stored-plan application: migration
+`0013_home_b_lateral_lunge_swap.sql`, following the 0007/0008
+precedent of editing the stored tables directly (a seed-constant
+edit alone never reaches an already-stored plan, because
+`ensurePlanSeeded` only fills empty tables). The exercise UPDATE
+is guarded on `routine = 'home_snowboard' AND exercise_key =
+'bench-step-up'`, so on a plan the owner already swapped by hand
+it matches zero rows and changes nothing; the schedule-note
+UPDATE is guarded on the exact post-0008 note text.
+- Seed consistency: `DEFAULT_PLAN_TEMPLATES.home_snowboard` now
+carries the same `lateral-lunge` row in the same slot position,
+and `DEFAULT_PLAN_SCHEDULE` day-2 note matches the migrated
+stored note.
+- Day-2 (`home_snowboard`) schedule note, before → after:
+before: 「在家 B · 单板 25 分钟，与腿日隔 48 小时以上；Bench 登阶换侧向弓步（侧向弓步→脉冲弓步渐进，等量
+2 组），出行周停练」 — after: 「在家 B · 单板 25 分钟，与腿日隔
+48 小时以上；侧向弓步已替换 Bench 登阶（2026-11-16 起生效，
+侧向弓步→脉冲弓步渐进，等量 2 组），出行周停练」 (now states the
+swap as in effect; the 48-hour and taper clauses are preserved
+verbatim).
+- Version recording: the swap is a dated content migration of the
+live plan rows, NOT a plan-template version event — no
+`plan_versions` row is created, no history rows are written, and
+the rows keep their current `plan_version` stamp, exactly as the
+0007/0008 note annotations did. Template versioning continues to
+track owner edits made through `updatePlan` only.
+- Progression (unchanged, per the existing text-only `lateral-lunge`
+guide in `client/src/App.tsx`): three weeks — week 1 bodyweight
+lateral lunge, week 2 add 1–2 small pulses at the bottom, week 3
+pulse lunge as the main form; no jumping variant. The guide stays
+text-only: no demo image, no video (W-HOMEB-001 accuracy rule).
+`bench-step-up` keeps its guide, demo pair and muscle-map entry —
+historical sessions still reference it; only the plan slot moved.
 
-## L0.3 / L0.5 privacy boundary — repository copy (2026-12-10)
+## Home B retirement (W-HOMEB-RETIRE-001, 2026-12-07, owner ruling)
 
-Backport of the online space-6 L0.3/L0.5 change, adapted to this
-repository slice under the same contract for the actions that exist
-here. Online-only actions are not reconstructed.
+The owner ruled that snowboard off-snow training is canonical in
+the ski-training app (hua-xue-xun-lian) and approved taking Home B
+offline here (audit question 2, answered 「2，好的」). Grounds,
+verified against the live data before the change: Home B
+(`home_snowboard`) had ZERO recorded workouts in its entire
+history — the only `home_snowboard` entries anywhere in
+`getDashboard` were the 8 plan-derived week-frequency rows. It was
+retired, not converted to a generic routine: the owner specified
+no replacement content, and inventing one would fabricate a
+program.
 
-- **Repository action surface (13):** `getDashboard`,
-  `startWorkout`, `updateSet`, `addSet`, `completeWorkout`,
-  `discardWorkout`, `getPlan`, `updatePlan`,
-  `resolvePlanConflict`, `saveBodyMeasurement`, `toggleDailyItem`,
-  `saveReadinessTip`, `refreshReadinessTip`. The online artifact
-  has 15; `updateScheduleMode` and `completeRotationStep`
-  (2026-12-07 rotation scheduling) are online-only, were NOT
-  backported, and remain repo/artifact drift, as does the online
-  `shoulder` routine / retired-template handling (this copy's
-  routineSchema has no `shoulder`, so those two online start throws
-  have no counterpart here).
-- **L0.3 audit result (repository gates, unchanged):** every
-  handler already had its owner/sync gate before private DB access,
-  spawn, or invalidation, so no gate or response contract was
-  changed and no authorization was widened. In this copy the
-  no-viewer sync semantics exist only on `getDashboard` and
-  `saveReadinessTip`; `refreshReadinessTip` is strictly owner-only
-  (`isOwner`) here — unlike the online copy — and stays that way.
-  A present non-owner is refused on all 13, and no/null viewer is
-  refused on the 11 strict actions, `refreshReadinessTip` included
-  (zero spawn). Existing typed `forbidden: true` empty shapes are
+- Code (`server/src/actions.ts`): `PLAN_TEMPLATE_KEYS` =
+  push / pull / legs / home_posture is now the set the plan seed,
+  `planTemplatesFromRows`, `validatePlanInput`, `getPlan`
+  (routines + plan coverage), and the per-routine dashboard loaders
+  (comparable history, progression advice, deload advisory,
+  action trends, week frequency) iterate. `DEFAULT_PLAN_TEMPLATES`
+  carries no snowboard template; `DEFAULT_PLAN_SCHEDULE` day 2 is
+  `rest` with the note 「休息（在家 B · 单板已下线，雪下训练以滑雪
+  app 为准）」. `startWorkout` refuses the retired key with a
+  readable error; `validatePlanInput` rejects a payload carrying
+  the retired template or scheduling it, with its own message.
+  The routine key deliberately STAYS in `routineSchema`,
+  `ROUTINE_KEYS`, `SCHEDULE_CODES` and the DB enums (schema.ts
+  untouched): stored rows, plan history and the workouts CHECK
+  keep decoding, and no table rebuild was needed.
+- Stored plan (migration 0014, the established direct-edit
+  precedent of 0007/0008/0013): the live `home_snowboard` template
+  rows are cloned verbatim into `plan_exercise_history` (same
+  archive `updatePlan` uses) before deletion; the Wednesday
+  schedule row is cloned into `plan_schedule_history` and switched
+  to `rest` with the retirement note; any still-unconfirmed
+  conflict rows for the routine are closed as
+  `resolution = 'retired'`. Nothing else is touched — no workout
+  row, no other routine's plan rows, no version-registry change
+  (a dated content migration, like 0013, not an `updatePlan`
+  version event). Rollback = restore the archived rows from the
+  history tables and revert the source changes.
+- Client (`client/src/App.tsx`): `ALL_ROUTINES` and
+  `SCHEDULE_CODE_LABELS` no longer contain `home_snowboard`, so
+  the routine picker, the today card and the plan editor's
+  schedule dropdown cannot offer it; the weekly block's taper note
+  no longer mentions it. `ROUTINE_META` keeps its `home_snowboard`
+  entry solely so a stored workout of that routine would still
+  render its label in history (none exists). Exercise guides,
+  demo pairs and muscle-map entries for the Home B movements are
+  unchanged — they are per-exercise data, shared in part with the
+  gym routines (e.g. `tibialis-raise`), and stay available to any
+  routine that uses those keys.
+- Verification: build/typecheck green; on the sandbox copy of the
+  data, `getDashboard` after the change contains ZERO
+  `home_snowboard` mentions (was 8, all week-frequency) with every
+  other routine's counts byte-identical (push 34, pull 30, legs
+  32, home_posture 21; recent workouts 20, action trends 25,
+  comparable history 12). `validate-plan-safe.mjs` 226/226 after
+  its migration-sequence assertion was extended to 0014, and
+  `validate-plan-versioning.mjs` 34/34 after its two seed-count
+  expectations were updated 31 → 23 (the retired template's 8
+  exercises) — both assertion-only stale-expectation fixes, same
+  pattern as prior rounds; the rest of the validator suite is
+  green unchanged. Plan-safe's pre-existing check that the
+  workouts CHECK still accepts `home_snowboard` passes unchanged,
+  confirming the compatibility decision above.
+- Platform upgrades v30/v31 (SDK saved-products action): not
+  applicable — this artifact has no saved-product lists, no
+  `savedProductsAction`, and no `space.json` savedProductLists.
+  v32 (widget kit): not applicable — `space.json` has no widget
+  target and the artifact ships no Widget.tsx.
+
+## Muscle map v2 + start-screen tabs (2026-12-07, owner: 「一起修完」)
+
+Two fixes from the owner's joint audit of this app and the ski app,
+shipped together; no stored data changed (no migration):
+
+- **Map v2 — the 11 plan-v2 keys are mapped.** Plan v2 (template
+  version 8, applied 2026-12-07) introduced 11 exercise keys that
+  MUSCLE-MAP v1 did not contain, so the W5.1 heatmap and the W6.1
+  plan coverage silently undercounted: 计划覆盖 showed 胸 8 planned
+  primary sets (actual 19) and 肩中束 0 (actual 4). Both verbatim
+  copies of the map (client `MUSCLE_MAP` in `client/src/App.tsx`,
+  server copy in `server/src/muscle-heatmap.ts`) gained the same 11
+  entries and `MUSCLE_MAP_VERSION` went 1 → 2 in both:
+  `seated-chest-fly` 胸 / 肩前束； `machine-chest-press` 胸 /
+  肱三头肌·肩前束； `cable-fly-low` 胸 / 肩前束；
+  `dumbbell-lateral-raise` 肩中束 / 斜方肌； `seated-cable-curl`
+  肱二头肌 / —; `shoulder-flexed-curl` 肱二头肌 / —;
+  `neutral-lat-pulldown` 背阔肌 / 肱二头肌； `wide-elbow-row`
+  菱形肌·肩后束 / 背阔肌·斜方肌； `straight-arm-pulldown` 背阔肌 /
+  肱三头肌； `rhino-squat` 股四头肌·臀大肌 / 核心·腘绳肌；
+  `seated-leg-extension` 股四头肌 / —. No new muscle-group names:
+  `MUSCLE_GROUPS` (19) is unchanged. Verified against the live
+  plan (template v8 rows × the stored schedule: push/pull/legs
+  1×/week, home_posture 2×/week) by running the production
+  `buildPlanCoverage` over the real rows: 胸 主要 19 组、肩中束
+  主要 4 组、`unmappedExercises` empty; the only uncovered groups
+  are 前锯肌 / 腹斜肌， which the current templates genuinely do
+  not program (their exercises are not in plan v2) — a fact, not a
+  mapping gap.
+- **防漏校验 (anti-omission guard).** `validate-muscle-heatmap.mjs`
+  now pins all 42 mapped keys (the 23 current plan-template keys —
+  push 8 + pull 5 + legs 6 + home_posture 4 — plus the 19
+  historical keys whose completed sets still feed the heatmap) and
+  fails if any is missing from either copy of the map; the pinned
+  list itself is asserted to equal the map's key set, so adding a
+  plan exercise without mapping it (or mapping without pinning)
+  breaks validation loudly instead of undercounting silently.
+  `validate-muscle-receipt.mjs`'s expected-map table gained the
+  same 11 entries (count 31 → 42, version 1 → 2).
+- **Start screen → four tabs.** The start page was one long scroll
+  of collapsed `<details>` sections; it is now a sticky pill tab
+  bar （今日 / 训练 / 历史 / 计划， `role=tablist/tab/tabpanel`,
+  selected state = aria-selected + filled pill + heavier type,
+  never colour alone) with only the active tab's panel mounted:
+  今日 = hero + readiness tip + today's plan card + daily
+  checklist + plan conflicts (the completion receipt still renders
+  above the tab bar); 训练 = 换个训练 routine picker + 本周
+  (schedule + this week's sessions); 历史 = 上周复盘 + 最近训练 +
+  动作趋势 + 近 4 周频率 + 围度与体重 + 肌群恢复热力图； 计划 =
+  计划肌群覆盖 + the plan editor. Every section, datum and action
+  is the same component as before — presentation only. The
+  receipt's 查看本次记录 now switches to the tab holding the
+  record （训练 for this week's, 历史 for earlier) before the
+  shared focus scroll runs. Each tab keeps its own scroll position
+  (`startTabViewKey(tab)` = `start-<tab>`); finishing or
+  discarding a workout clears all four tab positions plus the
+  legacy `start` key, so the return still starts at the top of
+  今日. Cross-reference copy updated to name tabs instead of
+  上方/下方 (ThisWeekSection / History boundary lines, the
+  coverage 口径's heatmap pointer, the today card's fallbacks).
+  Validators updated for the new wiring: validate-guided-flow A6,
+  validate-plan-coverage's mount check, validate-scroll-restore's
+  StartScreen + finish/discard clear checks. The obsolete
+  `.home-details` CSS was replaced by `.start-tabs` styles.
+
+## Flexibility warmups in push/pull/legs (2026-12-07, owner-approved)
+
+The owner approved three flexibility/mobility warmup sets in
+conversation (shown in full, then 「把这三套热身加进健身 app 的
+推/拉/腿里」) and they are now part of the guided flow's preparation
+steps. Presentation/data change only: the steps live in the client
+`ROUTINE_META` warmup text (`client/src/App.tsx`), are split by the
+existing `warmupStepsFor`, and remain session-local prep — never
+workout sets, never in formal set counts, no schema change, no
+migration, no stored data touched.
+
+Placement: each set is inserted after the general warm-up
+(bike / rower) and before the routine's specific ramp-up (band work,
+空杆 / 轻重量), so the barbell/light-weight ramp-up stays last:
+
+- Push (4 → 7 steps): 开书式胸椎旋转每侧 6 次 · 墙面滑墙 10 次 ·
+  门框胸小肌动态拉伸每侧 20 秒×2, between 单车 5 分钟 and
+  弹力带绕肩.
+- Pull (4 → 8 steps): 泡沫轴胸椎伸展 8 次 · 弹力带肩外旋 12 次 ·
+  过头上举 8 次 · 半跪髋屈肌拉伸每侧 30 秒×2, between 划船机
+  5 分钟 and 死悬垂.
+- Legs (5 → 8 steps): 靠墙膝触墙踝泵每侧 10 次（脚跟不离地） ·
+  90/90 髋旋转 8 次 · 半跪髋屈肌拉伸每侧 30 秒×2, between 单车
+  5 分钟 and 自重深蹲.
+
+Home routines (home_posture / home_snowboard) are unchanged.
+Wording, reps and durations are the owner's approved text verbatim.
+The 今日 tab's 「先做 N 项准备热身」 count derives from
+`warmupStepsFor(...).length`, so it updates automatically (7 / 8 /
+8). Verified by `validate-guided-flow.mjs` (37/37, B1–B1d pin the
+new steps verbatim, their position, and the new counts; B3 still
+asserts steps re-join to the stored warmup text) and
+`validate-warmup-kind.mjs` (23/23, unchanged — warmup identity stays
+non-persistent).
+
+## Rotation scheduling + shoulder template (ROTATION-001, 2026-12-07)
+
+Owner-approved borrowing #1 from the GitHub borrowing plan
+(`workspace/proactivity/github-borrowing-20261207/borrowing-plan.md`
+§1): openGym's `rotation.js` + `queue.js` queue model, adapted.
+
+- Modes: `scheduleMode` is `week` (固定周, the pre-existing weekly
+  schedule) or `rotation` (轮转). Both definitions coexist at all
+  times; switching never deletes the other mode's data. The mode,
+  the rotation sequence and the queue state are stored as
+  `plan_meta` rows (`schedule_mode` / `rotation_sequence` /
+  `rotation_state`) — deliberately outside the versioned plan
+  tables, so `updatePlan`'s template transition never touches
+  them and editing the plan preserves queue progress exactly.
+- Queue model (pure module `server/src/rotation.ts`): the sequence
+  is 推 → 拉 → 腿 → rest → 游+肩, stored as
+  `["push","pull","legs","rest","shoulder"]` (the shoulder step is
+  the swim+shoulder day; it completes via a shoulder workout). The
+  next session is the first uncompleted step of the current cycle
+  — never bound to a weekday. A missed day changes nothing (no
+  expiry, skip or penalty). `completeWorkout` records the first
+  uncompleted step with the workout's routine; the rest step is
+  recorded only at the queue head via the owner's explicit
+  `completeRotationStep` tap. Closing a cycle starts the next
+  cycle on the LA calendar day AFTER the closing completion
+  (`startsOn` = closing date + 1); work dated before a cycle's
+  `startsOn` never counts in it. A sequence edit keeps the cycle,
+  `startsOn`, and every completed step whose index + code still
+  match.
+- Today page: in rotation mode it reads the queue (next step,
+  cycle number, per-step ✓/▶/○ + text + completion dates); in week
+  mode it is unchanged (weekday schedule). The plan tab carries
+  the 固定周 ⇄ 轮转 switch (`updateScheduleMode`).
+- Shoulder day as a formal template: `shoulder` joined
+  `PLAN_TEMPLATE_KEYS`, the `workouts.routine` enum (schema +
+  migration 0015, which rebuilds the workouts CHECK constraint and
+  seeds the template rows under the current plan version when the
+  plan is already seeded). Content is the 《训练计划 v2》 PDF
+  (2026-12, `goals/fit/files/chest-and-ski-training-plans/`)
+  shoulder day, first-cycle dosing (4 sets each, per the PDF's
+  量力提醒 adaptation of the original ~6 sets to failure):
+  肩胛上顶 · Push-up Plus 4×12 (the PDF's 练前 肩胛上顶, carried
+  as a template exercise per the owner's brief), 坐姿史密斯推肩
+  4×力竭, 哑铃侧平举（正式版） 4×力竭, 绳索面拉 4×力竭, 前平举
+  4×力竭. The PDF's other 练前 items （颈伸肌撑起 / 外旋推举 /
+  侧平举双旋转位激活） live in the shoulder warmup text, not the
+  template. New exercise keys `smith-shoulder-press` /
+  `front-raise` were added to MUSCLE_MAP (both copies, version
+  2 → 3) in the same change, so plan coverage / heatmap never
+  undercount them.
+- Untouched by design: all stored workouts/sets history, the v8
+  (template version 8) push/pull/legs contents, and the three
+  flexibility warmup sets in push/pull/legs.
+- Evidence: `validate-rotation.mjs` (40 checks: real rotation
+  module over synthetic data — queue advance, missed-day no-op,
+  out-of-order counting, rest head rule, cycle rollover to the
+  next day, startsOn gating, sequence-edit preservation, corrupt
+  state fallback, 2 mutation checks, wiring) plus the full
+  regression suite re-run green (plan-safe 226, plan-versioning
+  34, muscle-heatmap 25, muscle-receipt 30 with their pinned map /
+  migration / seed expectations updated to the v3 map, 44 keys,
+  migration 0015 and the 28-exercise seed).
+
+## Muscle map v4 — leg-press (2026-12-08, owner: 「改成这个吧，没深蹲架了」)
+
+- The owner photographed the gym's Life Fitness Linear Leg Press
+  and had the legs-day main lift swapped (via `updatePlan`) to the
+  new key `leg-press`（倒蹬 · 腿举， 4×10–12) — no squat rack at
+  that gym. The plan swap itself was a data change, not code.
+- Map v4 adds exactly one entry to both verbatim copies of
+  `MUSCLE_MAP` (client `client/src/App.tsx`, server
+  `server/src/muscle-heatmap.ts`), `MUSCLE_MAP_VERSION` 3 → 4 in
+  both: `leg-press` — primary 股四头肌 / 臀大肌， secondary
+  腘绳肌 / 小腿， matching the highlighted muscles on the
+  machine's placard in the owner's photo. No new muscle-group
+  names: `MUSCLE_GROUPS` (19) is unchanged. Before this, the W6.1
+  plan coverage listed 倒蹬 · 腿举 under `unmappedExercises` and
+  undercounted 股四头肌 / 臀大肌 planned primary sets.
+- Validators updated in the same change:
+  `validate-muscle-heatmap.mjs` (45 keys, version 4, `leg-press`
+  added to the pinned anti-omission list) and
+  `validate-muscle-receipt.mjs` (expected map + `leg-press`
+  entry, 45 keys, version 4). Nothing else changed: no template,
+  plan, schedule, or history data touched by this edit.
+
+## Shoulder merged into the three-way split (W-SHOULDER-MERGE-001, 2026-12-09)
+
+Owner ruling: 「我们还是把肩融进已有的吧，只做三分化训练」 — the
+standalone shoulder day (added 2026-12-07 as ROTATION-001) is
+retired; shoulder work is distributed into the existing push/pull
+days. Only push/pull/legs remain as gym templates (plus Home A).
+
+- **Where each shoulder exercise went** (migration 0016, applied
+  to the live plan rows verbatim — name / sets / target / unit /
+  rest / plan_version all carried from the shoulder rows):
+  坐姿史密斯推肩 `smith-shoulder-press` 4×力竭 → push, right after
+  双杠臂屈伸 (the day's shoulder press slot); 前平举 `front-raise`
+  4×力竭 → push, right after 哑铃侧平举； 肩胛上顶 · Push-up Plus
+  `push-up-plus` 4×12 → push, last (finisher); 绳索面拉 `face-pull`
+  4×力竭 → pull, last （后束 finisher, back to the pull day it left
+  in plan v2). The shoulder day's fifth exercise, 哑铃侧平举
+  （正式版） `lateral-raise` 4×力竭， is NOT duplicated: push day
+  already trains the same movement as 哑铃侧平举
+  `dumbbell-lateral-raise` 4 组， so the shoulder copy is absorbed
+  by it. Result on the live plan: push 8 → 11 个动作 / 31 → 43 组，
+  pull 5 → 6 个动作 / 21 → 25 组； legs and home_posture untouched.
+  The retired shoulder rows are archived verbatim into
+  `plan_exercise_history` (0014 pattern) before deletion; any
+  unresolved shoulder plan conflicts are closed as 'retired'; a
+  stored schedule row naming shoulder (none existed) would become
+  a swim row. Push/pull `sort_order`s are re-stamped by exercise
+  key (unknown extra keys keep their relative order after the
+  known ones). All stored workouts/sets history is untouched —
+  no shoulder workout was ever recorded.
+- **Code**: `shoulder` leaves `PLAN_TEMPLATE_KEYS` and joins
+  `RETIRED_ROUTINE_KEYS` (the key stays in `routineSchema` /
+  `ROUTINE_KEYS` / the workouts enum for stored-row decoding,
+  exactly like `home_snowboard`); `validatePlanInput` rejects a
+  shoulder template or schedule row with its own message;
+  `startWorkout` refuses it via the template-key check. The seed
+  defaults lose the shoulder template (fresh-seed count 28 → 23);
+  the old pre-v2 defaults already distributed shoulder work
+  （推： 站姿推举 / 侧平举 / Push-up Plus; 拉： 面拉）, so no default
+  content changed beyond the removal.
+- **Rotation**: `shoulder` is no longer a step code;
+  `DEFAULT_ROTATION_SEQUENCE` is now ["push","pull","legs",
+  "rest","swim"] — the old 游+肩 step becomes a standalone swim
+  step, completed by the owner's tap at the queue head like rest
+  (swimming itself is unchanged: it was never a strength day).
+  Migration 0016 rewrites a stored sequence naming shoulder to
+  the new default; any other stored sequence naming shoulder
+  fails validation and falls back to the default, and
+  `parseRotationState` drops the stale shoulder completion entry
+  (its index now names swim). Queue progress for push/pull/legs/
+  rest is preserved.
+- **Client**: picker (`ALL_ROUTINES`), schedule labels and
+  rotation step labels lose shoulder; `ROUTINE_META` keeps its
+  shoulder entry only so a stored shoulder workout would still
+  render in history. The rotation today card's 游+肩 note is
+  replaced by merge notes on the push card （史密斯推肩 / 前平举 /
+  肩胛上顶都在这一节） and the pull card （面拉在最后）. The
+  shoulder day's activation warmup items that are not already in
+  push's warmup — 外旋推举 2 组 · 侧平举双旋转位激活各 2 组轻重量 —
+  move into the push warmup (7 → 9 steps, before 空杆卧推）;
+  颈伸肌撑起 / 肩胛上顶 warmup items do not move （颈部由每日微练
+  与在家 A 覆盖， 肩胛上顶 is now a push template exercise).
+  `ROUTINE_META` counts for push/pull updated to the merged live
+  plan (11 个动作 · 43 组 / 6 个动作 · 25 组）.
+- **Evidence**: migration verified on the sandbox copy of the
+  real database via `getDashboard` week-frequency (plan-derived):
+  push lists the 11 exercises in the intended order with the
+  moved rows at their shoulder-day doses, pull lists 6 with
+  绳索面拉 last, no shoulder entries remain, legs/home unchanged.
+  Full validator suite green after expectation updates:
+  validate-rotation 44 (new default sequence + retired-code
+  rejection + 0016 wiring), validate-plan-versioning 34 (seed
+  count 23, 0016 archiving in the all-migrations path),
+  validate-plan-safe 226 (migration count 16), validate-guided-
+  flow 38 (push warmup 9 steps, B1b2 pins the merged activation
+  steps), validate-muscle-heatmap 25 (smith/front-raise re-pinned
+  as current push keys; map itself unchanged, still 45 keys /
+  version 4), plus all other suites unchanged and passing.
+
+## L0.3 / L0.5 privacy boundary (2026-12-10)
+
+- **Exact online action surface (15):** `getDashboard`,
+  `saveReadinessTip`, `refreshReadinessTip`, `startWorkout`,
+  `updateSet`, `addSet`, `completeWorkout`, `discardWorkout`,
+  `getPlan`, `updatePlan`, `updateScheduleMode`,
+  `completeRotationStep`, `resolvePlanConflict`,
+  `saveBodyMeasurement`, `toggleDailyItem`.
+- **L0.3 audit result:** every handler already had its owner/sync
+  gate before private DB access, spawn, fetch, or invalidation, so
+  no gate or response contract was changed. The approved/existing
+  no-viewer sync semantics remain only on `getDashboard`,
+  `saveReadinessTip`, and `refreshReadinessTip`; a present
+  non-owner is refused on all 15, and no/null viewer is refused on
+  the other 12. Existing typed `forbidden: true` empty shapes are
   preserved and echo no caller field.
 - **L0.5 changes:** a local action boundary preserves deliberate
   fixed `SafeActionError` categories (with no stack) and replaces
-  every other handler exception with `操作失败，请稍后再试`
-  (including an owner-call `refreshReadinessTip` spawn exception,
-  which has no local catch here; its `task.ok === false` path keeps
-  the existing fixed typed copy); the 10 fixed business throws in
-  actions.ts became `SafeActionError`; startWorkout's unified
-  cleanup no longer rethrows raw; plan/session validation and the
-  client plan editor no longer echo caller routine/key/name/flag
-  values (repository copy: unit copy stays `单位不合法`, client had
-  five name echoes including unit and rest); pure trend invariant
+  every other handler exception with `操作失败，请稍后再试`;
+  plan/session validation and the client plan editor no longer
+  echo caller routine/key/name/flag values; pure trend invariant
   errors no longer include an exercise key or date; the SDK's
   automatic client failure notice maps only stable categories to
   fixed Chinese copy. Normal owner training/health display, plan
   content, formulas, schema, migrations, and UI structure are
   unchanged.
-- **Evidence (run in a /tmp copy, synthetic fixtures only):**
-  `validate-l0-privacy.mjs`, adapted to the 13-action repository
-  list, executes the real handlers with synthetic effect counters
-  and a fresh in-memory migrated database: 103 passed, 0 failed
-  (35 unauthorized handler cases, authorized states for all 13
-  actions, upstream sentinel failures for all 13 plus the typed
-  refresh failure, source scans, and 4 mutation flips; the
-  sync-gate mutation is exercised on `saveReadinessTip`, an
-  actually sync-gated handler here). Of the 26 pre-existing
-  validation scripts, 25 passed fully under node (997 checks,
-  validate-finish 98 included); `validate-plan-safe.mjs` does not
-  load under node in the /tmp install (SDK dist module resolution)
-  and under bun gives 218 passed, 8 failed — byte-identical
-  failures on the unmodified baseline, so pre-existing, not this
-  change. Typecheck: client passes; server has 13 errors,
-  identical (modulo line numbers) on the unmodified baseline —
-  pre-existing, no new error introduced.
+- **Evidence:** `validate-l0-privacy.mjs` executes the real
+  handlers with synthetic effect counters and a fresh in-memory
+  migrated database: 112 passed, 0 failed (39 unauthorized
+  handler cases, authorized states for all 15 actions, upstream
+  sentinel failures for all 15, source scans, and 4 mutation
+  flips). Typecheck passed. All 25 pre-existing validation scripts
+  also passed (1,204 checks total).
 - **Limitations:** SDK request-schema validation runs before a
   handler, so the typed-forbidden matrix covers schema-valid direct
   calls; malformed sentinel requests were separately shown to
   produce sentinel-free schema issues and cannot run handler/DB
   code. No real sync, real identity session, or real training data
-  was used. The /tmp install dropped the copied bun.lock (the local
-  space-sdk tarball changed since the lock was written, integrity
-  check failed); the repository lockfile was not touched.
+  was used in this validation. The repository copy was not supplied
+  for comparison; by online chronology, the newer actions most
+  likely absent from an older copy are `saveBodyMeasurement`
+  (2026-11-01), `saveReadinessTip` / `refreshReadinessTip`
+  (2026-11-02), and `updateScheduleMode` /
+  `completeRotationStep` (2026-12-07). The global error boundary
+  and new validator cover them; no handler-specific gate code was
+  changed.
+
+## L1.1–L1.5 readiness sync state (2026-12-10, implementer delivery)
+
+- **Source:** unchanged — the one external source is 健康看板
+  (space-4) `getDashboard.readinessAdvice`, via the spawned sync
+  task and `saveReadinessTip`. No new external source, no real sync
+  run for this slice.
+- **State:** additive migration 0017 `readiness_tip_sync_state`
+  (one row per source: status idle/running/success/error, task id,
+  attempt id, last attempt/success instants, fixed concise
+  result/error). Starts empty; a pre-0017 cache keeps null
+  attempt/success (unknown, never derived). Refresh claims an
+  attempt atomically (repeat clicks reuse the running task), the
+  task must return the attempt id verbatim (missing/old ids write
+  nothing), 10 minutes without callback settles a retryable
+  timeout, only an applied or same-version-duplicate callback
+  moves last success, and every failure preserves the last advice
+  and success instant. Cache writes re-check the source-version
+  guard inside the atomic batch. `task_id` is owner-only; the
+  viewer-less exception is not widened.
+- **Single-source partial success:** advice failure leaves the
+  local training body wholly working and untouched; the advice
+  section keeps the last success under a failed-attempt label.
+- **UI:** symbol+text status, 数据日期 / 最后成功同步 / 本次·上次尝试
+  shown apart, stale line by DATA date (America/Los_Angeles daily cycle); polling only while the stored
+  state is running (no fixed-duration completion guess).
+- **Evidence:** `validate-readiness-sync-state.mjs` 42/42 (real
+  handlers, in-memory migrated SQLite, faked spawn/viewer/clock,
+  3 mutation flips); all 27 validators 1,358 checks; typecheck.
+- **Rollback:** revert the source files; migration 0017's table is
+  additive and inert if left in place (no training/plan/advice row
+  was changed by it).

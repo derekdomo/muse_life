@@ -194,7 +194,7 @@ check("client shows school + rate source and date with honest unknowns",
 check("client marks stale sources with symbol + text",
   clientSrc.includes("⚠ stale · 已超过 7 天"));
 check("client no longer calls an undated value 本周 (real report date shown instead)",
-  !clientSrc.includes("本周先看这几套") && !clientSrc.includes("进入本周短名单") && clientSrc.includes("报告日期："));
+  !clientSrc.includes("本周先看这几套") && !clientSrc.includes("进入本周短名单") && clientSrc.includes("报告数据日期："));
 check("DATA-PLAN documents all five HH1 items with defaults and thresholds",
   dataPlanSrc.includes("HH1.1") && dataPlanSrc.includes("HH1.2") && dataPlanSrc.includes("HH1.3") && dataPlanSrc.includes("HH1.4") && dataPlanSrc.includes("HH1.5")
   && dataPlanSrc.includes("1.18%") && dataPlanSrc.includes("0.20%") && dataPlanSrc.includes("7 天阈值") && dataPlanSrc.includes("listing_user_states"));

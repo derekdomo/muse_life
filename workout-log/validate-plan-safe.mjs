@@ -124,12 +124,16 @@ const MIGRATION_FILES = readdirSync(new URL('./drizzle', import.meta.url))
   .sort();
 // Updated for the additive migrations that landed after the
 // plan-safe slice (0007/0008 annotations, 0009 W3.1 fields, 0010
-// W5.3 body_measurements, 0011 W4.2 readiness_tip_cache, 0012 W4.1
-// plan versioning, 0013 W-HOMEB-002 lateral-lunge swap): the invariant is the contiguous ordered
-// sequence from 0001, with the plan-safe pair 0005/0006 still in
-// place — not a frozen file count.
-check('migrations: contiguous sequence 0001..0013 present, plan-safe pair in place',
-  MIGRATION_FILES.length === 13
+// W5.3 body_measurements, 0011 W4.2 readiness_tip_snapshot, 0012
+// W4.1 plan template versioning, 0013 W-HOMEB-002 Home B swap,
+// 0014 W-HOMEB-RETIRE-001 Home B retirement, 0015 ROTATION-001
+// shoulder routine + rotation scheduling, 0016 W-SHOULDER-MERGE-001
+// shoulder merged into push/pull, 0017 L1.1 readiness sync state):
+// the invariant is the contiguous
+// ordered sequence from 0001, with the plan-safe pair 0005/0006
+// still in place — not a frozen file count.
+check('migrations: contiguous sequence 0001..0017 present, plan-safe pair in place',
+  MIGRATION_FILES.length === 17
     && MIGRATION_FILES.every((f, i) => f.startsWith(`${String(i + 1).padStart(4, '0')}_`))
     && MIGRATION_FILES[4].startsWith('0005_') && MIGRATION_FILES[5].startsWith('0006_'),
   MIGRATION_FILES.join(','));

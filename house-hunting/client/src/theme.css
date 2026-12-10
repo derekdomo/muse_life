@@ -259,3 +259,12 @@ footer { padding: 26px 0 8px; color: var(--dim); font-size: 11px; line-height: 1
   .cost-block { grid-column: 2; grid-row: 1 / span 3; align-self: start; margin: 26px 0 0; }
   .cost-head strong { font-size: 26px; }
 }
+
+/* L1 sync state line */
+.sync-status { margin-top: 16px; padding: 12px 14px; background: var(--wash); border-radius: 8px; text-align: left; }
+.sync-state-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 13px; color: var(--dim); }
+.sync-chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; font-weight: 750; color: var(--text); background: var(--surface); }
+.sync-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 12px 0 0; }
+.sync-times dt { color: var(--dim); font-size: 11px; }
+.sync-times dd { margin: 2px 0 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.empty-shell .sync-status { margin: 18px 0; }

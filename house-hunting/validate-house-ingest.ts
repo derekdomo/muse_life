@@ -194,7 +194,7 @@ async function waitFor(label: string, cond: () => boolean, ms = 5000) {
   check("concurrent duplicates: exactly one new report", reportCount(sqlite) === 2);
   const st2 = stateRow(sqlite);
   const rep2 = await Actions.getReport.handler(readerCtx(db), {});
-  check("published report is the new issue, state idle", rep2.report?.asOf === asOf2 && rep2.report.listings.length === 3 && st2.status === "idle");
+  check("published report is the new issue, state success (L1.1)", rep2.report?.asOf === asOf2 && rep2.report.listings.length === 3 && st2.status === "success");
   check("publish pointer names the visible report", st2.published_report_id === rep2.report?.id);
 
   // ---- group 3: A claims and pauses; B (loser) re-reads ----
@@ -214,7 +214,7 @@ async function waitFor(label: string, cond: () => boolean, ms = 5000) {
   const resA = await pA;
   check("claim winner completes with saved=3", resA.saved === 3);
   check("exactly one report from the claimed generation", reportCount(sqlite) === 3);
-  check("state idle after winner publishes", stateRow(sqlite).status === "idle");
+  check("state success after winner publishes (L1.1)", stateRow(sqlite).status === "success");
 
   // ---- group 4: new generation starts before A publishes ----
   await Actions.refreshReport.handler(ownerCtx(db), {});
@@ -244,7 +244,7 @@ async function waitFor(label: string, cond: () => boolean, ms = 5000) {
   const asOf5 = freshAsOf();
   const res5 = await Actions.ingestResearch.handler(taskCtx(db), successPayload(gen5, asOf5));
   const rep5 = await Actions.getReport.handler(readerCtx(db), {});
-  check("new generation publishes once and settles idle", res5.saved === 3 && rep5.report?.asOf === asOf5 && stateRow(sqlite).status === "idle");
+  check("new generation publishes once and settles success (L1.1)", res5.saved === 3 && rep5.report?.asOf === asOf5 && stateRow(sqlite).status === "success");
 
   // ---- group 5: insufficient / duplicate candidates never publish ----
   await Actions.refreshReport.handler(ownerCtx(db), {});
@@ -298,11 +298,11 @@ async function waitFor(label: string, cond: () => boolean, ms = 5000) {
 
   const asOf = freshAsOf();
   const okRes = await Actions.ingestResearch.handler(taskCtx(db), successPayload(gen, asOf));
-  check("current generation publishes and settles idle", okRes.saved === 3 && stateRow(sqlite).status === "idle");
+  check("current generation publishes and settles success (L1.1)", okRes.saved === 3 && stateRow(sqlite).status === "success");
   const serialDup = await Actions.ingestResearch.handler(taskCtx(db), successPayload(gen, asOf));
   check("serial same-asOf duplicate after settle saved=0", serialDup.saved === 0 && reportCount(sqlite) === 2);
   const lateFail = await Actions.ingestResearch.handler(taskCtx(db), { success: false, error: "late failure", generation: gen });
-  check("late failure after settle ignored, state stays idle", lateFail.saved === 0 && stateRow(sqlite).status === "idle");
+  check("late failure after settle ignored, state stays success (L1.1)", lateFail.saved === 0 && stateRow(sqlite).status === "success");
   const older = await Actions.ingestResearch.handler(taskCtx(db), successPayload(gen, "2026-09-19T12:00:00-07:00"));
   check("older asOf after settle ignored (no regression)", older.saved === 0 && reportCount(sqlite) === 2);
 }
@@ -319,7 +319,7 @@ async function waitFor(label: string, cond: () => boolean, ms = 5000) {
   sqlite.exec("UPDATE refresh_state SET status = 'running', generation = NULL, claimed_generation = NULL, updated_at = " + Date.now());
   const legacyOk = await Actions.ingestResearch.handler(taskCtx(db), successPayload(undefined, freshAsOf()));
   const repLegacy = await Actions.getReport.handler(readerCtx(db), {});
-  check("legacy running row: ungated success still publishes", legacyOk.saved === 3 && stateRow(sqlite).status === "idle" && repLegacy.report != null && repLegacy.report.listings.length === 3);
+  check("legacy running row: ungated success still publishes", legacyOk.saved === 3 && stateRow(sqlite).status === "success" && repLegacy.report != null && repLegacy.report.listings.length === 3);
 }
 
 // =====================================================================
@@ -374,7 +374,7 @@ function wrapDbThrowOnInsert(db: any, table: any) {
   const gen: string = stateRow(sqlite).generation;
   const asOf = freshAsOf();
   const okRes = await Actions.ingestResearch.handler(taskCtx(db), successPayload(gen, asOf));
-  check("setup: generation publishes and settles idle", okRes.saved === 3 && stateRow(sqlite).status === "idle");
+  check("setup: generation publishes and settles success (L1.1)", okRes.saved === 3 && stateRow(sqlite).status === "success");
   const settledState = { ...stateRow(sqlite) };
 
   const repubSame = await Actions.ingestResearch.handler(taskCtx(db), successPayload(gen, freshAsOf()));
@@ -384,7 +384,7 @@ function wrapDbThrowOnInsert(db: any, table: any) {
   const lateFail = await Actions.ingestResearch.handler(taskCtx(db), { success: false, error: "late failure after settle", generation: gen });
   check("settled + late failure: saved=0", lateFail.saved === 0);
   const after = stateRow(sqlite);
-  check("settled state row unchanged by replays (status/pointer/task)", after.status === "idle" && after.published_report_id === settledState.published_report_id && after.task_id === settledState.task_id);
+  check("settled state row unchanged by replays (status/pointer/task)", after.status === "success" && after.published_report_id === settledState.published_report_id && after.task_id === settledState.task_id);
   const rep = await Actions.getReport.handler(readerCtx(db), {});
   check("visible report still the settled issue", rep.report?.asOf === asOf);
 
@@ -414,7 +414,7 @@ function wrapDbThrowOnInsert(db: any, table: any) {
   };
   spawnResultA = await Actions.refreshReport.handler(ownerCtx(db, { spawnTask: spawnA }), {});
   const stA = stateRow(sqlite);
-  check("spawn returns after own callback settled: state stays idle, no task resurrection", stA.status === "idle" && stA.task_id == null);
+  check("spawn returns after own callback settled: state stays success (L1.1), no task resurrection", stA.status === "success" && stA.task_id == null);
   check("spawn-after-settle return is honest (not error, completed message)", spawnResultA.ok === true && spawnResultA.message === "刷新已完成，报告已更新");
   check("spawn-after-settle published exactly one new report", reportCount(sqlite) === 2);
 

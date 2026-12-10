@@ -1,5 +1,5 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, ne, or } from "drizzle-orm";
 import * as schema from "./schema";
 import {
   computeRubricScore,
@@ -129,6 +129,10 @@ const reportResponseSchema = z.object({
     // the 7-day stale threshold. rateAsOf null = 日期未知.
     rateAsOf: z.string().nullable(),
     rateFreshness: z.enum(["fresh", "stale", "unknown"]),
+    // L1.5: freshness of the report data itself (asOf) against the
+    // same 7-day threshold as the school/rate sources — a weekly
+    // report older than its refresh cycle reads stale.
+    dataFreshness: z.enum(["fresh", "stale", "unknown"]),
     summary: z.string(),
     createdAt: z.string(),
     // Actionable (active) listings only, in rank order.
@@ -138,11 +142,17 @@ const reportResponseSchema = z.object({
     // rows are filtered out server-side and never appear here.
     degradedListings: z.array(listingOutputSchema),
   }).nullable(),
+  // L1.1: the single external source's persistent sync state.
+  // lastAttemptAt / lastSuccessAt are ISO instants or null when no
+  // such event was ever recorded (legacy rows included) — the client
+  // shows 未知 rather than a fabricated time.
   refresh: z.object({
-    status: z.enum(["idle", "running", "error"]),
+    status: z.enum(["idle", "running", "success", "error"]),
     taskId: z.string().nullable(),
     message: z.string().nullable(),
     updatedAt: z.string().nullable(),
+    lastAttemptAt: z.string().nullable(),
+    lastSuccessAt: z.string().nullable(),
   }),
 });
 
@@ -316,7 +326,7 @@ function isTaskReturnCallback(ctx: Ctx): boolean {
 export const staleRefreshThresholdMs = 2 * 60 * 60 * 1000;
 
 export function isStaleRunningState(
-  status: "idle" | "running" | "error" | null | undefined,
+  status: "idle" | "running" | "success" | "error" | null | undefined,
   updatedAt: Date | null | undefined,
   now: Date,
 ): boolean {
@@ -345,7 +355,7 @@ export function isStaleRunningState(
 // callback actually inserts a report or settles the state, so two
 // concurrent callbacks of the same generation cannot both apply.
 export function decideIngestCallback(input: {
-  refreshStatus: "idle" | "running" | "error" | null | undefined;
+  refreshStatus: "idle" | "running" | "success" | "error" | null | undefined;
   refreshUpdatedAt: Date | string | null | undefined;
   latestReportAsOf: string | null | undefined;
   incomingSuccess: boolean;
@@ -392,7 +402,7 @@ export function decideIngestCallback(input: {
 //    touching state — the pre-contract defect was an old generation's
 //    failure callback, which carries no asOf to compare, settling the
 //    new generation's running state.
-//  - Once the stored generation has settled (idle/error), it can never
+//  - Once the stored generation has settled (success/idle/error), it can never
 //    be settled or published again: same-generation and foreign-
 //    generation success/failure callbacks alike are ignored, so a
 //    settled generation's late success cannot publish a second time.
@@ -402,7 +412,7 @@ export function decideIngestCallback(input: {
 // open; the claim arbitration below still binds it).
 export function decideGenerationGate(input: {
   fromTaskChannel: boolean;
-  refreshStatus: "idle" | "running" | "error" | null | undefined;
+  refreshStatus: "idle" | "running" | "success" | "error" | null | undefined;
   storedGeneration: string | null | undefined;
   incomingGeneration: string | null | undefined;
 }): "pass" | "ignore" {
@@ -442,7 +452,7 @@ const FIXED_REFRESH_MESSAGES = new Set([
   RESEARCH_FAILURE_MESSAGE,
 ]);
 export function safeRefreshMessage(
-  status: "idle" | "running" | "error" | null | undefined,
+  status: "idle" | "running" | "success" | "error" | null | undefined,
   message: string | null | undefined,
 ): string | null {
   if (message == null) return null;
@@ -452,6 +462,12 @@ export function safeRefreshMessage(
 
 // The refresh block getReport returns: a stale "running" row is mapped to
 // a retryable error; taskId stays owner-only as before.
+// A recorded instant, or null when absent/invalid — never a throw
+// or a fabricated time (L1.1).
+function isoOrNull(value: Date | null | undefined): string | null {
+  return value && Number.isFinite(value.getTime()) ? value.toISOString() : null;
+}
+
 function presentRefreshState(state: RefreshStateRow | undefined, owner: boolean) {
   const stale = isStaleRunningState(state?.status, state?.updatedAt, new Date());
   return {
@@ -459,25 +475,31 @@ function presentRefreshState(state: RefreshStateRow | undefined, owner: boolean)
     taskId: owner ? (state?.taskId ?? null) : null,
     message: stale ? "上次刷新未完成，可以重新刷新" : safeRefreshMessage(state?.status, state?.message),
     updatedAt: state?.updatedAt?.toISOString() ?? null,
+    // L1.1/L1.4: recorded times verbatim, including through the
+    // stale-running -> retryable-error mapping — a timed-out attempt
+    // keeps its attempt time and the last success it never replaced.
+    lastAttemptAt: isoOrNull(state?.lastAttemptAt),
+    lastSuccessAt: isoOrNull(state?.lastSuccessAt),
   };
 }
 
 async function setRefreshState(
   ctx: Ctx,
-  status: "idle" | "running" | "error",
+  status: "idle" | "running" | "success" | "error",
   taskId: string | null,
   message: string | null,
-  extra?: { generation?: string | null; claimedGeneration?: string | null; publishedReportId?: number | null },
+  extra?: { generation?: string | null; claimedGeneration?: string | null; publishedReportId?: number | null; lastAttemptAt?: Date | null; lastSuccessAt?: Date | null },
+  now: Date = new Date(),
 ) {
   const db = ctx.db<typeof schema>();
   const existing = await db.select().from(schema.refreshState).where(eq(schema.refreshState.id, 1)).limit(1);
   if (existing[0]) {
     await db
       .update(schema.refreshState)
-      .set({ status, taskId, message, updatedAt: new Date(), ...(extra ?? {}) })
+      .set({ status, taskId, message, updatedAt: now, ...(extra ?? {}) })
       .where(eq(schema.refreshState.id, 1));
   } else {
-    await db.insert(schema.refreshState).values({ id: 1, status, taskId, message, updatedAt: new Date(), ...(extra ?? {}) });
+    await db.insert(schema.refreshState).values({ id: 1, status, taskId, message, updatedAt: now, ...(extra ?? {}) });
   }
 }
 
@@ -516,7 +538,8 @@ async function casSpawnTailState(
 // this call's intended outcome: a newer generation still running is
 // "already_running", this generation already settled by its callback
 // to idle is reported as completed (never as error/running), and a
-// settled error is reported as error.
+// settled error is reported as error. (L1.1: a published callback
+// settles to "success"; legacy rows may still read "idle".)
 async function refreshOutcomeAfterCasMiss(
   ctx: Ctx,
   fallback: "started" | "error",
@@ -527,7 +550,7 @@ async function refreshOutcomeAfterCasMiss(
   if (cur?.status === "running") {
     return { ok: true, status: "already_running", message: "刷新已经在进行中" };
   }
-  if (cur?.status === "idle") {
+  if (cur?.status === "success" || cur?.status === "idle") {
     return { ok: true, status: "started", message: "刷新已完成，报告已更新" };
   }
   if (cur?.status === "error") {
@@ -680,6 +703,7 @@ export const Actions = {
           rateUrl: report.rateUrl,
           rateAsOf: report.rateAsOf,
           rateFreshness: sourceFreshness(report.rateAsOf, nowMs),
+          dataFreshness: sourceFreshness(report.asOf, nowMs),
           summary: report.summary,
           createdAt: report.createdAt.toISOString(),
           listings: visibleRows.filter((row) => statusTier(row.status) === "actionable").map(presentListing),
@@ -794,10 +818,52 @@ export const Actions = {
       // callback may have left, so a late winner of the old generation
       // can no longer settle or publish into this one.
       const generation = newGenerationId();
-      await setRefreshState(ctx, "running", null, "正在核对房源、街道环境、学校与利率", {
+      // L1.1: this attempt's start instant, recorded in the same
+      // write that starts the generation (updatedAt shares it).
+      // lastSuccessAt is deliberately untouched: the previous
+      // success stands until a new publish replaces it (L1.4).
+      const attemptAt = new Date();
+      // L1.3 atomic start: the generation starts in ONE conditional
+      // UPDATE that lands only while no fresh refresh is running
+      // (not running, or running past the stale threshold). A
+      // concurrent double-click that read the same idle row matches
+      // zero rows here and reuses the running task — it never spawns
+      // a second one. With no state row yet, a conflict-free insert
+      // plays the same role.
+      const startValues = {
+        status: "running" as const,
+        taskId: null,
+        message: "正在核对房源、街道环境、学校与利率",
         generation,
         claimedGeneration: null,
-      });
+        lastAttemptAt: attemptAt,
+        updatedAt: attemptAt,
+      };
+      const startedRows = await db
+        .update(schema.refreshState)
+        .set(startValues)
+        .where(
+          and(
+            eq(schema.refreshState.id, 1),
+            or(
+              ne(schema.refreshState.status, "running"),
+              lt(schema.refreshState.updatedAt, new Date(attemptAt.getTime() - staleRefreshThresholdMs)),
+            ),
+          ),
+        )
+        .returning({ id: schema.refreshState.id });
+      if (startedRows.length !== 1) {
+        const insertedRows = currentState
+          ? []
+          : await db
+              .insert(schema.refreshState)
+              .values({ id: 1, ...startValues })
+              .onConflictDoNothing()
+              .returning({ id: schema.refreshState.id });
+        if (insertedRows.length !== 1) {
+          return { ok: true, status: "already_running" as const, message: "刷新已经在进行中" };
+        }
+      }
       ctx.invalidateQueries();
       // L0.5 / shared pages: an unavailable agent backend (including
       // a shared copy, where agent calls never run) settles through
@@ -987,14 +1053,22 @@ export const Actions = {
       // publish-pointer switch and the settle are the same write, and a
       // callback whose generation was superseded mid-save matches zero
       // rows and changes nothing.
+      // L1.1: only the publish call passes lastSuccessAt, and it
+      // rides the same conditional CAS that switches the pointer —
+      // a superseded or duplicate callback matches zero rows and can
+      // move neither the data nor the success time. Error settles
+      // never touch lastSuccessAt (L1.4: failure keeps the last
+      // success and the published report).
       const settleClaimed = async (
-        status: "idle" | "error",
+        status: "success" | "error",
         message: string | null,
         publishedReportId?: number,
+        lastSuccessAt?: Date,
       ): Promise<boolean> => {
         if (claimToken == null || !claimSnapshot) {
           await setRefreshState(ctx, status, null, message, {
             ...(publishedReportId != null ? { publishedReportId } : {}),
+            ...(lastSuccessAt != null ? { lastSuccessAt } : {}),
           });
           return true;
         }
@@ -1007,6 +1081,7 @@ export const Actions = {
             claimedGeneration: null,
             updatedAt: new Date(),
             ...(publishedReportId != null ? { publishedReportId } : {}),
+            ...(lastSuccessAt != null ? { lastSuccessAt } : {}),
           })
           .where(
             and(
@@ -1180,11 +1255,12 @@ export const Actions = {
         return { ok: false, saved: 0, status: "error" as const };
       }
       // Publish: one claim/generation/status-conditioned CAS switches
-      // the pointer and settles to idle atomically. If it matches zero
+      // the pointer, settles to success, and stamps lastSuccessAt
+      // atomically (L1.1). If it matches zero
       // rows, this generation was superseded while saving — the
       // candidate stays invisible, the new generation's state is not
       // settled, and this callback reports saved=0.
-      const published = await settleClaimed("idle", `已更新 ${clean.length} 套房源`, candidateId);
+      const published = await settleClaimed("success", `已更新 ${clean.length} 套房源`, candidateId, new Date());
       if (!published) {
         return { ok: true, saved: 0, status: "ignored" as const };
       }

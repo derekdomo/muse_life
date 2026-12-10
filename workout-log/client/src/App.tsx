@@ -2,6 +2,13 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEv
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { api, type ApiResponse } from "./api";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+
+// Schema-derived input limits (platform v29): every input below that
+// feeds a request field the action schema limits spreads its FIELDS
+// entry, so the page and the server can never disagree on min/max.
+const FIELDS = actionFields<typeof Actions>();
 import { EXERCISE_DEMOS, ExerciseDemoView, type ExerciseDemo } from "./ExerciseDemo";
 import { MuscleDiagramView } from "./MuscleDiagram";
 import {
@@ -27,22 +34,29 @@ const ROUTINE_META: Record<Routine, { label: string; title: string; day: string;
     label: "推",
     title: "推日",
     day: "周二",
-    count: "6 个动作 · 18 组",
-    warmup: "单车 5 分钟 · 弹力带绕肩 15 次 · 手臂绕环前后各 15 次 · 空杆卧推 2×12",
+    count: "11 个动作 · 43 组",
+    warmup: "单车 5 分钟 · 开书式胸椎旋转每侧 6 次 · 墙面滑墙 10 次 · 门框胸小肌动态拉伸每侧 20 秒×2 · 弹力带绕肩 15 次 · 手臂绕环前后各 15 次 · 外旋推举 2 组 · 侧平举双旋转位激活各 2 组轻重量 · 空杆卧推 2×12",
   },
   pull: {
     label: "拉",
     title: "拉日",
     day: "周四",
-    count: "7 个动作 · 23 组",
-    warmup: "划船机 5 分钟 · 死悬垂 30 秒×2 · 弹力带直臂下拉 15 次 · 轻重量高位下拉 2×12",
+    count: "6 个动作 · 25 组",
+    warmup: "划船机 5 分钟 · 泡沫轴胸椎伸展 8 次 · 弹力带肩外旋 12 次 · 过头上举 8 次 · 半跪髋屈肌拉伸每侧 30 秒×2 · 死悬垂 30 秒×2 · 弹力带直臂下拉 15 次 · 轻重量高位下拉 2×12",
   },
   legs: {
     label: "腿",
     title: "腿日",
     day: "周日",
     count: "6 个动作 · 18 组",
-    warmup: "单车 5 分钟 · 自重深蹲 15 次 · 前后腿摆动各 15 次 · 臀桥 15 次 · 空杆深蹲 2×10",
+    warmup: "单车 5 分钟 · 靠墙膝触墙踝泵每侧 10 次（脚跟不离地） · 90/90 髋旋转 8 次 · 半跪髋屈肌拉伸每侧 30 秒×2 · 自重深蹲 15 次 · 前后腿摆动各 15 次 · 臀桥 15 次 · 空杆深蹲 2×10",
+  },
+  shoulder: {
+    label: "肩",
+    title: "肩日 · 游+肩",
+    day: "轮转第 5 节",
+    count: "5 个动作 · 20 组",
+    warmup: "开书式胸椎旋转每侧 6 次 · 墙面滑墙 10 次 · 颈伸肌撑起 2 组 · 肩胛上顶 2 组 · 外旋推举 2 组 · 侧平举双旋转位激活各 2 组轻重量",
   },
   home_posture: {
     label: "在家 A",
@@ -66,6 +80,13 @@ const ROUTINE_META: Record<Routine, { label: string; title: string; day: string;
 // and set/rep counts are the original text split on "·", unchanged.
 // Warmup steps are preparation only: they are never workout sets and
 // never enter the formal set count.
+// 2026-12-07 (owner-approved flexibility warmups): push / pull / legs
+// each gained the owner-approved mobility set, inserted after the
+// general warm-up (bike / rower) and before the specific ramp-up
+// (band work, 空杆 / 轻重量): push — 开书式胸椎旋转 · 墙面滑墙 ·
+// 门框胸小肌动态拉伸； pull — 泡沫轴胸椎伸展 · 弹力带肩外旋 ·
+// 过头上举 · 半跪髋屈肌拉伸； legs — 靠墙膝触墙踝泵 · 90/90
+// 髋旋转 · 半跪髋屈肌拉伸. Home routines are unchanged.
 export function warmupStepsFor(routine: Routine): string[] {
   return ROUTINE_META[routine].warmup
     .split("·")
@@ -106,23 +127,57 @@ export function isTimedTarget(target: string): boolean {
 // The weekly review's "完整一轮" still means the three gym sessions;
 // the home routines are tracked in history but never gate the review.
 const GYM_ROUTINES: Routine[] = ["push", "pull", "legs"];
-const ALL_ROUTINES: Routine[] = ["push", "pull", "legs", "home_posture", "home_snowboard"];
+// W-HOMEB-RETIRE-001 (2026-12-07): Home B (home_snowboard) is
+// retired from this app — snowboard off-snow training lives in the
+// ski-training app now. It is gone from the routine picker, the
+// schedule labels and the plan; ROUTINE_META keeps its entry only
+// so a stored workout of that routine (none was ever recorded)
+// would still render its label in history.
+// W-SHOULDER-MERGE-001 (2026-12-09): the standalone shoulder day
+// is retired the same way — its exercises moved into push/pull
+// (migration 0016), so it leaves the picker, the schedule labels
+// and the rotation step labels; ROUTINE_META keeps its entry only
+// so a stored shoulder workout would still render in history.
+const ALL_ROUTINES: Routine[] = ["push", "pull", "legs", "home_posture"];
 const SCHEDULE_DAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const SCHEDULE_CODE_LABELS: Record<string, string> = {
   push: "健身房 · 推",
   pull: "健身房 · 拉",
   legs: "健身房 · 腿",
   home_posture: "在家 A · 体态",
-  home_snowboard: "在家 B · 单板",
   swim: "游泳 / 休息",
   rest: "休息",
 };
 
 type Plan = ApiResponse<typeof api, "getPlan">;
+// ROTATION-001 (additive): the rotation queue view on getPlan —
+// present on every successful read in either scheduling mode.
+type RotationData = NonNullable<Plan["rotation"]>;
+const ROTATION_STEP_LABELS: Record<string, string> = {
+  push: "推日",
+  pull: "拉日",
+  legs: "腿日",
+  home_posture: "在家 A · 体态",
+  rest: "休息",
+  swim: "游泳",
+};
+export function rotationStepLabel(code: string): string {
+  return ROTATION_STEP_LABELS[code] ?? code;
+}
 type PlanRoutineEntry = Plan["routines"][number];
-// W4.1: per-exercise unit and default rest seconds (null = the
-// rest timer's own default). Optional so older drafts keep working.
-type PlanExerciseDraft = { key: string; name: string; sets: number; target: string; unit?: "lb" | "kg"; rest_seconds?: number | null };
+// W4.1: the editor draft always carries unit + rest_seconds
+// explicitly (the getPlan response omits them at their defaults —
+// lb / no per-exercise rest — so the draft normalizes absence to
+// the default it stands for).
+type PlanExerciseDraft = {
+  key: string;
+  name: string;
+  sets: number;
+  target: string;
+  unit: Unit;
+  rest_seconds: number | null;
+};
+type PlanDraftRoutine = { routine: Routine; exercises: PlanExerciseDraft[] };
 
 // W2.2 scroll restore (client presentation only; no server writes):
 // each top-level view saves its window.scrollY under its own view
@@ -182,6 +237,30 @@ export function clearViewScroll(viewKey: string): void {
   } catch {
     // Same tolerance as saveViewScroll.
   }
+}
+
+// --- Start-screen tabs (2026-12-07 UI restructure) ---
+// The start screen is four tabs instead of one long scroll: 今日
+// (today's plan + daily checklist), 训练 (pick another training day
+// + this week's schedule/sessions), 历史 (last week's review,
+// history, trends, muscle heatmap), 计划 (plan coverage + the plan
+// editor). Each tab keeps its OWN scroll position under its own
+// view key, so switching tabs never lands mid-page on another tab;
+// finishing or discarding a workout clears every tab's position
+// (plus the legacy bare "start" key) so the return starts at the
+// top of 今日.
+export const START_TABS = ["today", "train", "history", "plan"] as const;
+export type StartTab = (typeof START_TABS)[number];
+export const startTabViewKey = (tab: StartTab): string => `${START_VIEW_KEY}-${tab}`;
+export const START_TAB_LABELS: Record<StartTab, string> = {
+  today: "今日",
+  train: "训练",
+  history: "历史",
+  plan: "计划",
+};
+
+export function clearStartTabScrolls(): void {
+  for (const tab of START_TABS) clearViewScroll(startTabViewKey(tab));
 }
 
 // Restores a saved position, retrying briefly because the view's
@@ -353,6 +432,20 @@ const EXERCISE_GUIDES: Record<string, ExerciseGuide> = {
     video: "https://www.youtube.com/shorts/mJLT0tChvFM",
     source: "窄距与宽距划船对比示范",
     demo: EXERCISE_DEMOS["wide-seated-row"],
+  },
+  "smith-shoulder-press": {
+    title: "坐姿史密斯推肩",
+    focus: "三角肌前束 · 三角肌中束 · 肱三头肌",
+    setup: "坐姿直立，臀部坐稳、腰收紧；手腕保持中立，肘部朝前略倾、不外翻。史密斯口径与杠铃不可换算，第一轮先试重。",
+    cues: ["下放到下巴尖就停住，不要更低（更低肩压大、三头抢力）", "一口气推完，中途不松力", "顶端挤紧肩部再回程，下放不到底泄力"],
+    mistakes: ["下放超过下巴尖", "肘部外翻借力", "腰部反弓、脖子先酸"],
+  },
+  "front-raise": {
+    title: "前平举",
+    focus: "三角肌前束",
+    setup: "哑铃、杠铃片或杠铃均可；身体保持中立不挺胸，重心略前倾、核心收稳。",
+    cues: ["向前抬到高位，末端挤紧前束", "下放留一点距离，不落到底泄力", "全程不后仰、不摆动"],
+    mistakes: ["后仰借力", "下放到底引发肩部不适", "重量过大靠甩"],
   },
   "face-pull": {
     title: "面拉",
@@ -552,12 +645,13 @@ const EXERCISE_GUIDES: Record<string, ExerciseGuide> = {
     mistakes: ["后脚猛蹬借力", "膝盖向内塌", "下放直接掉落"],
     demo: EXERCISE_DEMOS["bench-step-up"],
   },
-  // W-HOMEB-002 (effective 2026-11-16, migration 0013): text-only
-  // guide — this now occupies the bench-step-up slot in Home B at
-  // equal volume (2 sets) until the first snowboard trip (see the
-  // day-2 schedule note). No demo image and no video: no verified
-  // real demonstration exists for this movement, so it ships text
-  // cues only.
+  // W-HOMEB-001: text-only guide, prepared ahead of the dated swap.
+  // W-HOMEB-002 (2026-11-16): the swap took effect when the window
+  // opened — this now holds the bench-step-up slot in Home B at
+  // equal volume (2 sets) until the first snowboard trip (migration
+  // 0013 + the seed templates; see the day-2 schedule note).
+  // No demo image and no video: no verified real demonstration exists
+  // for this movement, so it ships text cues only.
   "lateral-lunge": {
     title: "侧向弓步",
     focus: "横向力量与耐力 · 单板横向重心转移",
@@ -610,6 +704,18 @@ function formatDate(value: string) {
 
 function formatClock(value: string) {
   return new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+}
+
+// W4.1: a template version's edit time for the version list.
+function formatVersionTime(value: string) {
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
 }
 
 function formatDuration(start: string, end?: string | null) {
@@ -922,6 +1028,53 @@ type DeloadAdvisoryCardData = {
   advisory_version: number;
 };
 
+// W4.2: the server's read-only recovery tip (readiness_tip) — the
+// health dashboard's H2.1 readiness advice, cached through the
+// internal sync channel and mapped server-side by
+// buildReadinessTip. The client only formats it: it derives no
+// tier, score or verdict of its own, and the tip never feeds the
+// start flow, a prefill or a progression suggestion.
+type ReadinessTipData = NonNullable<Dashboard["readiness_tip"]>;
+
+// A missing score is stated as missing — never rendered as 0/10.
+export function readinessTipScoreText(tip: ReadinessTipData): string {
+  return tip.score == null ? "分数暂无（未产生分数，不按 0 计算）" : `准备度分数 ${tip.score}/10`;
+}
+
+// Symbol + label + numeric level together, plus the readiness
+// status word — meaning never rides on colour alone.
+export function readinessTipMetaLine(tip: ReadinessTipData): string {
+  return `${tip.symbol} ${tip.label} · 第 ${tip.level} 档 · 准备度状态「${tip.status}」`;
+}
+
+// L1.1/L1.5: the advice source's persistent sync state, exactly as
+// the server stored it. The client never infers completion from
+// elapsed time — running / success / error are the server's words,
+// and an unknown instant stays 未知.
+type ReadinessSyncData = NonNullable<Dashboard["readiness_sync"]>;
+
+export function readinessSyncStatusLine(sync?: ReadinessSyncData): string {
+  if (!sync || sync.status === "idle") return "— 同步状态：还没有同步记录";
+  if (sync.status === "running") return "⟳ 同步状态：正在同步健康看板的建议…";
+  if (sync.status === "success") return `✓ 同步状态：成功${sync.result ? ` · ${sync.result}` : ""}`;
+  return `✕ 同步状态：失败，可以重试${sync.error ? ` · ${sync.error}` : ""}`;
+}
+
+// The three times, always apart (L1.5): the advice's own data date
+// (the payload's date field), the last successful sync, and this /
+// the last attempt. Missing evidence reads 未知, never a guess.
+export function readinessSyncTimeLines(tip: ReadinessTipData, sync?: ReadinessSyncData): string[] {
+  const instant = (value: string | null | undefined) =>
+    value ? `${formatDate(value)} ${formatClock(value)}` : "未知";
+  const lines = [
+    `数据日期：${tip.advice_date ?? "未知"}`,
+    `最后成功同步：${instant(sync?.last_success_at)}`,
+    `${sync?.status === "running" ? "本次尝试时间" : "上次尝试时间"}：${instant(sync?.last_attempt_at)}`,
+  ];
+  if (sync?.stale) lines.push("⚠ 这条建议的数据已超过 24 小时，可能不是今天的状态，请重新同步。");
+  return lines;
+}
+
 const CONFIDENCE_LABELS: Record<ProgressionAdviceEntry["confidence"], string> = {
   high: "高",
   medium: "中",
@@ -1076,16 +1229,19 @@ export function receiptReadPhase(input: { isPending: boolean; isError: boolean; 
   return phase;
 }
 
-// --- W6.2 / H4.6: exercise -> muscle-group map (MUSCLE-MAP.md v1) ---
+// --- W6.2 / H4.6: exercise -> muscle-group map (MUSCLE-MAP.md v2) ---
 // The single shared mapping, copied verbatim from workout-log/
-// MUSCLE-MAP.md map_version 1: all 30 stable exercise_keys with their
-// primary (1–2) and secondary muscle groups. An unknown/custom key is
-// explicitly unmapped — never guessed from a similar name. Both calf
-// keys (calf-raise / home-calf-raise) ARE mapped (primary 小腿）; they
-// only lack a demo image, which is a separate concern.
+// MUSCLE-MAP.md map_version 2: all 42 stable exercise_keys with their
+// primary (1–2) and secondary muscle groups — v2 adds the 11 keys the
+// 2026-12-07 plan v2 (plan template version 8) introduced, which were
+// missing from v1 and so counted nowhere in the heatmap / coverage.
+// An unknown/custom key is explicitly unmapped — never guessed from a
+// similar name. Both calf keys (calf-raise / home-calf-raise) ARE
+// mapped (primary 小腿）; they only lack a demo image, which is a
+// separate concern.
 export type MuscleMapping = { primary: string[]; secondary: string[] };
 
-export const MUSCLE_MAP_VERSION = 1;
+export const MUSCLE_MAP_VERSION = 4;
 
 export const MUSCLE_MAP: Record<string, MuscleMapping> = {
   "barbell-bench": { primary: ["胸"], secondary: ["肱三头肌", "肩前束"] },
@@ -1094,17 +1250,31 @@ export const MUSCLE_MAP: Record<string, MuscleMapping> = {
   dips: { primary: ["胸", "肱三头肌"], secondary: ["肩前束"] },
   "lateral-raise": { primary: ["肩中束"], secondary: ["斜方肌"] },
   "push-up-plus": { primary: ["前锯肌"], secondary: ["胸", "核心"] },
+  "seated-chest-fly": { primary: ["胸"], secondary: ["肩前束"] },
+  "machine-chest-press": { primary: ["胸"], secondary: ["肱三头肌", "肩前束"] },
+  "cable-fly-low": { primary: ["胸"], secondary: ["肩前束"] },
+  "dumbbell-lateral-raise": { primary: ["肩中束"], secondary: ["斜方肌"] },
+  "seated-cable-curl": { primary: ["肱二头肌"], secondary: [] },
+  "shoulder-flexed-curl": { primary: ["肱二头肌"], secondary: [] },
   "wide-lat-pulldown": { primary: ["背阔肌"], secondary: ["肱二头肌", "肩后束"] },
   "close-lat-pulldown": { primary: ["背阔肌"], secondary: ["肱二头肌"] },
+  "neutral-lat-pulldown": { primary: ["背阔肌"], secondary: ["肱二头肌"] },
   "close-seated-row": { primary: ["背阔肌", "菱形肌"], secondary: ["肱二头肌", "斜方肌"] },
   "wide-seated-row": { primary: ["菱形肌", "肩后束"], secondary: ["背阔肌", "斜方肌"] },
+  "wide-elbow-row": { primary: ["菱形肌", "肩后束"], secondary: ["背阔肌", "斜方肌"] },
+  "straight-arm-pulldown": { primary: ["背阔肌"], secondary: ["肱三头肌"] },
+  "smith-shoulder-press": { primary: ["肩前束", "肩中束"], secondary: ["肱三头肌"] },
+  "front-raise": { primary: ["肩前束"], secondary: [] },
   "face-pull": { primary: ["肩后束"], secondary: ["斜方肌", "菱形肌"] },
   "reverse-pec-deck": { primary: ["肩后束"], secondary: ["斜方肌"] },
   "rope-curl": { primary: ["肱二头肌"], secondary: [] },
   "back-squat": { primary: ["股四头肌", "臀大肌"], secondary: ["核心", "腘绳肌"] },
+  "rhino-squat": { primary: ["股四头肌", "臀大肌"], secondary: ["核心", "腘绳肌"] },
+  "leg-press": { primary: ["股四头肌", "臀大肌"], secondary: ["腘绳肌", "小腿"] },
   "romanian-deadlift": { primary: ["腘绳肌", "臀大肌"], secondary: ["斜方肌", "核心"] },
   "bulgarian-split-squat": { primary: ["股四头肌", "臀大肌"], secondary: ["小腿", "核心"] },
   "lying-leg-curl": { primary: ["腘绳肌"], secondary: ["小腿"] },
+  "seated-leg-extension": { primary: ["股四头肌"], secondary: [] },
   "calf-raise": { primary: ["小腿"], secondary: [] },
   "tibialis-raise": { primary: ["胫骨前肌"], secondary: [] },
   "supine-chin-tuck": { primary: ["颈深屈肌"], secondary: [] },
@@ -1296,7 +1466,7 @@ function ThisWeekSection({ plan, workouts, weekSummaries, focus }: {
         <h2 id="this-week-title">本周</h2>
         <span>{compactDate(summary.start)}–{compactDate(summary.today)}</span>
       </div>
-      <p className="this-week-boundary">边界：本周（周一至今天）完成的训练只列在这里展开看；更早的记录只在下方「最近训练」里，同一条不会出现两次。</p>
+      <p className="this-week-boundary">边界：本周（周一至今天）完成的训练只列在这里展开看；更早的记录只在「历史」页签的「最近训练」里，同一条不会出现两次。</p>
       <p className="this-week-summary">{progressText}</p>
       {entries.length > 0 ? (
         <ol className="schedule-list">
@@ -1316,7 +1486,7 @@ function ThisWeekSection({ plan, workouts, weekSummaries, focus }: {
         </ol>
       ) : null}
       {entries.length > 0 ? (
-        <p className="schedule-note">出发周（12 月初）减量：在家 B 停掉，健身房腿日量减约三成。</p>
+        <p className="schedule-note">出发周（12 月初）减量：健身房腿日量减约三成。</p>
       ) : null}
       <button
         type="button"
@@ -1544,6 +1714,80 @@ function DeloadAdvisoryCards({ advisories }: { advisories?: DeloadAdvisoryCardDa
   );
 }
 
+// --- W4.2: read-only recovery tip (start page) ---
+// Renders ONLY the server's readiness_tip: the tier (symbol +
+// text label + numeric level, never colour alone), the one-line
+// trigger basis, and — for the insufficient tier above all —
+// every missing signal named, with absent numbers left absent
+// (a null score reads 分数暂无, never 0). The section is display
+// only: its single control starts a re-sync of the advice itself;
+// nothing here calls startWorkout, updateSet or updatePlan, and
+// the tip never changes a weight, a set count, a completion state
+// or a progression suggestion.
+function ReadinessTipSection({ tip, sync }: { tip?: ReadinessTipData; sync?: ReadinessSyncData }) {
+  const queryClient = useQueryClient();
+  const [syncNote, setSyncNote] = useState<string | null>(null);
+  const refresh = useMutation({
+    mutationFn: () => api.refreshReadinessTip({}),
+    // L1.2: re-read the server's persistent state at once; the
+    // dashboard query then polls ONLY while that state says
+    // running. No fixed-duration timer ever pretends the sync
+    // finished.
+    onSuccess: (result) => {
+      setSyncNote(result.accepted ? null : result.message);
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: () => setSyncNote("没能启动恢复提示同步，请稍后再试。"),
+  });
+  if (!tip) return null;
+  const facts: string[] = [readinessTipScoreText(tip)];
+  facts.push(tip.confidence != null ? `置信度${tip.confidence}` : "置信度暂无");
+  facts.push(tip.signal_count != null ? `可用信号 ${tip.signal_count} 项` : "可用信号数暂无");
+  return (
+    <section className="readiness-tip" aria-label="恢复提示">
+      <p className="readiness-tip-kicker">恢复提示 · 来自健康看板今日准备度建议</p>
+      <div className="readiness-tip-main">
+        <span className="readiness-tip-symbol" aria-hidden="true">{tip.symbol}</span>
+        <span className="readiness-tip-label">{tip.label}</span>
+        <span className="readiness-tip-level">第 {tip.level} 档 · 状态「{tip.status}」</span>
+      </div>
+      <p className="readiness-tip-facts">{facts.join(" · ")}</p>
+      <p className="readiness-tip-headline">{tip.headline}</p>
+      <p className="readiness-tip-trigger">依据：{tip.trigger}</p>
+      {tip.missing_signals.length > 0 ? (
+        <ul className="readiness-tip-missing" aria-label="缺失信号">
+          {tip.missing_signals.map((missing) => <li key={missing}>缺失：{missing}</li>)}
+        </ul>
+      ) : null}
+      {tip.reasons.length > 1 ? (
+        <details className="readiness-tip-reasons">
+          <summary>全部依据（{tip.reasons.length} 条）</summary>
+          <ul>
+            {tip.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+          </ul>
+        </details>
+      ) : null}
+      <p className="readiness-tip-note">
+        只读提示（v{tip.tip_version}）：不会自动修改重量、组数、完成状态或训练计划，也不会改变下方的负荷建议；是否调整由你看完后自己决定。
+      </p>
+      <p className="readiness-tip-sync" role="status">{readinessSyncStatusLine(sync)}</p>
+      <ul className="readiness-tip-times" aria-label="建议同步时间">
+        {readinessSyncTimeLines(tip, sync).map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      <button
+        type="button"
+        className="readiness-tip-refresh"
+        aria-label="同步恢复提示"
+        onClick={() => refresh.mutate()}
+        disabled={refresh.isPending || sync?.status === "running"}
+      >
+        {refresh.isPending || sync?.status === "running" ? "正在同步…" : sync?.status === "error" ? "重试同步恢复提示" : "同步恢复提示"}
+      </button>
+      {syncNote ? <p className="readiness-tip-status" role="status">{syncNote}</p> : null}
+    </section>
+  );
+}
+
 // --- W4.3-D1: completion receipt (start page, non-blocking) ---
 // Shown at the top of the start page after a workout finishes. Its
 // recovery strategy after a page refresh is deliberate and narrow:
@@ -1616,6 +1860,7 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
           <h2 id="receipt-title">{ROUTINE_META[workout.routine].title}训练</h2>
           <p className="receipt-dates">
             训练日 {formatDate(workout.started_at)} · 实际完成 {formatDate(completedAt)} {formatClock(completedAt)}
+            {workout.plan_version != null ? <> · 模板 v{workout.plan_version}</> : null}
           </p>
         </div>
         <button type="button" className="receipt-close" aria-label="关闭回执" onClick={onClose}>关闭</button>
@@ -2607,12 +2852,12 @@ function SetRow({ set, unit, locked, warmup, onSaved, onRegister, onCompleted, o
       <label className="field-wrap">
         <span className="sr-only">第 {set.set_number} 组重量（{unit}）</span>
         <input
+          {...FIELDS.updateSet.weight}
           aria-label={`${set.exercise_name} 第 ${set.set_number} 组重量，单位 ${unit}`}
           data-focus-set={set.id}
           data-focus-field="weight"
           inputMode="decimal"
           type="number"
-          min="0"
           step="0.5"
           value={draft.weight}
           disabled={locked}
@@ -2626,12 +2871,12 @@ function SetRow({ set, unit, locked, warmup, onSaved, onRegister, onCompleted, o
       <label className="field-wrap">
         <span className="sr-only">第 {set.set_number} 组次数</span>
         <input
+          {...FIELDS.updateSet.reps}
           aria-label={`${set.exercise_name} 第 ${set.set_number} 组次数`}
           data-focus-set={set.id}
           data-focus-field="reps"
           inputMode="numeric"
           type="number"
-          min="0"
           step="1"
           value={draft.reps}
           disabled={locked}
@@ -2879,9 +3124,9 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
   headInfo: ExerciseHeadInfo;
   onSelect: () => void;
   onChanged: () => void;
-  // W4.1: carries the exercise's snapshotted planned default rest
-  // seconds (null = the plan had no custom default).
-  onSetCompleted: (plannedRestSeconds: number | null) => void;
+  // W4.1: carries the completed exercise's key so ActiveWorkout can
+  // apply that exercise's plan default rest to the timer.
+  onSetCompleted: (exerciseKey: string) => void;
   onOpenGuide: (guide: ExerciseGuide, key: string) => void;
   onRegisterSet: (id: number, handle: SetSaveHandle | null) => void;
   // W-FINISH-001: an in-flight add registers its promise (which only
@@ -2894,6 +3139,11 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
   const queryClient = useQueryClient();
   const addSet = useMutation({
     mutationFn: () => api.addSet({ workout_id: workout.id, exercise_key: exercise.key }),
+    // A failed add is surfaced by the finish flow that joins this
+    // mutation's registered promise; this onError only marks the
+    // failure as handled so the SDK does not ALSO show it as a
+    // bottom notice.
+    onError: () => {},
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onChanged();
@@ -2979,7 +3229,7 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
               locked={entryLocked}
               onSaved={onChanged}
               onRegister={onRegisterSet}
-              onCompleted={() => onSetCompleted(exercise.sets[0]?.rest_seconds ?? null)}
+              onCompleted={() => onSetCompleted(exercise.key)}
               onEnterNext={(field) => onEnterNextSet(set.id, field)}
             />
           ))}
@@ -3181,19 +3431,23 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
   const [restTimer, setRestTimer] = useState<RestTimerState>(() => initRestTimer());
   const [restNow, setRestNow] = useState(() => Date.now());
 
-  // W4.1: a completed set adopts the exercise's planned default
-  // rest (snapshotted at session creation) as the timer duration; a
-  // null snapshot keeps the timer's own default. Duration-only: it
-  // never starts the timer by itself (W-TIMER-001 semantics stay).
-  const handleSetCompleted = useCallback((plannedRestSeconds: number | null) => {
-    if (plannedRestSeconds != null) {
-      setRestTimer((state) => setRestDuration(state, plannedRestSeconds));
-    }
+  const handleSetCompleted = useCallback((exerciseKey?: string) => {
     // W-TIMER-001: with auto off, completing a set neither starts nor
     // restarts the timer (an already-running countdown is untouched);
     // with auto on this behaves exactly as before.
-    setRestTimer((state) => (shouldAutoStartRest(state) ? startRestTimer(state, Date.now()) : state));
-  }, []);
+    // W4.1: when the completed exercise's plan template set a
+    // default rest, the timer adopts it for this start — read from
+    // the set's own build-time snapshot (rest_seconds), so a later
+    // template edit never changes an in-progress session's rests.
+    const planRest = exerciseKey
+      ? workout.sets.find((set) => set.exercise_key === exerciseKey)?.rest_seconds ?? null
+      : null;
+    setRestTimer((state) => {
+      if (!shouldAutoStartRest(state)) return state;
+      const base = planRest != null ? { ...state, durationSec: planRest } : state;
+      return startRestTimer(base, Date.now());
+    });
+  }, [workout.sets]);
 
   const updateRestTimer = useCallback((updater: (state: RestTimerState) => RestTimerState) => {
     setRestTimer(updater);
@@ -3286,6 +3540,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
     mutationFn: (session: { session_rpe: number | null; pain_flags: string[] | null; session_notes: string | null }) =>
       api.completeWorkout({ workout_id: workout.id, ...session }),
     onSuccess: refresh,
+    // Failure surfacing lives in runComplete (it unseals every set
+    // and reports in words); this onError only marks the failure as
+    // handled so the SDK does not ALSO show it as a bottom notice.
+    onError: () => {},
   });
 
   // W-FINISH-001: a finish attempt only counts when the complete
@@ -3310,8 +3568,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
       // W2.2: the workout is over — the start screen it returns to
       // starts at the top, so drop both views' saved positions
       // before the switch (the unmount save would otherwise keep
-      // the pre-workout start position alive under its key).
+      // the pre-workout start position alive under its key). The
+      // start screen is tabbed now: clear every tab's position too.
       clearViewScroll(START_VIEW_KEY);
+      clearStartTabScrolls();
       clearViewScroll(activeViewKey(workout.id));
       onCompleted(workout.id);
       return true;
@@ -3480,6 +3740,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
       // W2.2: discarding ends the workout like finishing does —
       // the start screen it returns to starts at the top.
       clearViewScroll(START_VIEW_KEY);
+      clearStartTabScrolls();
       clearViewScroll(activeViewKey(workout.id));
       refresh();
     },
@@ -3657,6 +3918,14 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
     }
     setGuidedSetId(next.set.id);
     setSelectedExerciseKey(next.group.key);
+    // W4.1: the rest after a guided set uses the just-completed
+    // exercise's plan default rest (the set's build-time snapshot)
+    // when one was set; the start below then runs with it.
+    const completedItem = flatGuidedSets.find((item) => item.set.id === savedSetId);
+    const planRest = completedItem?.set.rest_seconds ?? null;
+    if (planRest != null) {
+      setRestTimer((state) => ({ ...state, durationSec: planRest }));
+    }
     setRestTimer((state) => (shouldAutoStartRest(state) ? startRestTimer(state, Date.now()) : state));
     setGuidedPhase("rest");
   }
@@ -3909,6 +4178,9 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                 <p className="guided-rest-done">✓ 可以开始了。倒计时结束不会自动开始下一组。</p>
               ) : null}
               <RestTimerPanel timer={restTimer} nowMs={restNow} onChange={updateRestTimer} />
+              {!REST_DURATIONS.includes(restTimer.durationSec) ? (
+                <p className="guided-note">本动作的计划默认休息是 {restTimer.durationSec} 秒（来自所用模板版本）。</p>
+              ) : null}
             </>
           ) : (
             <div className="guided-rest-manual">
@@ -3925,6 +4197,9 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                   </button>
                 ))}
               </div>
+              {!REST_DURATIONS.includes(restTimer.durationSec) ? (
+                <p className="guided-note">当前默认 {restTimer.durationSec} 秒是本动作在计划里设的默认休息。</p>
+              ) : null}
               <button type="button" className="guided-secondary" onClick={() => updateRestTimer((state) => startRestTimer(state, Date.now()))}>
                 开始计时
               </button>
@@ -3993,10 +4268,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                   <label className="guided-field">
                     <span>保持秒数（目标 {set.target_reps}）</span>
                     <input
+                      {...FIELDS.updateSet.reps}
                       aria-label={`${item.group.name} 第 ${set.set_number} 组秒数`}
                       inputMode="numeric"
                       type="number"
-                      min="0"
                       step="1"
                       value={repsValue}
                       disabled={finishing || guidedSaving}
@@ -4009,10 +4284,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                     <label className="guided-field">
                       <span>重量（{workout.unit}）{isDumbbell ? " · 单只哑铃" : ""}</span>
                       <input
+                        {...FIELDS.updateSet.weight}
                         aria-label={`${item.group.name} 第 ${set.set_number} 组重量，单位 ${workout.unit}${isDumbbell ? "，单只哑铃" : ""}`}
                         inputMode="decimal"
                         type="number"
-                        min="0"
                         step="0.5"
                         value={weightValue}
                         disabled={finishing || guidedSaving}
@@ -4023,10 +4298,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                     <label className="guided-field">
                       <span>次数（目标 {set.target_reps}）</span>
                       <input
+                        {...FIELDS.updateSet.reps}
                         aria-label={`${item.group.name} 第 ${set.set_number} 组次数`}
                         inputMode="numeric"
                         type="number"
-                        min="0"
                         step="1"
                         value={repsValue}
                         disabled={finishing || guidedSaving}
@@ -4156,7 +4431,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                 }
               }}
               onChanged={refresh}
-              onSetCompleted={(restSeconds) => handleSetCompleted(restSeconds)}
+              onSetCompleted={handleSetCompleted}
               onOpenGuide={(guide, key) => setSelectedGuide({ guide, key })}
               onRegisterSet={registerSet}
               onRegisterPendingAdd={registerPendingAdd}
@@ -4330,7 +4605,7 @@ function History({ workouts, focus }: {
     return (
       <section className="history-section">
         <div className="section-heading"><h2>最近训练</h2></div>
-        <p className="history-boundary">只列本周之前的记录；本周的在上方「本周」里。</p>
+        <p className="history-boundary">只列本周之前的记录；本周的在「训练」页签的「本周」里。</p>
         <p className="empty-history">第一次训练完成后，重量和次数会留在这里。</p>
       </section>
     );
@@ -4338,7 +4613,7 @@ function History({ workouts, focus }: {
   return (
     <section className="history-section">
       <div className="section-heading"><h2>最近训练</h2><span>{workouts.length} 次</span></div>
-      <p className="history-boundary">只列本周之前的记录；本周的在上方「本周」里。</p>
+      <p className="history-boundary">只列本周之前的记录；本周的在「训练」页签的「本周」里。</p>
       <div className="history-list">
         {visible.map((workout) => (
           <details className="history-row" key={workout.id} id={`history-workout-${workout.id}`}>
@@ -4351,6 +4626,9 @@ function History({ workouts, focus }: {
             </summary>
             <div className="history-detail">
               <p>总训练量 <strong>{Math.round(trainingVolume(workout)).toLocaleString("zh-CN")} {workout.unit}</strong></p>
+              {workout.plan_version != null ? (
+                <div><span>所用模板</span><span>模板 v{workout.plan_version}（按当时快照）</span></div>
+              ) : null}
               {workout.session_rpe != null ? (
                 <div><span>整体强度 RPE</span><span>{workout.session_rpe} / 10</span></div>
               ) : null}
@@ -4575,7 +4853,7 @@ function WeekFrequency({ data }: { data?: WeekFrequencyData }) {
 // cell carries a symbol (● 已练 / ○ 未练 / — 从未训练）, a text
 // state and the numbers themselves. Below the grid, the static
 // exercise -> muscle-group map (muscle_map) is shown in full — the
-// same MUSCLE-MAP v1 table the guide diagram paints from — so the
+// same MUSCLE-MAP v2 table the guide diagram paints from — so the
 // owner can inspect exactly what the counts rest on.
 function muscleHeatState(entry: MuscleHeatmapEntry): { symbol: string; label: string } {
   if (entry.days_since_last_trained == null) return { symbol: "—", label: "从未训练" };
@@ -4701,7 +4979,7 @@ function PlanCoverage({ data }: { data?: PlanCoverageData }) {
         <span>{data ? "按当前计划推算 · 每周计划组数" : ""}</span>
       </div>
       <p className="history-boundary">
-        口径：按当前计划模板与周安排推算——每个动作的每周计划组数 = 模板组数 × 它所在训练日每周出现的次数；一个动作的组数同时计入它的每个主要肌群与协同肌群（重复归属，各肌群组数不可相加为全身总量）。这里只列计划本身的安排，不看实际完成记录，不计算恢复或疲劳；实际练了多少看上方「肌群恢复热力图」。想补上未安排的肌群，在下方「编辑训练计划」里调整即可，这里不改计划。
+        口径：按当前计划模板与周安排推算——每个动作的每周计划组数 = 模板组数 × 它所在训练日每周出现的次数；一个动作的组数同时计入它的每个主要肌群与协同肌群（重复归属，各肌群组数不可相加为全身总量）。这里只列计划本身的安排，不看实际完成记录，不计算恢复或疲劳；实际练了多少看「历史」页签的「肌群恢复热力图」。想补上未安排的肌群，在下方「编辑训练计划」里调整即可，这里不改计划。
       </p>
       {muscles.length === 0 ? (
         <p className="empty-history">计划读出来后，这里会按肌群列出每周计划组数与未安排的肌群。</p>
@@ -5233,10 +5511,10 @@ function BodyTrendsSection({ measurements, trends }: {
           <label className="body-field">
             <span>体重（必填，{unit}）</span>
             <input
+              {...FIELDS.saveBodyMeasurement.body_weight}
               type="number"
               inputMode="decimal"
               step="0.1"
-              min="0"
               value={weight}
               onChange={(event) => setWeight(event.target.value)}
               aria-label={`体重，单位 ${unit}，必填`}
@@ -5247,10 +5525,10 @@ function BodyTrendsSection({ measurements, trends }: {
             <label key={series.key} className="body-field">
               <span>{series.symbol} {series.label}（可选，cm）</span>
               <input
+                {...FIELDS.saveBodyMeasurement[series.key]}
                 type="number"
                 inputMode="decimal"
                 step="0.1"
-                min="0"
                 value={circ[series.key]}
                 onChange={(event) => setCirc((prev) => ({ ...prev, [series.key]: event.target.value }))}
                 aria-label={`${series.label}，单位 cm，可选`}
@@ -5426,8 +5704,18 @@ function PlanConflicts({ plan }: { plan: Plan }) {
 
 function PlanEditor({ plan }: { plan: Plan }) {
   const queryClient = useQueryClient();
-  const [draftRoutines, setDraftRoutines] = useState<PlanRoutineEntry[]>(() =>
-    plan.routines.map((entry) => ({ routine: entry.routine, exercises: entry.exercises.map((exercise) => ({ ...exercise })) })),
+  const [draftRoutines, setDraftRoutines] = useState<PlanDraftRoutine[]>(() =>
+    plan.routines.map((entry) => ({
+      routine: entry.routine,
+      exercises: entry.exercises.map((exercise) => ({
+        key: exercise.key,
+        name: exercise.name,
+        sets: exercise.sets,
+        target: exercise.target,
+        unit: exercise.unit ?? "lb",
+        rest_seconds: exercise.rest_seconds ?? null,
+      })),
+    })),
   );
   const [draftSchedule, setDraftSchedule] = useState(() => plan.schedule.map((entry) => ({ ...entry })));
   const [draftDaily, setDraftDaily] = useState(() => plan.daily_items.map((item) => ({ ...item })));
@@ -5461,8 +5749,10 @@ function PlanEditor({ plan }: { plan: Plan }) {
         if (exercise.name.trim() === "") return "动作名称不能为空";
         if (exercise.target.trim() === "") return "目标次数不能为空";
         if (!Number.isInteger(exercise.sets) || exercise.sets < 1 || exercise.sets > 10) return "组数需要在 1–10 之间";
-        if (exercise.unit !== undefined && exercise.unit !== "lb" && exercise.unit !== "kg") return "单位不合法";
-        if (exercise.rest_seconds != null && (!Number.isInteger(exercise.rest_seconds) || exercise.rest_seconds < 15 || exercise.rest_seconds > 600)) return "默认休息需要是 15–600 秒的整数";
+        if (exercise.rest_seconds !== null
+          && (!Number.isInteger(exercise.rest_seconds) || exercise.rest_seconds < 15 || exercise.rest_seconds > 600)) {
+          return "默认休息需要在 15–600 秒之间";
+        }
         if (keys.has(exercise.key)) return "同一训练日内动作重复";
         keys.add(exercise.key);
       }
@@ -5528,7 +5818,17 @@ function PlanEditor({ plan }: { plan: Plan }) {
         suffix += 1;
         key = `custom-${suffix}`;
       }
-      return { ...entry, exercises: [...entry.exercises, { key, name: "新动作", sets: 3, target: "10–12", unit: "lb" as const, rest_seconds: null }] };
+      return {
+        ...entry,
+        exercises: [...entry.exercises, {
+          key,
+          name: "新动作",
+          sets: 3,
+          target: "10–12",
+          unit: entry.exercises[0]?.unit ?? "lb",
+          rest_seconds: null,
+        }],
+      };
     }));
   }
 
@@ -5573,32 +5873,31 @@ function PlanEditor({ plan }: { plan: Plan }) {
                       onChange={(event) => updateExercise(entry.routine, index, { target: event.target.value })}
                     />
                   </label>
-                  <label className="plan-field plan-field-unit">
-                    <span>单位</span>
-                    <select
-                      aria-label={`${exercise.name}单位`}
-                      value={exercise.unit ?? "lb"}
-                      onChange={(event) => updateExercise(entry.routine, index, { unit: event.target.value as "lb" | "kg" })}
-                    >
-                      <option value="lb">lb</option>
-                      <option value="kg">kg</option>
-                    </select>
-                  </label>
                   <label className="plan-field plan-field-rest">
-                    <span>默认休息（秒，留空=默认）</span>
+                    <span>默认休息（秒）</span>
                     <input
                       aria-label={`${exercise.name}默认休息秒数`}
                       type="number"
                       min="15"
                       max="600"
-                      step="1"
-                      placeholder="默认"
+                      step="5"
+                      placeholder="默认 90"
                       value={exercise.rest_seconds ?? ""}
-                      onChange={(event) => {
-                        const raw = event.target.value.trim();
-                        updateExercise(entry.routine, index, { rest_seconds: raw === "" ? null : Number(raw) });
-                      }}
+                      onChange={(event) => updateExercise(entry.routine, index, {
+                        rest_seconds: event.target.value === "" ? null : Number(event.target.value),
+                      })}
                     />
+                  </label>
+                  <label className="plan-field plan-field-unit">
+                    <span>单位</span>
+                    <select
+                      aria-label={`${exercise.name}单位`}
+                      value={exercise.unit}
+                      onChange={(event) => updateExercise(entry.routine, index, { unit: event.target.value as Unit })}
+                    >
+                      <option value="lb">lb</option>
+                      <option value="kg">kg</option>
+                    </select>
                   </label>
                   <div className="plan-row-actions">
                     <button type="button" aria-label={`上移${exercise.name}`} disabled={index === 0} onClick={() => moveExercise(entry.routine, index, -1)}>↑</button>
@@ -5704,142 +6003,259 @@ function PlanEditor({ plan }: { plan: Plan }) {
           </div>
 
           {saveError ? <p className="error-banner" role="alert">{saveError}</p> : null}
-          {savedNote ? <p className="plan-saved" role="status">已保存，下次开始训练时生效</p> : null}
+          {savedNote ? <p className="plan-saved" role="status">已保存为新的模板版本，下次开始训练时生效</p> : null}
           <button type="button" className="plan-save" onClick={handleSave} disabled={save.isPending}>
-            {save.isPending ? "正在保存…" : "保存计划"}
+            {save.isPending ? "正在保存…" : "保存计划（生成新版本）"}
           </button>
-          <p className="plan-editor-note">修改只保存在这里的草稿里，点保存后才生效；已完成的历史记录不会被改动。</p>
-          <PlanVersionList plan={plan} />
+          <p className="plan-editor-note">修改只保存在这里的草稿里，点保存后才生效，并生成一个新的模板版本；旧版本只读保留。已开始和已完成的训练按它开始时所用版本的快照显示，永远不会被新版本改写。</p>
+
+          {plan.versions && plan.versions.length > 0 ? (
+            <div className="plan-routine plan-versions">
+              <h3>模板版本历史</h3>
+              <ul className="plan-version-list">
+                {[...plan.versions].sort((a, b) => b.version - a.version).map((entry) => (
+                  <li key={entry.version} className="plan-version-row">
+                    <span className="plan-version-name">
+                      模板 v{entry.version}
+                      {entry.is_current ? <span className="plan-version-current"> ● 当前版本</span> : <span className="plan-version-old"> ○ 只读历史</span>}
+                    </span>
+                    <span className="plan-version-meta">
+                      {formatVersionTime(entry.created_at)} · {entry.exercise_count} 个动作 · {entry.schedule_count} 天安排
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       </details>
     </section>
   );
 }
 
-// W4.1: template version list. Every save registers a new version;
-// the list is newest-first, the live version is marked 当前, all
-// others are read-only history. Text-first (version number + date +
-// state words), never color alone.
-function PlanVersionList({ plan }: { plan: Plan }) {
-  const versions = plan.plan_versions ?? [];
-  if (versions.length === 0) return null;
+
+// --- ROTATION-001: rotation queue UI (2026-12-07) ---
+// Today's plan in rotation mode reads the QUEUE, not the weekday:
+// the next session is the first uncompleted step of the current
+// cycle. A missed day changes nothing — the unfinished step stays
+// at the head and carries over, with no skip and no penalty. The
+// queue steps render as symbol + text + date, never colour alone.
+function RotationQueueSteps({ rotation }: { rotation: RotationData }) {
   return (
-    <div className="plan-version-list">
-      <h3>模板版本</h3>
-      <p className="plan-version-note">
-        每次保存生成一个新版本（当前 v{plan.plan_version ?? "—"}）；历史版本只读，旧版本里的动作名称与目标会一直保留，已完成的历史记录按当时的快照显示、不会被新模板改写。
-      </p>
-      <ul>
-        {versions.map((entry) => (
-          <li key={entry.version} className={entry.current ? "plan-version-current" : "plan-version-archived"}>
-            <span className="plan-version-tag">{entry.current ? "● 当前" : "○ 历史"}</span>
-            <span>v{entry.version}</span>
-            <span>{new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(entry.created_at))}</span>
-            {entry.note ? <span>{entry.note}</span> : null}
+    <ol className="rotation-steps" aria-label="本轮队列">
+      {rotation.steps.map((step) => {
+        const isNext = !step.done && rotation.next_code === step.code
+          && rotation.steps.find((item) => !item.done)?.index === step.index;
+        const stateText = step.done ? "已完成" : isNext ? "下一节" : "待完成";
+        const symbol = step.done ? "✓" : isNext ? "▶" : "○";
+        return (
+          <li
+            key={step.index}
+            className={`rotation-step${step.done ? " is-done" : ""}${isNext ? " is-next" : ""}`}
+            aria-current={isNext ? "step" : undefined}
+          >
+            <span className="rotation-step-symbol" aria-hidden="true">{symbol}</span>
+            <span className="rotation-step-name">{rotationStepLabel(step.code)}</span>
+            <span className="rotation-step-state">
+              {stateText}
+              {step.done && step.done_date ? ` · ${step.done_date.slice(5).replace("-", "/")}` : ""}
+            </span>
           </li>
-        ))}
-      </ul>
-    </div>
+        );
+      })}
+    </ol>
   );
 }
 
-// W4.2: read-only readiness tip from 健康看板 (space-4). The panel
-// renders the synced tip (tier symbol + label + level, headline, one
-// evidence sentence) and offers exactly one control: a 44px re-sync
-// button. It never writes to the plan, the workout, or any set —
-// the tip is display-only by construction (no prop, state, or
-// callback in this component can reach a mutation).
-function ReadinessTipPanel({ tip }: {
-  tip: NonNullable<Dashboard["readiness_tip"]> | null | undefined;
+function RotationTodayCard({
+  plan,
+  onStart,
+  starting,
+  readFailed,
+}: {
+  plan: Plan;
+  onStart: (routine: Routine) => void;
+  starting: boolean;
+  readFailed: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [syncing, setSyncing] = useState(false);
-  const [syncNote, setSyncNote] = useState<string | null>(null);
-  const refresh = useMutation({
-    mutationFn: () => api.refreshReadinessTip({}),
-    onSuccess: (result) => {
-      if (result.forbidden || !result.accepted) {
-        setSyncNote(result.message || "同步未启动");
-        setSyncing(false);
-        return;
+  const rotation = plan.rotation as RotationData;
+  const [stepError, setStepError] = useState<string | null>(null);
+  const markStep = useMutation({
+    mutationFn: () => api.completeRotationStep({}),
+    onSuccess: async (result) => {
+      if (result.ok) {
+        setStepError(null);
+        await queryClient.invalidateQueries({ queryKey: ["plan"] });
+        await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      } else {
+        setStepError(result.error ?? "标记失败，请重试");
       }
-      setSyncNote("正在同步健康建议…");
-      setSyncing(true);
-      // Poll the dashboard (a persistent-state completion signal, not
-      // a fixed duration): stop when the cached tip's readStartedAt is
-      // newer than the tap instant, or after ~2 minutes.
-      const baseline = tip?.readStartedAt ?? null;
-      const startedAt = Date.now();
-      const timer = setInterval(() => {
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] }).then(() => {
-          const data = queryClient.getQueryData<Dashboard>(["dashboard"]);
-          const current = data?.readiness_tip?.readStartedAt ?? null;
-          const advanced = baseline === null ? current !== null : (current !== null && current > baseline);
-          if (advanced || Date.now() - startedAt > 120_000) {
-            clearInterval(timer);
-            setSyncing(false);
-            setSyncNote(advanced ? null : "同步超时，可重试");
-          }
-        });
-      }, 4000);
     },
-    onError: () => {
-      setSyncNote("同步启动失败，可重试");
-      setSyncing(false);
-    },
+    onError: () => setStepError("标记失败，请再试一次"),
   });
-
-  if (tip == null) {
-    return (
-      <section className="readiness-tip" aria-label="恢复提示">
-        <p className="readiness-tip-empty">恢复提示：数据不足——尚未同步健康看板的训练建议。</p>
-        <button
-          type="button"
-          className="readiness-tip-resync"
-          disabled={refresh.isPending || syncing}
-          onClick={() => refresh.mutate()}
-        >
-          {refresh.isPending || syncing ? "同步中…" : "重新同步"}
-        </button>
-        {syncNote ? <p className="readiness-tip-note">{syncNote}</p> : null}
-      </section>
-    );
-  }
-
+  const todayKey = laTodayKey();
+  const doneCount = rotation.steps.filter((step) => step.done).length;
+  const nextCode = rotation.next_code;
+  const nextRoutine = nextCode && (ALL_ROUTINES as readonly string[]).includes(nextCode)
+    ? (nextCode as Routine)
+    : null;
+  const nextPlanEntry = nextRoutine
+    ? plan.routines.find((entry) => entry.routine === nextRoutine)
+    : undefined;
+  const nextCountText = nextRoutine
+    ? nextPlanEntry
+      ? `${nextPlanEntry.exercises.length} 个动作 · ${nextPlanEntry.exercises.reduce((sum, exercise) => sum + exercise.sets, 0)} 组`
+      : ROUTINE_META[nextRoutine].count
+    : null;
+  const cycleStartsInFuture = rotation.starts_on > todayKey;
+  const closedToday = rotation.last_cycle_completed_on === todayKey;
   return (
-    <section className="readiness-tip" aria-label="恢复提示">
-      <p className="readiness-tip-tier">
-        <span className="readiness-tip-symbol" aria-hidden="true">{tip.symbol}</span>
-        <span className="readiness-tip-label">{tip.label}</span>
-        <span className="readiness-tip-level">第 {tip.level} 档</span>
+    <section className="today-plan" aria-label="今天的计划（轮转）">
+      <p className="today-plan-kicker">
+        今天的计划 · 轮转第 {rotation.cycle} 轮 · 本轮 {doneCount}/{rotation.steps.length} 节已完成
       </p>
-      <p className="readiness-tip-headline">{tip.headline}</p>
-      {tip.reasons.length > 0 ? (
-        <p className="readiness-tip-evidence">{tip.reasons[0]}</p>
-      ) : null}
-      <p className="readiness-tip-meta">
-        恢复状态「{tip.status}」
-        {tip.score !== null ? ` · 准备度 ${Number.isInteger(tip.score) ? tip.score : tip.score.toFixed(1)}/10` : " · 分数暂无"}
-        {tip.signalCount !== null ? ` · 可用信号 ${tip.signalCount} 项` : " · 信号数暂无"}
-        {` · 置信度${tip.confidence}`}
-      </p>
-      <button
-        type="button"
-        className="readiness-tip-resync"
-        disabled={refresh.isPending || syncing}
-        onClick={() => refresh.mutate()}
-      >
-        {refresh.isPending || syncing ? "同步中…" : "重新同步"}
-      </button>
-      {syncNote ? <p className="readiness-tip-note">{syncNote}</p> : null}
+      {nextRoutine ? (
+        <>
+          <h2 className="today-plan-title">{ROUTINE_META[nextRoutine].title}</h2>
+          <p className="today-plan-note">
+            {nextCountText} · 先做 {warmupStepsFor(nextRoutine).length} 项准备热身（不计入正式组），然后一组一组跟着走，不用自己算。
+          </p>
+          {nextRoutine === "push" ? (
+            <p className="today-plan-note">肩已并入推日：史密斯推肩、前平举、肩胛上顶都在这一节里（侧平举用推日原有的哑铃侧平举）。</p>
+          ) : null}
+          {nextRoutine === "pull" ? (
+            <p className="today-plan-note">肩后束已并入拉日：面拉在这一节的最后。</p>
+          ) : null}
+          {cycleStartsInFuture ? (
+            <p className="today-plan-note">
+              {closedToday ? "上一轮已在今天完成。" : ""}下一轮从 {rotation.starts_on.slice(5).replace("-", " 月 ")} 日开始，今天开始的训练不会计入新一轮；想练可以去「训练」页签自由选。
+            </p>
+          ) : (
+            <p className="today-plan-note">轮转不看星期几：没练完的这一节会原地顺延，漏练一天不跳过、不惩罚。</p>
+          )}
+          {readFailed ? <p className="today-plan-note">注：计划读取失败，以上是上次读到的队列，未经本次核实。</p> : null}
+          <button
+            type="button"
+            className="today-plan-start"
+            onClick={() => onStart(nextRoutine)}
+            disabled={starting || cycleStartsInFuture}
+          >
+            {starting ? "正在开始…" : cycleStartsInFuture ? "下一轮明天开始" : "按队列开始这一节"}
+          </button>
+        </>
+      ) : nextCode ? (
+        <>
+          <h2 className="today-plan-title">{rotationStepLabel(nextCode)}</h2>
+          <p className="today-plan-note">
+            {nextCode === "rest"
+              ? "这一节是休息：不排力量训练。休息够了就标记完成，队列会推进到下一节。"
+              : "这一节是游泳：轻松游 20–30 分钟即可。游完标记完成，队列会推进到下一节。"}
+          </p>
+          {cycleStartsInFuture ? (
+            <p className="today-plan-note">下一轮从 {rotation.starts_on.slice(5).replace("-", " 月 ")} 日开始，今天的标记不会计入新一轮。</p>
+          ) : null}
+          {readFailed ? <p className="today-plan-note">注：计划读取失败，以上是上次读到的队列，未经本次核实。</p> : null}
+          <button
+            type="button"
+            className="today-plan-start"
+            aria-label={`标记${rotationStepLabel(nextCode)}完成，推进到下一节`}
+            onClick={() => markStep.mutate()}
+            disabled={markStep.isPending || cycleStartsInFuture}
+          >
+            {markStep.isPending ? "正在标记…" : "标记完成，推进到下一节"}
+          </button>
+          {stepError ? <p className="error-banner" role="alert">{stepError}</p> : null}
+        </>
+      ) : (
+        <>
+          <h2 className="today-plan-title">本轮已完成</h2>
+          <p className="today-plan-note">这一轮的每一节都练完了，下一轮会从队列更新后开始。</p>
+        </>
+      )}
+      <RotationQueueSteps rotation={rotation} />
     </section>
   );
 }
 
-function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory, actionTrends, weekFrequency, muscleHeatmap, muscleMap, muscleMapVersion, bodyMeasurements, bodyTrends, readinessTip, receiptId, onCloseReceipt }: {
+// ROTATION-001: the plan tab's scheduling-mode switch. Both modes
+// keep their definitions: switching to 固定周 does not delete the
+// rotation sequence or its queue progress, and switching back to
+// 轮转 resumes the queue where it left off.
+function ScheduleModeSection({ plan }: { plan: Plan }) {
+  const queryClient = useQueryClient();
+  const mode = plan.schedule_mode ?? "week";
+  const rotation = plan.rotation;
+  const [modeError, setModeError] = useState<string | null>(null);
+  const switchMode = useMutation({
+    mutationFn: async (nextMode: "week" | "rotation") => await api.updateScheduleMode({ mode: nextMode }),
+    onSuccess: async (result) => {
+      if (result.ok) {
+        setModeError(null);
+        await queryClient.invalidateQueries({ queryKey: ["plan"] });
+        await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      } else {
+        setModeError(result.error ?? "切换失败，请重试");
+      }
+    },
+    onError: () => setModeError("切换失败，请再试一次"),
+  });
+  const doneCount = rotation ? rotation.steps.filter((step) => step.done).length : 0;
+  return (
+    <section className="schedule-mode-section" aria-labelledby="schedule-mode-title">
+      <div className="section-heading">
+        <h2 id="schedule-mode-title">排课模式</h2>
+        <span>{mode === "rotation" ? "当前：轮转" : "当前：固定周"}</span>
+      </div>
+      <div className="mode-toggle" role="group" aria-label="排课模式切换">
+        <button
+          type="button"
+          aria-pressed={mode === "week"}
+          className={`mode-toggle-button${mode === "week" ? " is-active" : ""}`}
+          disabled={switchMode.isPending || mode === "week"}
+          onClick={() => switchMode.mutate("week")}
+        >
+          固定周
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "rotation"}
+          className={`mode-toggle-button${mode === "rotation" ? " is-active" : ""}`}
+          disabled={switchMode.isPending || mode === "rotation"}
+          onClick={() => switchMode.mutate("rotation")}
+        >
+          轮转
+        </button>
+      </div>
+      {mode === "rotation" ? (
+        <p className="schedule-mode-note">
+          轮转中：下一节课是队列里第一个没练完的，不绑星期；漏练一天原地顺延。当前第 {rotation?.cycle ?? 1} 轮，
+          已完成 {doneCount}/{rotation?.steps.length ?? 0} 节，下一节是{rotation?.next_code ? `「${rotationStepLabel(rotation.next_code)}」` : "—"}。
+          切回固定周不会删除这套轮转定义和进度。
+        </p>
+      ) : (
+        <p className="schedule-mode-note">
+          固定周中：按下面的周安排决定今天练什么。轮转定义还在（推 → 拉 → 腿 → 休息 → 游泳），切到轮转随时接着练。
+        </p>
+      )}
+      {rotation ? (
+        <p className="schedule-mode-sequence" aria-label="轮转序列">
+          轮转序列：{rotation.sequence.map((code) => rotationStepLabel(code)).join(" → ")}
+        </p>
+      ) : null}
+      {modeError ? <p className="error-banner" role="alert">{modeError}</p> : null}
+    </section>
+  );
+}
+
+function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory, actionTrends, weekFrequency, muscleHeatmap, muscleMap, muscleMapVersion, bodyMeasurements, bodyTrends, readinessTip, readinessSync, receiptId, onCloseReceipt }: {
   recent: Workout[];
   weekSummaries?: readonly WeekSummary[] | null;
   progressionAdvice?: ProgressionAdviceEntry[];
+  // W4.2 (additive): the server's read-only recovery tip for the
+  // start page's 恢复提示 section; absent on older responses.
+  readinessTip?: ReadinessTipData;
+  readinessSync?: ReadinessSyncData;
   // W3.5 (additive): server-computed deload advisories for the
   // weekly review's suggestion cards; absent on older responses.
   deloadAdvisory?: DeloadAdvisoryCardData[];
@@ -5860,18 +6276,22 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
   // comparison series; absent on older cached responses.
   bodyMeasurements?: BodyMeasurementEntry[];
   bodyTrends?: BodyTrendsData;
-  // W4.2 (additive): the read-only readiness tip synced from
-  // 健康看板; null/undefined when never synced — the panel then
-  // shows its honest data-insufficient state.
-  readinessTip?: Dashboard["readiness_tip"];
   // W4.3-D1: the workoutId this session just finished, or null. The
   // receipt renders non-blockingly at the top of the start page.
   receiptId: number | null;
   onCloseReceipt: () => void;
 }) {
   const queryClient = useQueryClient();
-  // W2.2: restore the start view's scroll position on return.
-  useViewScrollRestore(START_VIEW_KEY);
+  // Tabbed start screen (2026-12-07): four tabs — 今日 / 训练 /
+  // 历史 / 计划 — instead of one long scroll of collapsed sections.
+  // The tab is in-memory only: a fresh mount (page reload, or the
+  // return from a finished workout, which also lands on the
+  // receipt) starts on 今日； an in-session unmount keeps it.
+  const [tab, setTab] = useState<StartTab>("today");
+  // W2.2: restore the ACTIVE TAB's scroll position; each tab has
+  // its own view key, and the hook's cleanup saves the outgoing
+  // tab's position when the tab (or the screen) goes away.
+  useViewScrollRestore(startTabViewKey(tab));
   const [unit, setUnit] = useState<Unit>("lb");
   const [historyFocus, setHistoryFocus] = useState<{ id: number; n: number } | null>(null);
   const plan = useQuery({
@@ -5893,6 +6313,21 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
   }, [freshPlan]);
   const planData = freshPlan ?? lastGoodPlan;
   const planReadFailed = plan.isError || (plan.data != null && !plan.data.forbidden && plan.data.read_error != null);
+  // W4.1: the unit switch starts from the plan's unit for today's
+  // routine (the template's per-exercise unit, first exercise) until
+  // the user picks a unit manually — after that their choice stands
+  // for this screen, exactly as before.
+  const unitTouchedRef = useRef(false);
+  useEffect(() => {
+    if (unitTouchedRef.current || !planData) return;
+    const todayIdx = todayScheduleIndex();
+    const code = planData.schedule_mode === "rotation" && planData.rotation
+      ? planData.rotation.next_code ?? undefined
+      : planData.schedule.find((entry) => entry.day_index === todayIdx)?.routine_code;
+    const entry = code ? planData.routines.find((item) => item.routine === code) : undefined;
+    const planUnit = entry?.exercises[0]?.unit;
+    if (planUnit) setUnit(planUnit);
+  }, [planData]);
   // LIFE-DESIGN-001-B2B (4): the no-duplication boundary — sessions
   // completed this week (Mon–today, by completed_at) are listed
   // ONLY in the merged 本周 block; History receives only earlier
@@ -5900,6 +6335,14 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
   const weekRange = currentWeekRange();
   const thisWeekIds = new Set(workoutsInRange(recent, weekRange.start, weekRange.end).map((workout) => workout.id));
   const earlierWorkouts = recent.filter((workout) => !thisWeekIds.has(workout.id));
+  // The receipt's 查看本次记录: the record lives in 本周会话明细
+  // (train tab) when it was completed this week, else in 历史
+  // (history tab) — switch to the tab that holds it, then let the
+  // shared focus mechanism open and scroll to the row.
+  const openRecord = (id: number) => {
+    setTab(thisWeekIds.has(id) ? "train" : "history");
+    setHistoryFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+  };
 
   return (
     <main className="home-shell">
@@ -5907,9 +6350,32 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
         <CompletionReceipt
           workoutId={receiptId}
           onClose={onCloseReceipt}
-          onViewRecord={(id) => setHistoryFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))}
+          onViewRecord={openRecord}
         />
       ) : null}
+      {/* Tab bar (2026-12-07): the four tabs replace the old stack
+          of collapsed <details> sections. The selected tab is
+          marked with aria-selected, a filled pill AND a text-weight
+          change — never colour alone. Only the active tab's panel
+          is mounted; each tab restores its own scroll position. */}
+      <div className="start-tabs" role="tablist" aria-label="分页签">
+        {START_TABS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`start-tab-${key}`}
+            aria-selected={tab === key}
+            aria-controls={`start-panel-${key}`}
+            className={`start-tab${tab === key ? " is-active" : ""}`}
+            onClick={() => setTab(key)}
+          >
+            {START_TAB_LABELS[key]}
+          </button>
+        ))}
+      </div>
+      {tab === "today" ? (
+        <div role="tabpanel" id="start-panel-today" aria-labelledby="start-tab-today">
       <section className="start-hero">
         <div className="hero-copy">
           <p className="date-line">{new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date())}</p>
@@ -5917,14 +6383,12 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
           <p>选一天，动作和组数已经排好。</p>
         </div>
         <div className="unit-switch" aria-label="重量单位">
-          <button type="button" aria-pressed={unit === "lb"} onClick={() => setUnit("lb")}>lb</button>
-          <button type="button" aria-pressed={unit === "kg"} onClick={() => setUnit("kg")}>kg</button>
+          <button type="button" aria-pressed={unit === "lb"} onClick={() => { unitTouchedRef.current = true; setUnit("lb"); }}>lb</button>
+          <button type="button" aria-pressed={unit === "kg"} onClick={() => { unitTouchedRef.current = true; setUnit("kg"); }}>kg</button>
         </div>
       </section>
 
-      {/* W4.2: read-only readiness tip from 健康看板 — display only,
-          never feeds the plan or any workout control. */}
-      <ReadinessTipPanel tip={readinessTip} />
+      <ReadinessTipSection tip={readinessTip} sync={readinessSync} />
 
       {planReadFailed ? (
         <p className="error-banner" role="alert">
@@ -5936,9 +6400,24 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
       {/* W-TRAIN-FLOW-001: today's plan from the real getPlan
           schedule is the one primary path. A swim / rest day is
           shown as scheduled — no strength session is substituted.
-          Other training days and every review / analysis surface
-          move behind clearly labelled secondary entries below. */}
-      {(() => {
+          Other training days live on the 训练 tab and every review /
+          analysis surface on the 历史 / 计划 tabs (2026-12-07 tab
+          restructure; previously labelled <details> entries below). */}
+      {planData?.schedule_mode === "rotation" && planData.rotation ? (
+        <RotationTodayCard
+          plan={planData}
+          onStart={(routine) => start.mutate(routine)}
+          starting={start.isPending}
+          readFailed={planReadFailed}
+        />
+      ) : !planData ? (
+        <section className="today-plan" aria-label="今天的计划">
+          <p className="today-plan-kicker">今天的计划 · 轮转</p>
+          <h2 className="today-plan-title">计划还没读出来</h2>
+          <p className="today-plan-note">无法确认队列的下一节，不会随便推荐一个训练日。可以重试读取，或在「训练」页签里自己选。</p>
+          <button type="button" className="today-plan-retry" onClick={() => plan.refetch()}>重试读取计划</button>
+        </section>
+      ) : (() => {
         const todayIndex = todayScheduleIndex();
         const todayEntry = planData?.schedule.find((entry) => entry.day_index === todayIndex) ?? null;
         const todayRoutine = todayEntry && (ALL_ROUTINES as readonly string[]).includes(todayEntry.routine_code)
@@ -5958,7 +6437,7 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
             {!planData ? (
               <>
                 <h2 className="today-plan-title">计划还没读出来</h2>
-                <p className="today-plan-note">无法确认今天的安排，不会随便推荐一个训练日。可以重试读取，或在下方「换个训练」里自己选。</p>
+                <p className="today-plan-note">无法确认今天的安排，不会随便推荐一个训练日。可以重试读取，或在「训练」页签的「换个训练」里自己选。</p>
                 <button type="button" className="today-plan-retry" onClick={() => plan.refetch()}>重试读取计划</button>
               </>
             ) : todayRoutine ? (
@@ -5988,77 +6467,75 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
             ) : (
               <>
                 <h2 className="today-plan-title">今天没有排期</h2>
-                <p className="today-plan-note">当前计划里今天这一天没有安排。可以在下方「换个训练」里自己选，或在「编辑训练计划」里调整周安排。</p>
+                <p className="today-plan-note">当前计划里今天这一天没有安排。可以在「训练」页签里自己选，或在「计划」页签的「编辑训练计划」里调整周安排。</p>
               </>
             )}
           </section>
         );
       })()}
 
-      {start.isError ? <p className="error-banner">没能开始训练，请再试一次。</p> : null}
-
-      <details className="home-details">
-        <summary>换个训练 <span>其他训练日 · 自己选</span></summary>
-        <section className="routine-selector" aria-label="选择训练日">
-          {ALL_ROUTINES.map((routine, index) => {
-            const meta = ROUTINE_META[routine];
-            const planEntry: PlanRoutineEntry | undefined = planData?.routines.find((entry) => entry.routine === routine);
-            const countText = planEntry
-              ? `${planEntry.exercises.length} 个动作 · ${planEntry.exercises.reduce((sum, exercise) => sum + exercise.sets, 0)} 组`
-              : meta.count;
-            const scheduledDays = planData
-              ? planData.schedule.filter((entry) => entry.routine_code === routine).map((entry) => SCHEDULE_DAY_LABELS[entry.day_index] ?? "")
-              : [];
-            const dayText = scheduledDays.length > 0 ? scheduledDays.join(" · ") : meta.day;
-            return (
-              <button key={routine} type="button" className={`routine-option routine-${routine}`} onClick={() => start.mutate(routine)} disabled={start.isPending}>
-                <span className="routine-number">0{index + 1}</span>
-                <span className={`routine-name${routine.startsWith("home") ? " routine-name-home" : ""}`}>{meta.label}</span>
-                <span className="routine-detail"><b>{dayText}</b>{countText}</span>
-                <span className="routine-arrow" aria-hidden="true">→</span>
-              </button>
-            );
-          })}
-        </section>
-      </details>
+      {tab === "today" && start.isError ? <p className="error-banner">没能开始训练，请再试一次。</p> : null}
 
       {planData ? <DailyChecklist key={`daily-${planData.daily_date}`} plan={planData} /> : null}
 
       {planData ? <PlanConflicts plan={planData} /> : null}
+        </div>
+      ) : null}
 
-      <details className="home-details">
-        <summary>本周安排 <span>排期 · 本周记录</span></summary>
-        <ThisWeekSection plan={planData} workouts={recent} weekSummaries={weekSummaries} focus={historyFocus} />
-      </details>
+      {tab === "train" ? (
+        <div role="tabpanel" id="start-panel-train" aria-labelledby="start-tab-train">
+          <div className="section-heading tab-panel-heading">
+            <h2>换个训练</h2>
+            <span>其他训练日 · 自己选</span>
+          </div>
+          <section className="routine-selector" aria-label="选择训练日">
+            {ALL_ROUTINES.map((routine, index) => {
+              const meta = ROUTINE_META[routine];
+              const planEntry: PlanRoutineEntry | undefined = planData?.routines.find((entry) => entry.routine === routine);
+              const countText = planEntry
+                ? `${planEntry.exercises.length} 个动作 · ${planEntry.exercises.reduce((sum, exercise) => sum + exercise.sets, 0)} 组`
+                : meta.count;
+              const scheduledDays = planData
+                ? planData.schedule.filter((entry) => entry.routine_code === routine).map((entry) => SCHEDULE_DAY_LABELS[entry.day_index] ?? "")
+                : [];
+              const dayText = scheduledDays.length > 0 ? scheduledDays.join(" · ") : meta.day;
+              return (
+                <button key={routine} type="button" className={`routine-option routine-${routine}`} onClick={() => start.mutate(routine)} disabled={start.isPending}>
+                  <span className="routine-number">0{index + 1}</span>
+                  <span className={`routine-name${routine.startsWith("home") ? " routine-name-home" : ""}`}>{meta.label}</span>
+                  <span className="routine-detail"><b>{dayText}</b>{countText}</span>
+                  <span className="routine-arrow" aria-hidden="true">→</span>
+                </button>
+              );
+            })}
+          </section>
+          {start.isError ? <p className="error-banner">没能开始训练，请再试一次。</p> : null}
+          <ThisWeekSection plan={planData} workouts={recent} weekSummaries={weekSummaries} focus={historyFocus} />
+        </div>
+      ) : null}
 
-      <details className="home-details">
-        <summary>上周复盘 <span>回顾与下周建议</span></summary>
-        <WeeklyReview workouts={recent} progressionAdvice={progressionAdvice} deloadAdvisory={deloadAdvisory} />
-      </details>
+      {tab === "history" ? (
+        <div role="tabpanel" id="start-panel-history" aria-labelledby="start-tab-history">
+          <WeeklyReview workouts={recent} progressionAdvice={progressionAdvice} deloadAdvisory={deloadAdvisory} />
+          <History workouts={earlierWorkouts} focus={historyFocus} />
+          <ActionTrends trends={actionTrends} />
+          <WeekFrequency data={weekFrequency} />
+          <BodyTrendsSection measurements={bodyMeasurements} trends={bodyTrends} />
+          <MuscleHeatmap data={muscleHeatmap} muscleMap={muscleMap} muscleMapVersion={muscleMapVersion} />
+        </div>
+      ) : null}
 
-      <details className="home-details">
-        <summary>历史与趋势 <span>历史记录 · 动作趋势 · 近 4 周频率 · 围度与体重</span></summary>
-        <History workouts={earlierWorkouts} focus={historyFocus} />
-        <ActionTrends trends={actionTrends} />
-        <WeekFrequency data={weekFrequency} />
-        <BodyTrendsSection measurements={bodyMeasurements} trends={bodyTrends} />
-      </details>
-
-      <details className="home-details">
-        <summary>肌群分析 <span>近 7 天肌群热度</span></summary>
-        <MuscleHeatmap data={muscleHeatmap} muscleMap={muscleMap} muscleMapVersion={muscleMapVersion} />
-      </details>
-
-      <details className="home-details">
-        <summary>计划覆盖 <span>当前计划每周肌群组数</span></summary>
-        <PlanCoverage data={planData?.plan_coverage} />
-      </details>
-
-      {planData ? (
-        <PlanEditor
-          key={JSON.stringify([planData.routines, planData.schedule, planData.daily_items])}
-          plan={planData}
-        />
+      {tab === "plan" ? (
+        <div role="tabpanel" id="start-panel-plan" aria-labelledby="start-tab-plan">
+          {planData ? <ScheduleModeSection key={`mode-${planData.schedule_mode ?? "week"}`} plan={planData} /> : null}
+          <PlanCoverage data={planData?.plan_coverage} />
+          {planData ? (
+            <PlanEditor
+              key={JSON.stringify([planData.routines, planData.schedule, planData.daily_items])}
+              plan={planData}
+            />
+          ) : null}
+        </div>
       ) : null}
     </main>
   );
@@ -6068,6 +6545,12 @@ export function App() {
   const dashboard = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api.getDashboard({ recent_limit: 20 }),
+    // L1.2: poll only while the server's persistent readiness sync
+    // state says running; any other state stops the polling. The
+    // interval is just a re-read cadence — completion is whatever
+    // the stored state says, never an elapsed-time guess.
+    refetchInterval: (query) =>
+      query.state.data?.readiness_sync?.status === "running" ? 3000 : false,
   });
   // W4.3-D1: the completion receipt's target — the exact workoutId
   // this session's completeWorkout finished, held in memory only.
@@ -6128,6 +6611,7 @@ export function App() {
           bodyMeasurements={dashboard.data.body_measurements}
           bodyTrends={dashboard.data.body_trends}
           readinessTip={dashboard.data.readiness_tip}
+          readinessSync={dashboard.data.readiness_sync}
           receiptId={receiptId}
           onCloseReceipt={() => setReceiptId(null)}
         />

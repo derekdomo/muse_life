@@ -75,22 +75,50 @@
     {
       "idx": 10,
       "version": "6",
-      "when": 1793625600000,
-      "tag": "0011_add_readiness_tip_cache",
+      "when": 1793685791611,
+      "tag": "0011_add_readiness_tip_snapshot",
       "breakpoints": true
     },
     {
       "idx": 11,
       "version": "6",
-      "when": 1793625660000,
-      "tag": "0012_plan_versioning",
+      "when": 1793689864424,
+      "tag": "0012_plan_template_versioning",
       "breakpoints": true
     },
     {
       "idx": 12,
       "version": "6",
-      "when": 1794830706000,
+      "when": 1794830582209,
       "tag": "0013_home_b_lateral_lunge_swap",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796679058792,
+      "tag": "0014_retire_home_b_snowboard_routine",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796689336329,
+      "tag": "0015_add_shoulder_routine_and_rotation_scheduling",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796867070520,
+      "tag": "0016_merge_shoulder_into_push_pull_three_way_split",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796922211487,
+      "tag": "0017_readiness_tip_sync_state",
       "breakpoints": true
     }
   ]

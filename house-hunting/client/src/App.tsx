@@ -6,6 +6,7 @@ import { api, type ApiResponse } from "./api";
 type ReportPayload = NonNullable<ApiResponse<typeof api, "getReport">["report"]>;
 type Listing = ReportPayload["listings"][number];
 type Decision = "favorite" | "excluded" | "viewed";
+type RefreshState = ApiResponse<typeof api, "getReport">["refresh"];
 
 type CityFilter = "全部" | "Santa Clara" | "Sunnyvale" | "Cupertino";
 
@@ -131,6 +132,49 @@ function SubScoreDetail({ listing }: { listing: Listing }) {
       ) : (
         <p>分项不完整（已评 {listing.scorePresentCount}/6），总分按已提供分项加权计算，缺项未按 0 分计。</p>
       )}
+    </div>
+  );
+}
+
+// L1.5: full instant for sync times (viewer-local), or an honest
+// 未知 — a missing record is never backfilled from the report date.
+function formatSyncTime(value: string | null) {
+  if (!value) return "未知";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "未知";
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
+  }).format(parsed);
+}
+
+// L1.2/L1.5: the sync state line renders ONLY the server's persistent
+// state (polled while running, stopping as soon as it is not) — no
+// fixed-duration timer ever pretends a sync finished. Symbol + words,
+// never colour alone. The three times stay distinct: report data
+// date (in the intro line, or here when there is no report yet), last
+// successful sync, and this/last attempt.
+const SYNC_STATE_TEXT: Record<RefreshState["status"], string> = {
+  idle: "○ 未在同步",
+  running: "◐ 同步进行中",
+  success: "✓ 同步成功",
+  error: "⚠ 同步失败 · 可重试",
+};
+
+function SyncStatus({ refresh, dataDate }: { refresh: RefreshState; dataDate?: string }) {
+  return (
+    <div className="sync-status" aria-label="周研究同步状态">
+      <p className="sync-state-line">
+        <span className="sync-chip">{SYNC_STATE_TEXT[refresh.status]}</span>
+        {refresh.message ? <span>{refresh.message}</span> : null}
+      </p>
+      <dl className="sync-times">
+        {dataDate !== undefined ? <div><dt>报告数据日期</dt><dd>{dataDate}</dd></div> : null}
+        <div><dt>最后成功同步</dt><dd>{formatSyncTime(refresh.lastSuccessAt)}</dd></div>
+        <div>
+          <dt>{refresh.status === "running" ? "本次尝试时间" : "上次尝试时间"}</dt>
+          <dd>{formatSyncTime(refresh.lastAttemptAt)}</dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -437,7 +481,11 @@ export function App() {
   const refresh = useMutation({
     mutationFn: () => api.refreshReport({}),
     onSuccess: async (result) => {
-      setNotice(result.message);
+      // L1.2: running / success / failure are shown from the server's
+      // persistent state after refetch, never from this response or a
+      // timer. Only a forbidden click (which changes no state) needs
+      // its own notice.
+      setNotice(result.status === "forbidden" ? result.message : null);
       await queryClient.invalidateQueries({ queryKey: ["property-report"] });
     },
     onError: () => setNotice("刷新没能启动，请稍后再试。"),
@@ -525,7 +573,9 @@ export function App() {
       <main className="empty-shell">
         <h1>第一期报告正在准备</h1>
         <p>房源短名单、街道环境和利率核对完成后会出现在这里。</p>
-        <button disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? "正在启动…" : "开始刷新"}</button>
+        {reportQuery.data ? <SyncStatus refresh={reportQuery.data.refresh} dataDate="暂无报告" /> : null}
+        {notice ? <p className="notice" role="status">{notice}</p> : null}
+        <button disabled={refresh.isPending || reportQuery.data?.refresh.status === "running"} onClick={() => refresh.mutate()}>{reportQuery.data?.refresh.status === "running" ? "核对中…" : refresh.isPending ? "正在启动…" : "开始刷新"}</button>
       </main>
     );
   }
@@ -542,22 +592,24 @@ export function App() {
       <main>
         <section className="report-intro">
           <div className="intro-line">
-            <p className="as-of">报告日期：{formatAsOf(report.asOf)}</p>
+            <p className="as-of">
+              报告数据日期：{formatAsOf(report.asOf)}
+              {report.dataFreshness === "stale" ? <> <span className="stale-badge">⚠ stale · 数据已超过 7 天</span></> : null}
+              {report.dataFreshness === "unknown" ? " · 无法判断是否过期" : null}
+            </p>
             <button
               className="refresh-button"
               onClick={() => refresh.mutate()}
               disabled={refresh.isPending || refreshStatus === "running"}
               aria-label="刷新看房报告"
             >
-              {refreshStatus === "running" ? "核对中…" : "刷新报告"}
+              {refreshStatus === "running" ? "核对中…" : refreshStatus === "error" ? "重新刷新" : "刷新报告"}
             </button>
           </div>
           <h1>先看这几套</h1>
           <p className="summary-copy">{report.summary}</p>
           {notice ? <p className="notice" role="status">{notice}</p> : null}
-          {reportQuery.data?.refresh.status === "error" && reportQuery.data.refresh.message ? (
-            <p className="error-notice" role="status">上次刷新未完成：{reportQuery.data.refresh.message}</p>
-          ) : null}
+          {reportQuery.data ? <SyncStatus refresh={reportQuery.data.refresh} /> : null}
         </section>
 
         {top ? (
@@ -687,7 +739,7 @@ export function App() {
           ) : (
             <div className="no-results">
               <h3>这个筛选下没有房源</h3>
-              <p>可以降低最低面积，或切回"全部"城市。</p>
+              <p>可以降低最低面积，或切回“全部”城市。</p>
               <button onClick={() => { setCity("全部"); setMinSqft(0); }}>清除筛选</button>
             </div>
           )}
