@@ -18,6 +18,8 @@ export interface ParsedEpub {
   chapters: ParsedChapter[];
 }
 
+import { FixedFailureError } from "./lib";
+
 const td = new TextDecoder("utf-8");
 
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
@@ -38,7 +40,7 @@ async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
       break;
     }
   }
-  if (eocd < 0) throw new Error("不是有效的 ZIP/EPUB 文件（找不到中央目录）");
+  if (eocd < 0) throw new FixedFailureError("不是有效的 ZIP/EPUB 文件（找不到中央目录）");
   const count = view.getUint16(eocd + 10, true);
   let p = view.getUint32(eocd + 16, true);
   const files = new Map<string, Uint8Array>();
@@ -63,7 +65,7 @@ async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
     } else if (method === 8) {
       files.set(name, await inflateRaw(raw));
     } else {
-      throw new Error(`EPUB 使用了不支持的压缩方式（method ${method}）`);
+      throw new FixedFailureError("EPUB 使用了不支持的压缩方式");
     }
   }
   return files;
@@ -148,17 +150,17 @@ function firstHeadingText(html: string): string | null {
 
 export async function parseEpub(file: File): Promise<ParsedEpub> {
   if (typeof DecompressionStream === "undefined") {
-    throw new Error("当前浏览器不支持解压 EPUB（缺少 DecompressionStream）");
+    throw new FixedFailureError("当前浏览器不支持解压 EPUB（缺少 DecompressionStream）");
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const files = await unzip(bytes);
   const containerBuf = files.get("META-INF/container.xml");
-  if (!containerBuf) throw new Error("不是有效的 EPUB（缺少 container.xml）");
+  if (!containerBuf) throw new FixedFailureError("不是有效的 EPUB（缺少 container.xml）");
   const container = new DOMParser().parseFromString(td.decode(containerBuf), "text/xml");
   const rootfile = container.querySelector("rootfile")?.getAttribute("full-path");
-  if (!rootfile) throw new Error("EPUB 未声明内容清单（rootfile）");
+  if (!rootfile) throw new FixedFailureError("EPUB 未声明内容清单（rootfile）");
   const opfBuf = files.get(rootfile);
-  if (!opfBuf) throw new Error("EPUB 内容清单文件缺失");
+  if (!opfBuf) throw new FixedFailureError("EPUB 内容清单文件缺失");
   const opf = new DOMParser().parseFromString(td.decode(opfBuf), "text/xml");
   const baseDir = rootfile.includes("/")
     ? rootfile.slice(0, rootfile.lastIndexOf("/"))
@@ -243,7 +245,7 @@ export async function parseEpub(file: File): Promise<ParsedEpub> {
     });
   }
   if (chapters.length === 0) {
-    throw new Error("EPUB 里没有解析到任何正文章节");
+    throw new FixedFailureError("EPUB 里没有解析到任何正文章节");
   }
   return { title, author, chapters };
 }

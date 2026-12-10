@@ -13,7 +13,7 @@
 //
 // ACL: every action is owner-only. Each handler runs the strict isOwner
 // gate BEFORE any database read/write; refused calls return a typed
-// rejection ({ ok: false, forbidden: true } / a forbidden dashboard
+// rejection ({ ok: false, forbidden: true, failure: null } / a forbidden dashboard
 // carrying zero rows) and touch zero rows. There is no anonymous or
 // sync-channel exception here.
 //
@@ -228,8 +228,15 @@ const monthDaysSchema = z.object({
   days: z.array(z.object({ date: z.string(), count: z.number() })),
 });
 
+// L0.5: unexpected exceptions are discarded whole at the handler
+// boundary; the only failure detail that ever leaves is this fixed
+// category. No exception text, local path, upstream JSON, caller
+// input or personal payload is logged or returned.
+const failureSchema = z.literal("internal").nullable();
+
 const dashboardResponse = z.object({
   forbidden: z.boolean(),
+  failure: failureSchema,
   today: z.string(),
   totalCount: z.number(),
   totalKnownMinutes: z.number(),
@@ -251,6 +258,7 @@ type Dashboard = z.infer<typeof dashboardResponse>;
 function forbiddenDashboard(): Dashboard {
   return {
     forbidden: true,
+    failure: null,
     today: todayKey(),
     totalCount: 0,
     totalKnownMinutes: 0,
@@ -266,11 +274,16 @@ function forbiddenDashboard(): Dashboard {
   };
 }
 
-const okResponse = z.object({ ok: z.boolean(), forbidden: z.boolean() });
+function internalDashboard(): Dashboard {
+  return { ...forbiddenDashboard(), forbidden: false, failure: "internal" };
+}
+
+const okResponse = z.object({ ok: z.boolean(), forbidden: z.boolean(), failure: failureSchema });
 
 const addActivityResponse = z.object({
   ok: z.boolean(),
   forbidden: z.boolean(),
+  failure: failureSchema,
   id: z.number().nullable(),
   duplicate: z.boolean(),
   conflict: z.boolean(),
@@ -287,6 +300,7 @@ function addRefusal(flags: Partial<AddActivityResult>): AddActivityResult {
   return {
     ok: false,
     forbidden: false,
+    failure: null,
     id: null,
     duplicate: false,
     conflict: false,
@@ -299,6 +313,7 @@ function addRefusal(flags: Partial<AddActivityResult>): AddActivityResult {
 const addTypeResponse = z.object({
   ok: z.boolean(),
   forbidden: z.boolean(),
+  failure: failureSchema,
   id: z.number().nullable(),
   duplicate: z.boolean(),
 });
@@ -317,6 +332,7 @@ const addTypeResponse = z.object({
 const chatRecordResponse = z.object({
   ok: z.boolean(),
   forbidden: z.boolean(),
+  failure: failureSchema,
   id: z.number().nullable(),
   duplicate: z.boolean(),
   conflict: z.boolean(),
@@ -334,6 +350,7 @@ function chatRefusal(flags: Partial<ChatRecordResult>): ChatRecordResult {
   return {
     ok: false,
     forbidden: false,
+    failure: null,
     id: null,
     duplicate: false,
     conflict: false,
@@ -455,6 +472,7 @@ async function adjudicateSave(
     result: {
       ok: true,
       forbidden: false,
+      failure: null,
       id: activity.id,
       duplicate,
       conflict: false,
@@ -539,7 +557,7 @@ async function saveActivityRecord(
     const verdict = await adjudicateSave(db, input.requestKey, content, true);
     // A vanished verdict (no ledger row at all) cannot happen after
     // a successful backfill; refuse plainly rather than guess.
-    return verdict ?? { result: addRefusal({}), stored: null };
+    return verdict ?? { result: addRefusal({ failure: "internal" }), stored: null };
   }
 
   // (c) Fresh key: ONE db.batch, two builder statements —
@@ -604,185 +622,193 @@ async function saveActivityRecord(
   // concurrent delete removed… the ledger is never deleted, so in
   // practice this is the thrown-batch case. Plain refusal.
   void batchThrew;
-  return { result: addRefusal({}), stored: null };
+  return { result: addRefusal({ failure: "internal" }), stored: null };
 }
 
 /* ---------------- actions ---------------- */
 
 export const Actions = {
   getDashboard: defineAction({
+    description: "Read the owner-only family activity dashboard totals, weekly series, calendar, types and recent records.",
     request: z.object({}),
     response: dashboardResponse,
     async handler(ctx): Promise<Dashboard> {
-      if (!isOwner(ctx)) return forbiddenDashboard();
-      const db = ctx.db<typeof schema>();
-      const today = todayKey();
-      const thisMonth = today.slice(0, 7);
+      try {
+        if (!isOwner(ctx)) return forbiddenDashboard();
+        const db = ctx.db<typeof schema>();
+        const today = todayKey();
+        const thisMonth = today.slice(0, 7);
 
-      // Materialize the preset types exactly once (CMP-FAMILY-INIT-001).
-      // The completion marker and the seeds share ONE atomic boundary,
-      // and the seeds are gated on the REAL claim outcome inside that
-      // boundary — not on the pre-check above, whose result can go
-      // stale while this call is paused:
-      //   - the claim INSERT … ON CONFLICT DO NOTHING stores a fresh
-      //     per-attempt token as the marker's value;
-      //   - each preset insert is a guarded INSERT … SELECT … WHERE
-      //     EXISTS (claim row still holding THIS attempt's token),
-      //     with ON CONFLICT DO NOTHING against the preset_key UNIQUE
-      //     index as the storage-level backstop.
-      // All 8 statements go out as a single db.batch — one transaction
-      // that commits or rolls back as a unit. The reader that actually
-      // claims sees its own token mid-batch and seeds; any other
-      // reader's batch either runs before the winner's (and becomes
-      // the winner) or after it commits, in which case its claim
-      // no-ops, every guard sees the winner's token, and it writes
-      // ZERO seed rows. That closes the stale-first-read resurrection:
-      // reader A pre-checks an empty claim and pauses; reader B seeds
-      // fully; the owner deletes every type; A resumes — A's seeds are
-      // all guarded off, the type list stays empty, and the marker
-      // keeps B's token (seeded stays seeded). An interruption mid-seed
-      // likewise leaves neither a false completion marker nor partial
-      // types behind: the next read simply seeds again. Once the meta
-      // row exists, seeding is never attempted again: after the owner
-      // deletes every type, later reads keep the list empty — an empty
-      // type list never refills itself.
-      const seedClaim = await db
-        .select({ key: schema.ledgerMeta.key })
-        .from(schema.ledgerMeta)
-        .where(eq(schema.ledgerMeta.key, "types_seeded"));
-      if (seedClaim.length === 0) {
-        const now = Date.now();
-        const seedToken = `seed:${now}:${Math.random().toString(36).slice(2)}:${Math.random().toString(36).slice(2)}`;
-        const claimInsert = db
-          .insert(schema.ledgerMeta)
-          .values({ key: "types_seeded", value: seedToken })
-          .onConflictDoNothing();
-        const presetInserts = schema.PRESET_TYPES.map((name, i) =>
-          db.run(sql`
-            INSERT INTO activity_types (name, is_preset, preset_key, created_at)
-            SELECT ${name}, 1, ${name}, ${now + i}
-            WHERE EXISTS (
-              SELECT 1 FROM ledger_meta
-              WHERE key = 'types_seeded' AND value = ${seedToken}
-            )
-            ON CONFLICT DO NOTHING
-          `),
-        );
-        await db.batch([claimInsert, ...presetInserts]);
-      }
-
-      const typeRows = await db
-        .select()
-        .from(schema.activityTypes)
-        .orderBy(asc(schema.activityTypes.id));
-      const allRows = await db
-        .select()
-        .from(schema.familyActivities)
-        .orderBy(asc(schema.familyActivities.date), asc(schema.familyActivities.id));
-
-      // Future-dated rows (only possible from before the future-date
-      // refusal existed) are not completed facts: they are excluded
-      // from every total, the weekly series and the calendar, counted
-      // separately as futureRecordCount, and still listed in
-      // recentActivities below so the owner can see and delete them.
-      // They are never silently deleted or edited here.
-      const rows = allRows.filter((r) => r.date <= today);
-      const futureRecordCount = allRows.length - rows.length;
-
-      // Totals are plain facts over the live record set. Unknown
-      // durations (minutes NULL) count as activities but contribute
-      // nothing to the known-duration total — never 0-filled.
-      let totalKnownMinutes = 0;
-      let unknownMinutesCount = 0;
-      let thisMonthCount = 0;
-      for (const r of rows) {
-        if (r.minutes === null) unknownMinutesCount += 1;
-        else totalKnownMinutes += r.minutes;
-        if (r.date.slice(0, 7) === thisMonth) thisMonthCount += 1;
-      }
-      const lastRow = rows[rows.length - 1];
-
-      // Weekly accumulation series: one point per week from the first
-      // record's week through the current week (or the last record's
-      // week, if that is later). Weeks with no records stay in the
-      // series with newCount 0 and a flat cumulative — real gaps, never
-      // backfilled, and the cumulative never decreases.
-      const byWeek = new Map<string, number>();
-      for (const r of rows) {
-        const ws = weekStartOf(r.date);
-        byWeek.set(ws, (byWeek.get(ws) ?? 0) + 1);
-      }
-      const series: Dashboard["series"] = [];
-      if (rows.length > 0) {
-        const firstWeek = weekStartOf(rows[0]?.date ?? today);
-        const currentWeek = weekStartOf(today);
-        const lastWeek = weekStartOf(lastRow?.date ?? today);
-        const endWeek = lastWeek > currentWeek ? lastWeek : currentWeek;
-        let cumulative = 0;
-        for (let w = firstWeek; w <= endWeek; w = shiftDay(w, 7)) {
-          const n = byWeek.get(w) ?? 0;
-          cumulative += n;
-          series.push({ weekStart: w, newCount: n, cumulative });
+        // Materialize the preset types exactly once (CMP-FAMILY-INIT-001).
+        // The completion marker and the seeds share ONE atomic boundary,
+        // and the seeds are gated on the REAL claim outcome inside that
+        // boundary — not on the pre-check above, whose result can go
+        // stale while this call is paused:
+        //   - the claim INSERT … ON CONFLICT DO NOTHING stores a fresh
+        //     per-attempt token as the marker's value;
+        //   - each preset insert is a guarded INSERT … SELECT … WHERE
+        //     EXISTS (claim row still holding THIS attempt's token),
+        //     with ON CONFLICT DO NOTHING against the preset_key UNIQUE
+        //     index as the storage-level backstop.
+        // All 8 statements go out as a single db.batch — one transaction
+        // that commits or rolls back as a unit. The reader that actually
+        // claims sees its own token mid-batch and seeds; any other
+        // reader's batch either runs before the winner's (and becomes
+        // the winner) or after it commits, in which case its claim
+        // no-ops, every guard sees the winner's token, and it writes
+        // ZERO seed rows. That closes the stale-first-read resurrection:
+        // reader A pre-checks an empty claim and pauses; reader B seeds
+        // fully; the owner deletes every type; A resumes — A's seeds are
+        // all guarded off, the type list stays empty, and the marker
+        // keeps B's token (seeded stays seeded). An interruption mid-seed
+        // likewise leaves neither a false completion marker nor partial
+        // types behind: the next read simply seeds again. Once the meta
+        // row exists, seeding is never attempted again: after the owner
+        // deletes every type, later reads keep the list empty — an empty
+        // type list never refills itself.
+        const seedClaim = await db
+          .select({ key: schema.ledgerMeta.key })
+          .from(schema.ledgerMeta)
+          .where(eq(schema.ledgerMeta.key, "types_seeded"));
+        if (seedClaim.length === 0) {
+          const now = Date.now();
+          const seedToken = `seed:${now}:${Math.random().toString(36).slice(2)}:${Math.random().toString(36).slice(2)}`;
+          const claimInsert = db
+            .insert(schema.ledgerMeta)
+            .values({ key: "types_seeded", value: seedToken })
+            .onConflictDoNothing();
+          const presetInserts = schema.PRESET_TYPES.map((name, i) =>
+            db.run(sql`
+              INSERT INTO activity_types (name, is_preset, preset_key, created_at)
+              SELECT ${name}, 1, ${name}, ${now + i}
+              WHERE EXISTS (
+                SELECT 1 FROM ledger_meta
+                WHERE key = 'types_seeded' AND value = ${seedToken}
+              )
+              ON CONFLICT DO NOTHING
+            `),
+          );
+          await db.batch([claimInsert, ...presetInserts]);
         }
+
+        const typeRows = await db
+          .select()
+          .from(schema.activityTypes)
+          .orderBy(asc(schema.activityTypes.id));
+        const allRows = await db
+          .select()
+          .from(schema.familyActivities)
+          .orderBy(asc(schema.familyActivities.date), asc(schema.familyActivities.id));
+
+        // Future-dated rows (only possible from before the future-date
+        // refusal existed) are not completed facts: they are excluded
+        // from every total, the weekly series and the calendar, counted
+        // separately as futureRecordCount, and still listed in
+        // recentActivities below so the owner can see and delete them.
+        // They are never silently deleted or edited here.
+        const rows = allRows.filter((r) => r.date <= today);
+        const futureRecordCount = allRows.length - rows.length;
+
+        // Totals are plain facts over the live record set. Unknown
+        // durations (minutes NULL) count as activities but contribute
+        // nothing to the known-duration total — never 0-filled.
+        let totalKnownMinutes = 0;
+        let unknownMinutesCount = 0;
+        let thisMonthCount = 0;
+        for (const r of rows) {
+          if (r.minutes === null) unknownMinutesCount += 1;
+          else totalKnownMinutes += r.minutes;
+          if (r.date.slice(0, 7) === thisMonth) thisMonthCount += 1;
+        }
+        const lastRow = rows[rows.length - 1];
+
+        // Weekly accumulation series: one point per week from the first
+        // record's week through the current week (or the last record's
+        // week, if that is later). Weeks with no records stay in the
+        // series with newCount 0 and a flat cumulative — real gaps, never
+        // backfilled, and the cumulative never decreases.
+        const byWeek = new Map<string, number>();
+        for (const r of rows) {
+          const ws = weekStartOf(r.date);
+          byWeek.set(ws, (byWeek.get(ws) ?? 0) + 1);
+        }
+        const series: Dashboard["series"] = [];
+        if (rows.length > 0) {
+          const firstWeek = weekStartOf(rows[0]?.date ?? today);
+          const currentWeek = weekStartOf(today);
+          const lastWeek = weekStartOf(lastRow?.date ?? today);
+          const endWeek = lastWeek > currentWeek ? lastWeek : currentWeek;
+          let cumulative = 0;
+          for (let w = firstWeek; w <= endWeek; w = shiftDay(w, 7)) {
+            const n = byWeek.get(w) ?? 0;
+            cumulative += n;
+            series.push({ weekStart: w, newCount: n, cumulative });
+          }
+        }
+
+        // Calendar counts: only dates that actually have records appear.
+        // A date with no entry is absent — it means "not recorded",
+        // nothing more.
+        const byMonth = new Map<string, Map<string, number>>();
+        for (const r of rows) {
+          const month = r.date.slice(0, 7);
+          const days = byMonth.get(month) ?? new Map<string, number>();
+          days.set(r.date, (days.get(r.date) ?? 0) + 1);
+          byMonth.set(month, days);
+        }
+        const calendar: Dashboard["calendar"] = [...byMonth.entries()]
+          .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+          .map(([month, days]) => ({
+            month,
+            days: [...days.entries()]
+              .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+              .map(([date, count]) => ({ date, count })),
+          }));
+
+        // Recent list spans ALL rows, future-dated ones included: the
+        // owner must be able to see (and delete) a future-dated record
+        // even though it counts toward nothing yet.
+        const recentActivities: Dashboard["recentActivities"] = [...allRows]
+          .sort((a, b) => b.id - a.id)
+          .slice(0, 30)
+          .map((r) => ({
+            id: r.id,
+            date: r.date,
+            typeName: r.typeName,
+            minutes: r.minutes ?? null,
+            note: r.note ?? null,
+            source: knownSource(r.source),
+          }));
+
+        return {
+          forbidden: false,
+          failure: null,
+          today,
+          totalCount: rows.length,
+          totalKnownMinutes,
+          unknownMinutesCount,
+          thisMonthCount,
+          thisMonth,
+          futureRecordCount,
+          lastActivityDate: lastRow ? lastRow.date : null,
+          types: typeRows.map((t) => ({
+            id: t.id,
+            name: t.name,
+            isPreset: t.isPreset === 1,
+          })),
+          series,
+          calendar,
+          recentActivities,
+        };
+      } catch {
+        // L0.5: discard the exception whole — fixed category only, no log.
+        return internalDashboard();
       }
-
-      // Calendar counts: only dates that actually have records appear.
-      // A date with no entry is absent — it means "not recorded",
-      // nothing more.
-      const byMonth = new Map<string, Map<string, number>>();
-      for (const r of rows) {
-        const month = r.date.slice(0, 7);
-        const days = byMonth.get(month) ?? new Map<string, number>();
-        days.set(r.date, (days.get(r.date) ?? 0) + 1);
-        byMonth.set(month, days);
-      }
-      const calendar: Dashboard["calendar"] = [...byMonth.entries()]
-        .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-        .map(([month, days]) => ({
-          month,
-          days: [...days.entries()]
-            .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-            .map(([date, count]) => ({ date, count })),
-        }));
-
-      // Recent list spans ALL rows, future-dated ones included: the
-      // owner must be able to see (and delete) a future-dated record
-      // even though it counts toward nothing yet.
-      const recentActivities: Dashboard["recentActivities"] = [...allRows]
-        .sort((a, b) => b.id - a.id)
-        .slice(0, 30)
-        .map((r) => ({
-          id: r.id,
-          date: r.date,
-          typeName: r.typeName,
-          minutes: r.minutes ?? null,
-          note: r.note ?? null,
-          source: knownSource(r.source),
-        }));
-
-      return {
-        forbidden: false,
-        today,
-        totalCount: rows.length,
-        totalKnownMinutes,
-        unknownMinutesCount,
-        thisMonthCount,
-        thisMonth,
-        futureRecordCount,
-        lastActivityDate: lastRow ? lastRow.date : null,
-        types: typeRows.map((t) => ({
-          id: t.id,
-          name: t.name,
-          isPreset: t.isPreset === 1,
-        })),
-        series,
-        calendar,
-        recentActivities,
-      };
     },
   }),
 
   addActivity: defineAction({
+    description: "Record one family activity from the manual form with idempotent request-key handling.",
     // Manual entry. The request deliberately has NO source field:
     // provenance is the server's decision ('手动' for this path), and
     // a client that sends one anyway gets it stripped by the schema —
@@ -796,16 +822,22 @@ export const Actions = {
     }),
     response: addActivityResponse,
     async handler(ctx, args): Promise<AddActivityResult> {
-      if (!isOwner(ctx)) return addRefusal({ forbidden: true });
-      if (!isRealDateKey(args.date)) return addRefusal({});
-      // A future date is not a completed fact: refuse, write nothing.
-      if (args.date > todayKey()) return addRefusal({ future: true });
-      const { result } = await saveActivityRecord(ctx, args, schema.SOURCE_MANUAL);
-      return result;
+      try {
+        if (!isOwner(ctx)) return addRefusal({ forbidden: true });
+        if (!isRealDateKey(args.date)) return addRefusal({});
+        // A future date is not a completed fact: refuse, write nothing.
+        if (args.date > todayKey()) return addRefusal({ future: true });
+        const { result } = await saveActivityRecord(ctx, args, schema.SOURCE_MANUAL);
+        return result;
+      } catch {
+        // L0.5: discard the exception whole — fixed category only, no log.
+        return addRefusal({ failure: "internal" });
+      }
     },
   }),
 
   recordFamilyActivityFromChat: defineAction({
+    description: "Record one family activity the owner stated in chat and return the stored-row receipt.",
     // Chat auto-record (CMP-FAMILY-AUTOLOG-001): Muse records an
     // activity the owner stated in chat. Same strict owner gate
     // BEFORE any database access — a caller the runtime does not
@@ -825,147 +857,172 @@ export const Actions = {
     }),
     response: chatRecordResponse,
     async handler(ctx, args): Promise<ChatRecordResult> {
-      if (!isOwner(ctx)) return chatRefusal({ forbidden: true });
-      if (!isRealDateKey(args.date)) return chatRefusal({});
-      if (args.date > todayKey()) return chatRefusal({ future: true });
-      const { result, stored } = await saveActivityRecord(ctx, args, schema.SOURCE_CHAT);
-      if (!result.ok || !stored) {
-        return chatRefusal({
-          forbidden: result.forbidden,
-          conflict: result.conflict,
-          deleted: result.deleted,
-          future: result.future,
-        });
+      try {
+        if (!isOwner(ctx)) return chatRefusal({ forbidden: true });
+        if (!isRealDateKey(args.date)) return chatRefusal({});
+        if (args.date > todayKey()) return chatRefusal({ future: true });
+        const { result, stored } = await saveActivityRecord(ctx, args, schema.SOURCE_CHAT);
+        if (!result.ok || !stored) {
+          return chatRefusal({
+            forbidden: result.forbidden,
+            failure: result.failure,
+            conflict: result.conflict,
+            deleted: result.deleted,
+            future: result.future,
+          });
+        }
+        // The receipt quotes the STORED row the shared adjudication
+        // read back — id, date, type and minutes as they actually
+        // stand, and the source as it actually stands. A fresh chat
+        // save reads 聊天记录 because that is what was stored; a
+        // replay that resolved to a pre-source row reads null
+        // (旧来源未记录) — the receipt never upgrades an unrecorded
+        // provenance into this path's stamp, and the stored row is
+        // never edited to match the receipt.
+        return {
+          ok: true,
+          forbidden: false,
+          failure: null,
+          id: stored.id,
+          duplicate: result.duplicate,
+          conflict: false,
+          deleted: false,
+          future: false,
+          date: stored.date,
+          typeName: stored.typeName,
+          minutes: stored.minutes,
+          source: stored.source,
+        };
+      } catch {
+        // L0.5: discard the exception whole — fixed category only, no log.
+        return chatRefusal({ failure: "internal" });
       }
-      // The receipt quotes the STORED row the shared adjudication
-      // read back — id, date, type and minutes as they actually
-      // stand, and the source as it actually stands. A fresh chat
-      // save reads 聊天记录 because that is what was stored; a
-      // replay that resolved to a pre-source row reads null
-      // (旧来源未记录) — the receipt never upgrades an unrecorded
-      // provenance into this path's stamp, and the stored row is
-      // never edited to match the receipt.
-      return {
-        ok: true,
-        forbidden: false,
-        id: stored.id,
-        duplicate: result.duplicate,
-        conflict: false,
-        deleted: false,
-        future: false,
-        date: stored.date,
-        typeName: stored.typeName,
-        minutes: stored.minutes,
-        source: stored.source,
-      };
     },
   }),
 
   deleteActivity: defineAction({
+    description: "Delete one family activity record by id, tombstoning its request key.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
-      if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      const db = ctx.db<typeof schema>();
-      const targets = await db
-        .select()
-        .from(schema.familyActivities)
-        .where(eq(schema.familyActivities.id, args.id));
-      const target = targets[0];
-      if (!target) return { ok: false, forbidden: false };
-      // ONE db.batch: the ledger tombstone upsert and the activity
-      // delete commit or roll back together — there is no state where
-      // the tombstone is committed but the record still exists (or the
-      // reverse). The tombstone flips the record's request key to
-      // 'deleted' in the ledger (created from the activity's stored
-      // key and fields when none exists), so a late retry of that save
-      // is typed-rejected and can never resurrect the record; the
-      // migration-0004 trigger additionally aborts any activity insert
-      // that tries. The ledger row itself is never deleted. Records
-      // with a NULL request key have no key to tombstone: the batch is
-      // just the delete.
-      const deleteStatement = db
-        .delete(schema.familyActivities)
-        .where(eq(schema.familyActivities.id, args.id))
-        .returning({ id: schema.familyActivities.id });
-      let removed: { id: number }[];
-      if (target.requestKey !== null) {
-        const now = Date.now();
-        const [, deletedRows] = await db.batch([
-          db
-            .insert(schema.familyRequestKeys)
-            .values({
-              requestKey: target.requestKey,
-              payload: legacyPayloadOf(target),
-              activityId: target.id,
-              state: "deleted",
-              createdAt: now,
-              updatedAt: now,
-            })
-            .onConflictDoUpdate({
-              target: schema.familyRequestKeys.requestKey,
-              set: { state: "deleted", updatedAt: now },
-            }),
-          deleteStatement,
-        ]);
-        removed = deletedRows;
-      } else {
-        const [deletedRows] = await db.batch([deleteStatement]);
-        removed = deletedRows;
+      try {
+        if (!isOwner(ctx)) return { ok: false, forbidden: true, failure: null };
+        const db = ctx.db<typeof schema>();
+        const targets = await db
+          .select()
+          .from(schema.familyActivities)
+          .where(eq(schema.familyActivities.id, args.id));
+        const target = targets[0];
+        if (!target) return { ok: false, forbidden: false, failure: null };
+        // ONE db.batch: the ledger tombstone upsert and the activity
+        // delete commit or roll back together — there is no state where
+        // the tombstone is committed but the record still exists (or the
+        // reverse). The tombstone flips the record's request key to
+        // 'deleted' in the ledger (created from the activity's stored
+        // key and fields when none exists), so a late retry of that save
+        // is typed-rejected and can never resurrect the record; the
+        // migration-0004 trigger additionally aborts any activity insert
+        // that tries. The ledger row itself is never deleted. Records
+        // with a NULL request key have no key to tombstone: the batch is
+        // just the delete.
+        const deleteStatement = db
+          .delete(schema.familyActivities)
+          .where(eq(schema.familyActivities.id, args.id))
+          .returning({ id: schema.familyActivities.id });
+        let removed: { id: number }[];
+        if (target.requestKey !== null) {
+          const now = Date.now();
+          const [, deletedRows] = await db.batch([
+            db
+              .insert(schema.familyRequestKeys)
+              .values({
+                requestKey: target.requestKey,
+                payload: legacyPayloadOf(target),
+                activityId: target.id,
+                state: "deleted",
+                createdAt: now,
+                updatedAt: now,
+              })
+              .onConflictDoUpdate({
+                target: schema.familyRequestKeys.requestKey,
+                set: { state: "deleted", updatedAt: now },
+              }),
+            deleteStatement,
+          ]);
+          removed = deletedRows;
+        } else {
+          const [deletedRows] = await db.batch([deleteStatement]);
+          removed = deletedRows;
+        }
+        if (removed.length > 0) ctx.invalidateQueries();
+        return { ok: removed.length > 0, forbidden: false, failure: null };
+      } catch {
+        // L0.5: discard the exception whole — fixed category only, no log.
+        return { ok: false, forbidden: false, failure: "internal" };
       }
-      if (removed.length > 0) ctx.invalidateQueries();
-      return { ok: removed.length > 0, forbidden: false };
     },
   }),
 
   addType: defineAction({
+    description: "Add an owner-managed family activity type, returning the existing type on an exact-name duplicate.",
     request: z.object({ name: z.string().trim().min(1).max(20) }),
     response: addTypeResponse,
     async handler(ctx, args): Promise<z.infer<typeof addTypeResponse>> {
-      if (!isOwner(ctx)) return { ok: false, forbidden: true, id: null, duplicate: false };
-      const db = ctx.db<typeof schema>();
-      // One conditional statement (CMP-FAMILY-INIT-001): the
-      // same-exact-name check and the insert are a single atomic step,
-      // so two concurrent adds of the same name produce exactly one
-      // type row — the loser inserts zero rows and reads back the
-      // existing type as a duplicate.
-      const inserted = await db.all<{ id: number }>(sql`
-        INSERT INTO activity_types (name, is_preset, created_at)
-        SELECT ${args.name}, 0, ${Date.now()}
-        WHERE NOT EXISTS (SELECT 1 FROM activity_types WHERE name = ${args.name})
-        RETURNING id
-      `);
-      const row = inserted[0];
-      if (row) {
-        ctx.invalidateQueries();
-        return { ok: true, forbidden: false, id: row.id, duplicate: false };
+      try {
+        if (!isOwner(ctx)) return { ok: false, forbidden: true, failure: null, id: null, duplicate: false };
+        const db = ctx.db<typeof schema>();
+        // One conditional statement (CMP-FAMILY-INIT-001): the
+        // same-exact-name check and the insert are a single atomic step,
+        // so two concurrent adds of the same name produce exactly one
+        // type row — the loser inserts zero rows and reads back the
+        // existing type as a duplicate.
+        const inserted = await db.all<{ id: number }>(sql`
+          INSERT INTO activity_types (name, is_preset, created_at)
+          SELECT ${args.name}, 0, ${Date.now()}
+          WHERE NOT EXISTS (SELECT 1 FROM activity_types WHERE name = ${args.name})
+          RETURNING id
+        `);
+        const row = inserted[0];
+        if (row) {
+          ctx.invalidateQueries();
+          return { ok: true, forbidden: false, failure: null, id: row.id, duplicate: false };
+        }
+        const existing = await db
+          .select({ id: schema.activityTypes.id })
+          .from(schema.activityTypes)
+          .where(eq(schema.activityTypes.name, args.name));
+        const found = existing[0];
+        if (found) {
+          return { ok: true, forbidden: false, failure: null, id: found.id, duplicate: true };
+        }
+        return { ok: false, forbidden: false, failure: "internal", id: null, duplicate: false };
+      } catch {
+        // L0.5: discard the exception whole — fixed category only, no log.
+        return { ok: false, forbidden: false, failure: "internal", id: null, duplicate: false };
       }
-      const existing = await db
-        .select({ id: schema.activityTypes.id })
-        .from(schema.activityTypes)
-        .where(eq(schema.activityTypes.name, args.name));
-      const found = existing[0];
-      if (found) {
-        return { ok: true, forbidden: false, id: found.id, duplicate: true };
-      }
-      return { ok: false, forbidden: false, id: null, duplicate: false };
     },
   }),
 
   deleteType: defineAction({
+    description: "Delete one activity type from the type list without rewriting recorded history.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
-      if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      const db = ctx.db<typeof schema>();
-      // Only the type-list entry goes away. Records keep the type name
-      // they were saved with (snapshot), so history is never rewritten.
-      const removed = await db
-        .delete(schema.activityTypes)
-        .where(eq(schema.activityTypes.id, args.id))
-        .returning({ id: schema.activityTypes.id });
-      if (removed.length > 0) ctx.invalidateQueries();
-      return { ok: removed.length > 0, forbidden: false };
+      try {
+        if (!isOwner(ctx)) return { ok: false, forbidden: true, failure: null };
+        const db = ctx.db<typeof schema>();
+        // Only the type-list entry goes away. Records keep the type name
+        // they were saved with (snapshot), so history is never rewritten.
+        const removed = await db
+          .delete(schema.activityTypes)
+          .where(eq(schema.activityTypes.id, args.id))
+          .returning({ id: schema.activityTypes.id });
+        if (removed.length > 0) ctx.invalidateQueries();
+        return { ok: removed.length > 0, forbidden: false, failure: null };
+      } catch {
+        // L0.5: discard the exception whole — fixed category only, no log.
+        return { ok: false, forbidden: false, failure: "internal" };
+      }
     },
   }),
 } satisfies ActionsModule;

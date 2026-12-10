@@ -11,6 +11,7 @@ YAxis,
 } from "recharts";
 import { api } from "./api";
 import {
+FIELDS,
 fmtMinutes,
 snippetVersionState,
 sourceLabelOf,
@@ -132,7 +133,7 @@ export function Home({
                   补记新感悟
                 </label>
                 <textarea
-                  id="savor-reflection"
+                  {...FIELDS.updateSnippetReflection.reflection} id="savor-reflection"
                   value={reflectionDraft}
                   onChange={(e) => setReflectionDraft(e.target.value)}
                   rows={3}
@@ -143,7 +144,7 @@ export function Home({
                     type="button"
                     disabled={saveReflection.isPending}
                     onClick={() => saveReflection.mutate()}
-                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white"
+                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
                   >
                     {saveReflection.isPending ? "保存中…" : "保存感悟"}
                   </button>
@@ -239,7 +240,7 @@ export function Home({
             <button
               type="button"
               onClick={onGoBooks}
-              className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white"
+              className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)]"
             >
               去书单导入一本书
             </button>

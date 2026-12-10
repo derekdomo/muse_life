@@ -45,6 +45,7 @@ export type SaveOutcomeKind =
   | "future"
   | "forbidden"
   | "invalid"
+  | "internal"
   | "networkError";
 
 // Map a typed addActivity result onto its outcome kind. Exactly one
@@ -56,7 +57,9 @@ export function outcomeKindOfResult(res: {
   deleted: boolean;
   future: boolean;
   forbidden: boolean;
+  failure?: "internal" | null;
 }): SaveOutcomeKind {
+  if (res.failure === "internal") return "internal";
   if (res.ok) return res.duplicate ? "duplicate" : "ok";
   if (res.conflict) return "conflict";
   if (res.deleted) return "deleted";
@@ -184,6 +187,16 @@ export function decideSaveOutcome(
         rotateKey: false,
         invalidateDashboard: false,
         errorMessage: "保存失败：日期可能不是真实日期。填写内容已保留，改好后可直接重试。",
+      };
+    case "internal":
+      // Fixed category only (L0.5): no server exception text ever
+      // reaches the page. Draft and request key stay, so an explicit
+      // retry replays the same submission and cannot double-count.
+      return {
+        clearFlexibleFields: false,
+        rotateKey: false,
+        invalidateDashboard: false,
+        errorMessage: "保存失败，请重试。用同一个请求重试不会重复计数，填写内容已保留。",
       };
     case "networkError":
       // Nothing came back at all: keep the draft and the key, so an

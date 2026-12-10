@@ -32,6 +32,7 @@
 //      重试必须 stale_conflict、存行仍为 A、旧键账本零成功行；随后已提交键
 //      replay、以新基准显式保存仍成功；无竞争时失败原键原样重试仍可恢复
 //
+// 未预期写点失败按 L0.5 契约断言为固定 typed unavailable（不抛上游原文）。
 // 只用内存库 + SYNTHETIC 数据，绝不触碰生产 app.db。
 // 用法：bun validate-time-atomicity.mjs；退出码 0 = 全部通过。
 
@@ -188,11 +189,11 @@ function manualGate() {
   );
   let threw = false;
   try {
-    await Actions.addEntry.handler(ctx, { requestId: "SYNTHETIC-time-key", ...ADD });
+    threw = (await Actions.addEntry.handler(ctx, { requestId: "SYNTHETIC-time-key", ...ADD })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S1 ledger 写点失败时 handler 抛错", threw, true);
+  eq("S1 ledger 写点失败时 handler 返回 typed unavailable", threw, true);
   eq("S1 失败后 time_entries 零半包", await count(client, "time_entries"), 0);
   eq("S1 失败后 request_ledger 零半包", await count(client, "request_ledger"), 0);
   await client.execute("DROP TRIGGER fail_ledger");
@@ -227,11 +228,11 @@ function manualGate() {
   );
   let threw = false;
   try {
-    await Actions.addEntry.handler(ctx, { requestId: "s2-add-key-0001", ...ADD });
+    threw = (await Actions.addEntry.handler(ctx, { requestId: "s2-add-key-0001", ...ADD })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S2 entry 写点失败时 handler 抛错", threw, true);
+  eq("S2 entry 写点失败时 handler 返回 typed unavailable", threw, true);
   eq("S2 失败后 entries 零半包", await count(client, "time_entries"), 0);
   eq("S2 失败后 ledger 零半包", await count(client, "request_ledger"), 0);
   await client.execute("DROP TRIGGER fail_entry");
@@ -313,11 +314,11 @@ function manualGate() {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s4-upd-key-0001", entryId, ...ADD, note: "V2", baseVersion: add.entry.version });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s4-upd-key-0001", entryId, ...ADD, note: "V2", baseVersion: add.entry.version })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S4a update 写点失败时 handler 抛错", threw, true);
+  eq("S4a update 写点失败时 handler 返回 typed unavailable", threw, true);
   eq("S4a 条目内容未变", (await entryRows(client))[0]?.note, "SYNTHETIC");
   eq("S4a 失败键未落 ledger", await ledgerRow(client, "s4-upd-key-0001"), null);
   await client.execute("DROP TRIGGER fail_upd");
@@ -333,11 +334,11 @@ function manualGate() {
   );
   threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s4-upd-key-0002", entryId, ...ADD, note: "V3", baseVersion: retry.entry.version });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s4-upd-key-0002", entryId, ...ADD, note: "V3", baseVersion: retry.entry.version })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S4b ledger 写点失败时 handler 抛错", threw, true);
+  eq("S4b ledger 写点失败时 handler 返回 typed unavailable", threw, true);
   eq("S4b 条目内容仍为 V2（更新已回滚）", (await entryRows(client))[0]?.note, "V2");
   eq("S4b 失败键未落 ledger", await ledgerRow(client, "s4-upd-key-0002"), null);
   await client.execute("DROP TRIGGER fail_led2");
@@ -595,11 +596,11 @@ function unionMinutes(intervals) {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s10a-upd-old-01", entryId, ...ADD, note: "OLD-DRAFT", baseVersion: v1 });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s10a-upd-old-01", entryId, ...ADD, note: "OLD-DRAFT", baseVersion: v1 })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S10a 旧编辑在 ledger 写点失败抛错", threw, true);
+  eq("S10a 旧编辑在 ledger 写点失败返回 typed unavailable", threw, true);
   eq("S10a 失败后条目仍为原稿", (await entryRows(client))[0]?.note, "ORIGINAL");
   eq("S10a 失败旧键未落 ledger", await ledgerRow(client, "s10a-upd-old-01"), null);
   await client.execute("DROP TRIGGER fail_old_led");
@@ -627,11 +628,11 @@ function unionMinutes(intervals) {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s10b-upd-old-01", entryId, ...ADD, note: "OLD-DRAFT", baseVersion: v1 });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s10b-upd-old-01", entryId, ...ADD, note: "OLD-DRAFT", baseVersion: v1 })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S10b 旧编辑在主体写点失败抛错", threw, true);
+  eq("S10b 旧编辑在主体写点失败返回 typed unavailable", threw, true);
   eq("S10b 失败后条目仍为原稿", (await entryRows(client))[0]?.note, "ORIGINAL");
   eq("S10b 失败旧键未落 ledger", await ledgerRow(client, "s10b-upd-old-01"), null);
   await client.execute("DROP TRIGGER fail_body");
@@ -657,11 +658,11 @@ function unionMinutes(intervals) {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s10c-upd-key-01", entryId, ...ADD, note: "RECOVERED", baseVersion: v1 });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s10c-upd-key-01", entryId, ...ADD, note: "RECOVERED", baseVersion: v1 })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S10c 首次尝试在 ledger 写点失败抛错", threw, true);
+  eq("S10c 首次尝试在 ledger 写点失败返回 typed unavailable", threw, true);
   await client.execute("DROP TRIGGER fail_c");
   const retry = await Actions.updateEntry.handler(ctx, { requestId: "s10c-upd-key-01", entryId, ...ADD, note: "RECOVERED", baseVersion: v1 });
   eq("S10c 无竞争时原键原样重试 ok", retry.ok, true);
@@ -796,11 +797,11 @@ function unionMinutes(intervals) {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s10i-upd-old-01", entryId, category: "学习", startMs: T0, endMs: T1, note: "OLD-DRAFT", baseVersion: v1 });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s10i-upd-old-01", entryId, category: "学习", startMs: T0, endMs: T1, note: "OLD-DRAFT", baseVersion: v1 })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S10i 旧编辑先失败", threw, true);
+  eq("S10i 旧编辑先失败（typed unavailable）", threw, true);
   await client.execute("DROP TRIGGER fail_i");
   const newer = await Actions.updateEntry.handler(ctx, {
     requestId: "s10i-upd-new-01", entryId,
@@ -857,11 +858,11 @@ function unionMinutes(intervals) {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s11-upd-old-0001", entryId, ...ADD, note: "OLD FAILED DRAFT", baseVersion: V });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s11-upd-old-0001", entryId, ...ADD, note: "OLD FAILED DRAFT", baseVersion: V })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S11 旧 update 在 ledger 写点失败抛错", threw, true);
+  eq("S11 旧 update 在 ledger 写点失败返回 typed unavailable", threw, true);
   eq("S11 失败后条目仍为 A", (await entryRows(client))[0]?.note, "A");
   eq("S11 失败后 revision 未前进", (await entryRows(client))[0]?.revision, 1);
   eq("S11 失败旧键未落 ledger", await ledgerRow(client, "s11-upd-old-0001"), null);
@@ -928,11 +929,11 @@ function unionMinutes(intervals) {
   );
   let threw = false;
   try {
-    await Actions.updateEntry.handler(ctx, { requestId: "s11b-upd-key-001", entryId, ...ADD, note: "RECOVERED", baseVersion: V });
+    threw = (await Actions.updateEntry.handler(ctx, { requestId: "s11b-upd-key-001", entryId, ...ADD, note: "RECOVERED", baseVersion: V })).error === "unavailable";
   } catch {
-    threw = true;
+    threw = false;
   }
-  eq("S11b 首次尝试失败抛错", threw, true);
+  eq("S11b 首次尝试失败返回 typed unavailable", threw, true);
   await client.execute("DROP TRIGGER fail_aba2");
   const retry = await Actions.updateEntry.handler(ctx, { requestId: "s11b-upd-key-001", entryId, ...ADD, note: "RECOVERED", baseVersion: V });
   eq("S11b 无竞争时原键原样重试 ok", retry.ok, true);

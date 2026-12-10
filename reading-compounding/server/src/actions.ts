@@ -174,13 +174,63 @@
 //      live_gen + version_label) so the reader's "检查新版本"
 //      check never refetches body text to learn the version.
 
-import { defineAction, z, type ActionsModule, type Ctx, type SpaceDb } from "@hatch/space-sdk";
+import { defineAction as sdkDefineAction, z, type ActionsModule, type Ctx, type SpaceDb } from "@hatch/space-sdk";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem as DrizzleBatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 
 function isOwner(ctx: Ctx): boolean {
   return ctx.viewer?.isOwner === true;
+}
+
+// L0.5 handler boundary: EVERY action is defined through this wrapper.
+// An unexpected exception (database, blob store, inference/OCR upstream,
+// import arbitration) is discarded WHOLE here — its message, stack and
+// any upstream JSON or personal content it may embed never reach the
+// caller, a log line, or the UI. The only failure text that can leave
+// a handler is this one fixed category; expected outcomes keep their
+// existing typed statuses (forbidden/conflict/notFound/deleted/...).
+// This file contains no logging calls at all.
+export const FIXED_FAILURE_MESSAGE = "操作失败，请重试。";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const defineAction: typeof sdkDefineAction = ((spec: any) =>
+  sdkDefineAction({
+    ...spec,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handler: async (ctx: any, args: any) => {
+      try {
+        return await spec.handler(ctx, args);
+      } catch {
+        throw new Error(FIXED_FAILURE_MESSAGE);
+      }
+    },
+  })) as typeof sdkDefineAction;
+
+// L0.5: a caller-supplied import failure string is never stored or
+// echoed verbatim (it could carry file content, a local path, or an
+// upstream error). Only these fixed categories — the exact strings
+// the client's EPUB parser and import steps produce — survive;
+// anything else collapses to the generic category.
+const IMPORT_ERROR_CATEGORIES = new Set([
+  "导入失败",
+  "导入失败，请重试。",
+  "无法开始导入",
+  "章节保存失败",
+  "导入收尾失败",
+  "不是有效的 ZIP/EPUB 文件（找不到中央目录）",
+  "EPUB 使用了不支持的压缩方式",
+  "当前浏览器不支持解压 EPUB（缺少 DecompressionStream）",
+  "不是有效的 EPUB（缺少 container.xml）",
+  "EPUB 未声明内容清单（rootfile）",
+  "EPUB 内容清单文件缺失",
+  "EPUB 里没有解析到任何正文章节",
+  "内容有冲突：这条记录已被更新，你的输入还保留在表单里，没有被覆盖。",
+  "这条记录已被删除，无法再保存到它上面。",
+  "找不到这条记录（可能已被删除）。",
+  "当前身份无权写入（仅所有者可用）。",
+]);
+function fixedImportError(error: string | undefined): string {
+  return error != null && IMPORT_ERROR_CATEGORIES.has(error) ? error : "导入失败";
 }
 
 const TZ = "America/Los_Angeles";
@@ -1090,6 +1140,7 @@ async function resolveImportBinding(
 
 export const Actions = {
   getDashboard: defineAction({
+    description: "读取读书复利总览：知识卡与复用计数、阅读天数与今日片刻回味（仅所有者）。",
     request: z.object({}),
     response: dashboardResponse,
     async handler(ctx): Promise<Dashboard> {
@@ -1172,6 +1223,7 @@ export const Actions = {
   }),
 
   getLibrary: defineAction({
+    description: "读取完整书房：书单、阅读记录、片段、知识卡与复用账（仅所有者）。",
     request: z.object({}),
     response: libraryResponse,
     async handler(ctx): Promise<z.infer<typeof libraryResponse>> {
@@ -1188,6 +1240,7 @@ export const Actions = {
   // -------------------------------------------------------------------
 
   addBook: defineAction({
+    description: "向书单添加一本书，按 requestId 幂等（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       title: z.string().trim().min(1).max(300),
@@ -1243,6 +1296,7 @@ export const Actions = {
   }),
 
   updateBook: defineAction({
+    description: "按乐观锁版本更新一本书的信息或进度（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       version: z.number().int().positive(),
@@ -1296,6 +1350,7 @@ export const Actions = {
   }),
 
   deleteBook: defineAction({
+    description: "软删除一本书并墓碑化其保存账（仅所有者）。",
     request: z.object({ id: z.number().int().positive() }),
     response: okResult,
     async handler(ctx, args): Promise<z.infer<typeof okResult>> {
@@ -1322,6 +1377,7 @@ export const Actions = {
   // -------------------------------------------------------------------
 
   logReading: defineAction({
+    description: "记录一次明确的阅读，按 requestId 幂等（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       bookId: z.number().int().positive().nullable().optional(),
@@ -1404,6 +1460,7 @@ export const Actions = {
   }),
 
   deleteReadingSession: defineAction({
+    description: "删除一条阅读记录（仅所有者）。",
     request: z.object({ id: z.number().int().positive() }),
     response: okResult,
     async handler(ctx, args): Promise<z.infer<typeof okResult>> {
@@ -1446,6 +1503,7 @@ export const Actions = {
   // -------------------------------------------------------------------
 
   beginImport: defineAction({
+    description: "开启一个 EPUB 导入世代，新书或既有书均按 requestId 仲裁（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       title: z.string().trim().min(1).max(300),
@@ -1572,6 +1630,7 @@ export const Actions = {
   }),
 
   uploadImportFile: defineAction({
+    description: "保存某导入世代的 EPUB 原文件字节（仅所有者）。",
     request: z.object({
       bookId: z.number().int().positive(),
       // The beginImport requestId that opened this import generation.
@@ -1714,6 +1773,7 @@ export const Actions = {
   }),
 
   saveImportChapters: defineAction({
+    description: "把一 chunk 已解析章节暂存进某导入世代（仅所有者）。",
     request: z.object({
       bookId: z.number().int().positive(),
       // The beginImport requestId that opened this import generation.
@@ -1895,6 +1955,7 @@ export const Actions = {
   }),
 
   finishImport: defineAction({
+    description: "校验并原子提升或记录失败一个导入世代（仅所有者）。",
     request: z.object({
       bookId: z.number().int().positive(),
       // The beginImport requestId that opened this import generation.
@@ -1947,7 +2008,7 @@ export const Actions = {
             .update(schema.books)
             .set({
               importStatus: "failed",
-              importError: args.error || "导入失败",
+              importError: fixedImportError(args.error),
               updatedAt: new Date(),
             })
             .where(eq(schema.books.id, args.bookId));
@@ -1989,7 +2050,7 @@ export const Actions = {
           .update(schema.books)
           .set({
             importStatus: "failed",
-            importError: args.error || "导入失败",
+            importError: fixedImportError(args.error),
             updatedAt: new Date(),
           })
           .where(
@@ -2265,6 +2326,7 @@ export const Actions = {
   // -------------------------------------------------------------------
 
   getChapter: defineAction({
+    description: "读取一本书当前 live 版本的一章与目录一致快照（仅所有者）。",
     request: z.object({
       bookId: z.number().int().positive(),
       idx: z.number().int().min(0),
@@ -2359,6 +2421,7 @@ export const Actions = {
   // never refetches body text. Owner-gated; a deleted or missing
   // book is found:false with no content.
   getBookLiveVersion: defineAction({
+    description: "只读一本书的 live 版本标记与版本标签（仅所有者）。",
     request: z.object({
       bookId: z.number().int().positive(),
     }),
@@ -2392,6 +2455,7 @@ export const Actions = {
   }),
 
   savePosition: defineAction({
+    description: "保存绑定 live 版本的稳定阅读位置（仅所有者）。",
     request: z.object({
       bookId: z.number().int().positive(),
       chapterIdx: z.number().int().min(0),
@@ -2469,6 +2533,7 @@ export const Actions = {
   // -------------------------------------------------------------------
 
   createSnippet: defineAction({
+    description: "从阅读器保存一条带出处与 live 版本绑定的原文片段（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       bookId: z.number().int().positive(),
@@ -2578,6 +2643,7 @@ export const Actions = {
   // and provenance in confirmSnippetDraft. Nothing here touches any
   // WeRead API, cookie, or unofficial scraping.
   createSnippetDraft: defineAction({
+    description: "把粘贴或 OCR 文本存为待确认草稿（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       source: z.enum(["paste", "ocr"]),
@@ -2627,6 +2693,7 @@ export const Actions = {
   }),
 
   confirmSnippetDraft: defineAction({
+    description: "确认草稿的原文与出处后落为片段（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       version: z.number().int().positive(),
@@ -2679,6 +2746,7 @@ export const Actions = {
   }),
 
   updateSnippetReflection: defineAction({
+    description: "更新一条片段的所有者感悟（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       version: z.number().int().positive(),
@@ -2722,6 +2790,7 @@ export const Actions = {
 
   // Display state only: never a reuse, never reading time.
   setSnippetInternalized: defineAction({
+    description: "切换一条片段的已内化显示状态（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       internalized: z.boolean(),
@@ -2745,6 +2814,7 @@ export const Actions = {
   }),
 
   deleteSnippet: defineAction({
+    description: "软删除一条片段（仅所有者）。",
     request: z.object({ id: z.number().int().positive() }),
     response: okResult,
     async handler(ctx, args): Promise<z.infer<typeof okResult>> {
@@ -2770,6 +2840,7 @@ export const Actions = {
   }),
 
   setSnippetTags: defineAction({
+    description: "设置一条片段的所有者标签（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       tags: z.array(z.string().trim().min(1).max(40)).max(12),
@@ -2833,6 +2904,7 @@ export const Actions = {
   // tags. Suggestions are stored labeled as suggestions; the original
   // text is never touched.
   suggestSnippetMeta: defineAction({
+    description: "为一条片段生成建议标签与思考提示，与原文分开存放（仅所有者）。",
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({
       ok: z.boolean(),
@@ -2921,6 +2993,7 @@ export const Actions = {
   // source, and a card distilled from the turn can carry the same
   // binding into storage (createCard re-verifies it — see there).
   askSnippetQuestion: defineAction({
+    description: "就一条已保存片段提问，返回回答与固定原文出处快照，不落库（仅所有者）。",
     request: z.object({
       snippetId: z.number().int().positive(),
       question: z.string().trim().min(1).max(1000),
@@ -3055,6 +3128,7 @@ export const Actions = {
   // saved until the owner confirms it via createSnippetDraft +
   // confirmSnippetDraft.
   ocrExtract: defineAction({
+    description: "转录所有者所选读书截图的候选文字，不直接保存（仅所有者）。",
     request: z.object({
       dataBase64: z.string().min(1),
       mimeType: z.enum(["image/jpeg", "image/png"]),
@@ -3089,6 +3163,7 @@ export const Actions = {
   // -------------------------------------------------------------------
 
   createCard: defineAction({
+    description: "创建一张知识卡，可绑定片段与问答引用，按 requestId 幂等（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       core: z.string().trim().min(1).max(300),
@@ -3240,6 +3315,7 @@ export const Actions = {
   // quote (when given) is stored as a snippet with source "chat" so the
   // card can always be traced back to its 原文.
   recordKnowledgeCardFromChat: defineAction({
+    description: "把聊天中沉淀的知识卡及其出处记入账本（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       core: z.string().trim().min(1).max(300),
@@ -3334,6 +3410,7 @@ export const Actions = {
   }),
 
   updateCard: defineAction({
+    description: "按乐观锁版本更新一张知识卡（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       version: z.number().int().positive(),
@@ -3381,6 +3458,7 @@ export const Actions = {
   }),
 
   deleteCard: defineAction({
+    description: "软删除一张知识卡（仅所有者）。",
     request: z.object({ id: z.number().int().positive() }),
     response: okResult,
     async handler(ctx, args): Promise<z.infer<typeof okResult>> {
@@ -3408,6 +3486,7 @@ export const Actions = {
   }),
 
   setCardTags: defineAction({
+    description: "设置一张知识卡的所有者标签（仅所有者）。",
     request: z.object({
       id: z.number().int().positive(),
       tags: z.array(z.string().trim().min(1).max(40)).max(12),
@@ -3446,6 +3525,7 @@ export const Actions = {
   // event count exactly once; different cards in the same event each
   // get their own requestId and their own row.
   recordCardReuse: defineAction({
+    description: "登记一次知识卡的真实复用，按 requestId 幂等（仅所有者）。",
     request: z.object({
       requestId: z.string().trim().min(1).max(120),
       cardId: z.number().int().positive(),

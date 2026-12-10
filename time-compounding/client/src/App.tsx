@@ -17,7 +17,11 @@ Tooltip,
 XAxis,
 YAxis,
 } from "recharts";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
+
+const FIELDS = actionFields<typeof Actions>();
 
 type Dashboard = ApiResponse<typeof api, "getDashboard">;
 type Entry = NonNullable<Dashboard["detail"]>["entries"][number];
@@ -174,6 +178,7 @@ const ERROR_TEXT: Record<string, string> = {
   future_interval: "未来的时间还不能记为已发生。草稿已保留，把结束时间改到现在以前再提交。",
   invalid_range: "时间范围不对：结束时间要晚于开始时间，单条记录最长 31 天。草稿已保留。",
   not_found: "这条记录已经不存在了。",
+  unavailable: "账本暂时不可用，草稿或当前选择已保留，请稍后再试。",
 };
 
 // ------------------------------------------------------------------- draft
@@ -439,21 +444,28 @@ export function App() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
+  // L0.5: transport/SDK failures are not bound or rendered. Each mutation
+  // has its own fixed copy, which also keeps the SDK failure notice from
+  // showing a raw message; entered drafts and selections stay in place.
   const addMutation = useMutation({
     mutationFn: api.addEntry,
     onSuccess: () => invalidate(),
+    onError: () => setFormError("账本暂时不可用，草稿已保留，请稍后再试。"),
   });
   const updateMutation = useMutation({
     mutationFn: api.updateEntry,
     onSuccess: () => invalidate(),
+    onError: () => setFormError("账本暂时不可用，草稿已保留，请稍后再试。"),
   });
   const deleteMutation = useMutation({
     mutationFn: api.deleteEntry,
     onSuccess: () => invalidate(),
+    onError: () => setNotice("账本暂时不可用，这笔记录没有删除，请稍后再试。"),
   });
   const prioritiesMutation = useMutation({
     mutationFn: api.setPriorities,
     onSuccess: () => invalidate(),
+    onError: () => setNotice("账本暂时不可用，重点选择已保留，请稍后再试。"),
   });
 
   const data = dashboard.data;
@@ -480,15 +492,20 @@ export function App() {
       endMs,
       note: draft.note.trim(),
     };
-    const res =
-      draft.entryId == null
-        ? await addMutation.mutateAsync({ requestId: draft.requestId, ...payload })
-        : await updateMutation.mutateAsync({
-            requestId: draft.requestId,
-            entryId: draft.entryId,
-            baseVersion: draft.baseVersion ?? undefined,
-            ...payload,
-          });
+    let res;
+    try {
+      res =
+        draft.entryId == null
+          ? await addMutation.mutateAsync({ requestId: draft.requestId, ...payload })
+          : await updateMutation.mutateAsync({
+              requestId: draft.requestId,
+              entryId: draft.entryId,
+              baseVersion: draft.baseVersion ?? undefined,
+              ...payload,
+            });
+    } catch {
+      return; // fixed copy was set by the mutation's onError
+    }
     if (res.ok) {
       setDraft(null);
       setConflictEntry(null);
@@ -515,10 +532,15 @@ export function App() {
   }
 
   async function confirmDelete(entry: Entry) {
-    const res = await deleteMutation.mutateAsync({
-      requestId: newRequestId(),
-      entryId: entry.id,
-    });
+    let res;
+    try {
+      res = await deleteMutation.mutateAsync({
+        requestId: newRequestId(),
+        entryId: entry.id,
+      });
+    } catch {
+      return; // fixed copy was set by the mutation's onError
+    }
     setConfirmDeleteId(null);
     if (res.ok) {
       setNotice("已删除这一笔。");
@@ -556,9 +578,14 @@ export function App() {
 
   async function savePriorities() {
     if (!priorityDraft) return;
-    const res = await prioritiesMutation.mutateAsync({
-      priorities: priorityDraft as (typeof CATEGORY_NAMES)[number][],
-    });
+    let res;
+    try {
+      res = await prioritiesMutation.mutateAsync({
+        priorities: priorityDraft as (typeof CATEGORY_NAMES)[number][],
+      });
+    } catch {
+      return; // fixed copy was set by the mutation's onError
+    }
     if (res.ok) {
       setPriorityDraft(null);
       setNotice("本周重点已保存。");
@@ -578,7 +605,7 @@ export function App() {
     );
   }
 
-  if (dashboard.error || !data) {
+  if (dashboard.error || !data || data.error === "unavailable") {
     return (
       <div className="min-h-screen bg-[var(--bg)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
@@ -750,7 +777,7 @@ export function App() {
               <button
                 type="button"
                 onClick={openBackfill}
-                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--bg)]"
+                className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
               >
                 补记一段
               </button>
@@ -957,10 +984,9 @@ export function App() {
                 <label className="grid gap-1 text-sm">
                   <span className="text-[var(--dim)]">备注（可空）</span>
                   <input
+                    {...FIELDS.addEntry.note}
                     aria-label="备注"
-                    type="text"
                     value={draft.note}
-                    maxLength={500}
                     onChange={(e) => setDraft({ ...draft, note: e.target.value })}
                     className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
                   />
@@ -1009,7 +1035,7 @@ export function App() {
                 <button
                   type="submit"
                   disabled={addMutation.isPending || updateMutation.isPending}
-                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--bg)] disabled:opacity-50"
+                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
                   保存记录
                 </button>
@@ -1030,7 +1056,7 @@ export function App() {
             <button
               type="button"
               onClick={openBackfill}
-              className="mt-5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--bg)]"
+              className="mt-5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)]"
             >
               {hasRecords ? "＋ 记一笔时间" : "补记一段"}
             </button>
@@ -1165,7 +1191,7 @@ export function App() {
                   type="button"
                   disabled={prioritiesMutation.isPending}
                   onClick={() => void savePriorities()}
-                  className="rounded-md bg-[var(--accent)] px-3 py-1 font-medium text-[var(--bg)] disabled:opacity-50"
+                  className="rounded-md bg-[var(--accent)] px-3 py-1 font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
                   保存重点
                 </button>

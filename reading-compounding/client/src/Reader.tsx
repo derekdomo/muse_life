@@ -813,7 +813,7 @@ export function Reader({
                 void queryClient.invalidateQueries({ queryKey: ["chapter", book.id] });
                 void queryClient.invalidateQueries({ queryKey: ["library"] });
               }}
-              className="mt-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white"
+              className="mt-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
             >
               切换新版，从头阅读
             </button>
@@ -839,7 +839,7 @@ export function Reader({
             <button
               type="button"
               onClick={retrySwitch}
-              className="mt-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white"
+              className="mt-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
             >
               重试切换
             </button>
@@ -935,7 +935,7 @@ export function Reader({
                   }
                   saveSnippet.mutate(selection);
                 }}
-                className="flex-1 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-40"
+                className="flex-1 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40"
               >
                 {saveSnippet.isPending ? "保存中…" : "存为片段"}
               </button>

@@ -7,6 +7,9 @@ import {
 BOOK_SOURCE_LABEL,
 BOOK_STATUS_LABEL,
 IMPORT_STATUS_LABEL,
+FIELDS,
+FixedFailureError,
+fixedFailureText,
 fmtMinutes,
 newRequestId,
 statusMessage,
@@ -149,11 +152,11 @@ function BookCard({
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
           <div>
             <label htmlFor={`bt-${book.id}`} className={labelCls}>书名</label>
-            <input id={`bt-${book.id}`} value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
+            <input {...FIELDS.updateBook.title} id={`bt-${book.id}`} value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls} />
           </div>
           <div>
             <label htmlFor={`ba-${book.id}`} className={labelCls}>作者（可空）</label>
-            <input id={`ba-${book.id}`} value={author} onChange={(e) => setAuthor(e.target.value)} className={inputCls} />
+            <input {...FIELDS.updateBook.author} id={`ba-${book.id}`} value={author} onChange={(e) => setAuthor(e.target.value)} className={inputCls} />
           </div>
           <div>
             <label htmlFor={`bs-${book.id}`} className={labelCls}>状态</label>
@@ -172,7 +175,7 @@ function BookCard({
             <div className="flex-1">
               <label htmlFor={`bp-${book.id}`} className={labelCls}>进度（可空，不填百分比）</label>
               <input
-                id={`bp-${book.id}`}
+                {...FIELDS.updateBook.progressValue} id={`bp-${book.id}`}
                 inputMode="numeric"
                 value={progressValue}
                 onChange={(e) => setProgressValue(e.target.value)}
@@ -195,7 +198,7 @@ function BookCard({
           </div>
           <div>
             <label htmlFor={`bn-${book.id}`} className={labelCls}>备注（可空）</label>
-            <textarea id={`bn-${book.id}`} value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} />
+            <textarea {...FIELDS.updateBook.note} id={`bn-${book.id}`} value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} />
           </div>
           {msg && <p role="status" className="text-sm text-[var(--accent2)]">{msg}</p>}
           <div className="flex gap-2">
@@ -203,7 +206,7 @@ function BookCard({
               type="button"
               disabled={save.isPending || !title.trim()}
               onClick={() => save.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
               {save.isPending ? "保存中…" : "保存"}
             </button>
@@ -222,7 +225,7 @@ function BookCard({
             <button
               type="button"
               onClick={() => onOpenReader(book)}
-              className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-white"
+              className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]"
             >
               {importInProgress || importFailed ? "继续阅读已保存版本" : "打开阅读"}
             </button>
@@ -423,7 +426,7 @@ export function Books({
         existingBookId: target?.id ?? null,
       });
       if (!begun.ok || begun.id == null) {
-        throw new Error(statusMessage(begun.status) ?? "无法开始导入");
+        throw new FixedFailureError(statusMessage(begun.status) ?? "无法开始导入");
       }
       const bookId = begun.id;
       begunBookId = bookId;
@@ -435,7 +438,7 @@ export function Books({
           importId: importRequestId,
           dataBase64,
         });
-        if (!uploaded.ok) throw new Error("upload refused");
+        if (!uploaded.ok) throw new FixedFailureError("导入失败，请重试。");
       } catch {
         // The original file could not be stored; chapters still save.
         // The failure is surfaced, not hidden.
@@ -456,7 +459,7 @@ export function Books({
           importId: importRequestId,
           chapters: chunk,
         });
-        if (!saved.ok) throw new Error("章节保存失败");
+        if (!saved.ok) throw new FixedFailureError("章节保存失败");
       }
       const finished = await api.finishImport({
         bookId,
@@ -464,7 +467,7 @@ export function Books({
         ok: true,
         chapterCount: parsed.chapters.length,
       });
-      if (!finished.ok) throw new Error("导入收尾失败");
+      if (!finished.ok) throw new FixedFailureError("导入收尾失败");
       setImportPhase(null);
       if (targetHadLiveCopy) {
         // Promotion switched body, contents, file and version label
@@ -478,7 +481,8 @@ export function Books({
       }
       invalidate();
     } catch (e) {
-      const message = e instanceof Error ? e.message : "导入失败";
+      // L0.5: raw error text (server/upstream/file) is never shown or stored.
+      const message = fixedFailureText(e, "导入失败，请重试。");
       // Record the failure against the generation this attempt began
       // (bound by its key, so it can never disturb a newer import).
       // This runs even when the book already has a readable copy:
@@ -544,7 +548,7 @@ export function Books({
           type="button"
           aria-expanded={showImport}
           onClick={() => setShowImport((v) => !v)}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white"
+          className="rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)]"
         >
           {showImport ? "▲ 收起导入" : "＋ 导入新书"}
         </button>
@@ -570,7 +574,7 @@ export function Books({
             type="button"
             disabled={importPhase != null}
             onClick={() => pickFileFor(null)}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             导入 EPUB 新书
           </button>
@@ -591,11 +595,11 @@ export function Books({
           <div className="mt-3 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <div>
               <label htmlFor="add-title" className={labelCls}>书名</label>
-              <input id="add-title" value={aTitle} onChange={(e) => setATitle(e.target.value)} className={inputCls} />
+              <input {...FIELDS.addBook.title} id="add-title" value={aTitle} onChange={(e) => setATitle(e.target.value)} className={inputCls} />
             </div>
             <div>
               <label htmlFor="add-author" className={labelCls}>作者（可空）</label>
-              <input id="add-author" value={aAuthor} onChange={(e) => setAAuthor(e.target.value)} className={inputCls} />
+              <input {...FIELDS.addBook.author} id="add-author" value={aAuthor} onChange={(e) => setAAuthor(e.target.value)} className={inputCls} />
             </div>
             <div className="flex gap-2">
               <div className="flex-1">
@@ -623,14 +627,14 @@ export function Books({
             </div>
             <div>
               <label htmlFor="add-note" className={labelCls}>备注（可空）</label>
-              <textarea id="add-note" value={aNote} onChange={(e) => setANote(e.target.value)} rows={2} className={inputCls} />
+              <textarea {...FIELDS.addBook.note} id="add-note" value={aNote} onChange={(e) => setANote(e.target.value)} rows={2} className={inputCls} />
             </div>
             {addMsg && <p role="status" className="text-sm text-[var(--accent2)]">{addMsg}</p>}
             <button
               type="button"
               disabled={addBook.isPending || !aTitle.trim()}
               onClick={() => addBook.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
               {addBook.isPending ? "保存中…" : "加入书单"}
             </button>
@@ -703,11 +707,11 @@ export function Books({
           <div className="flex gap-2">
             <div className="flex-1">
               <label htmlFor="log-minutes" className={labelCls}>时长（分钟，可空＝未记）</label>
-              <input id="log-minutes" inputMode="numeric" value={lMinutes} onChange={(e) => setLMinutes(e.target.value)} placeholder="如 30" className={inputCls} />
+              <input {...FIELDS.logReading.minutes} id="log-minutes" inputMode="numeric" value={lMinutes} onChange={(e) => setLMinutes(e.target.value)} placeholder="如 30" className={inputCls} />
             </div>
             <div className="flex-1">
               <label htmlFor="log-progress" className={labelCls}>读到（可空）</label>
-              <input id="log-progress" inputMode="numeric" value={lProgress} onChange={(e) => setLProgress(e.target.value)} placeholder="如 128" className={inputCls} />
+              <input {...FIELDS.logReading.progressValue} id="log-progress" inputMode="numeric" value={lProgress} onChange={(e) => setLProgress(e.target.value)} placeholder="如 128" className={inputCls} />
             </div>
             <div>
               <label htmlFor="log-unit" className={labelCls}>单位</label>
@@ -719,14 +723,14 @@ export function Books({
           </div>
           <div>
             <label htmlFor="log-note" className={labelCls}>备注（可空）</label>
-            <input id="log-note" value={lNote} onChange={(e) => setLNote(e.target.value)} className={inputCls} />
+            <input {...FIELDS.logReading.note} id="log-note" value={lNote} onChange={(e) => setLNote(e.target.value)} className={inputCls} />
           </div>
           {logMsg && <p role="status" className="text-sm text-[var(--dim)]">{logMsg}</p>}
           <button
             type="button"
             disabled={logReading.isPending}
             onClick={() => logReading.mutate()}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {logReading.isPending ? "保存中…" : "记下这次阅读"}
           </button>

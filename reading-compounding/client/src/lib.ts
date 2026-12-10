@@ -1,3 +1,5 @@
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import type { ApiResponse } from "./api";
 import type { api } from "./api";
 
@@ -88,4 +90,18 @@ export function statusMessage(status: string): string | null {
     default:
       return null;
   }
+}
+
+// Form input limits read from the server request schemas at build time.
+export const FIELDS = actionFields<typeof Actions>();
+
+// L0.5: the ONLY error type whose message may be shown to the user.
+// It is thrown exclusively with fixed category strings authored in
+// this app (EPUB parse categories, import/OCR steps) — never with
+// file content, a local path, or an upstream error. Every other
+// thrown value is discarded whole at the catch site and replaced
+// with a fixed category.
+export class FixedFailureError extends Error {}
+export function fixedFailureText(error: unknown, fallback: string): string {
+  return error instanceof FixedFailureError ? error.message : fallback;
 }

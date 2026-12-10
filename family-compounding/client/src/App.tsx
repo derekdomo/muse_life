@@ -2,6 +2,10 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { api, type ApiResponse } from "./api";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+
+const FIELDS = actionFields<typeof Actions>();
 import {
 decideSaveOutcome,
 draftsEqual,
@@ -455,8 +459,8 @@ function RecordForm({ data }: { data: Dashboard }) {
               setCustomType(e.target.value);
               customTypeRef.current = e.target.value;
             }}
+            {...FIELDS.addActivity.typeName}
             placeholder="类型名，如 一起吃饭"
-            maxLength={20}
             className={inputCls}
           />
         )}
@@ -467,10 +471,8 @@ function RecordForm({ data }: { data: Dashboard }) {
         </label>
         <input
           id="activity-minutes"
-          type="number"
+          {...FIELDS.addActivity.minutes}
           inputMode="numeric"
-          min={1}
-          max={1440}
           value={minutesText}
           onChange={(e) => {
             setMinutesText(e.target.value);
@@ -492,8 +494,8 @@ function RecordForm({ data }: { data: Dashboard }) {
             setNote(e.target.value);
             noteRef.current = e.target.value;
           }}
+          {...FIELDS.addActivity.note}
           placeholder="如 去公园骑了车"
-          maxLength={80}
           className={inputCls}
         />
       </div>
@@ -510,7 +512,7 @@ function RecordForm({ data }: { data: Dashboard }) {
       <button
         type="submit"
         disabled={add.isPending}
-        className="w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-bold text-[#0e1116] disabled:opacity-50"
+        className="w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-bold text-[var(--on-accent)] disabled:opacity-50"
       >
         {add.isPending ? "保存中…" : "记下这一次"}
       </button>
@@ -533,6 +535,7 @@ function RecordForm({ data }: { data: Dashboard }) {
 function ActivityItem({ row, today }: { row: ActivityRow; today: string }) {
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const del = useMutation({
     mutationFn: () => api.deleteActivity({ id: row.id }),
     onSuccess: (res) => {
@@ -540,7 +543,13 @@ function ActivityItem({ row, today }: { row: ActivityRow; today: string }) {
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
         setConfirmDelete(false);
+        setDeleteFailed(true);
       }
+    },
+    // L0.5: fixed wording only; the raw error is never rendered.
+    onError: () => {
+      setConfirmDelete(false);
+      setDeleteFailed(true);
     },
   });
   return (
@@ -557,7 +566,7 @@ function ActivityItem({ row, today }: { row: ActivityRow; today: string }) {
           来源：{row.source === null ? "旧来源未记录" : row.source}
         </p>
         {row.note ? <p className="mt-0.5 break-words text-sm text-[var(--dim)]">{row.note}</p> : null}
-        {del.isError || (del.isSuccess && !del.data.ok) ? (
+        {deleteFailed ? (
           <p role="alert" className="mt-1 text-sm text-[var(--accent-2)]">
             删除失败：这条记录还在，计数没有变化。点「删除」可重试。
           </p>
@@ -634,7 +643,10 @@ function TypeManager({ types }: { types: TypeRow[] }) {
   function onAdd(e: FormEvent) {
     e.preventDefault();
     const name = newName.trim();
-    if (!name) return;
+    if (!name) {
+      setMsg("先填一个类型名。");
+      return;
+    }
     setMsg(null);
     addType.mutate(name);
   }
@@ -690,8 +702,8 @@ function TypeManager({ types }: { types: TypeRow[] }) {
           id="new-type-name"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
+          {...FIELDS.addType.name}
           placeholder="新类型名，如 拼图"
-          maxLength={20}
           className={inputCls}
         />
         <button
@@ -803,7 +815,7 @@ export function App() {
       <main className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-16 pt-6">
         {dashboard.isPending ? (
           <p className="py-16 text-center text-sm text-[var(--dim)]">正在打开账本…</p>
-        ) : dashboard.isError ? (
+        ) : dashboard.isError || dashboard.data.failure === "internal" ? (
           <section className={sectionCls}>
             <p role="alert" className="text-base">
               账本暂时打不开。

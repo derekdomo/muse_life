@@ -1,4 +1,8 @@
-import { spaceQueryClient } from "@hatch/space-sdk/client";
+import { setFailureNoticeText, spaceQueryClient } from "@hatch/space-sdk/client";
+
+// L0.5: the automatic failure notice only ever shows this fixed
+// wording — raw error/exception text is never rendered.
+setFailureNoticeText(() => "操作失败，请重试。");
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

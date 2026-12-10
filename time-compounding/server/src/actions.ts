@@ -39,6 +39,12 @@
 //   without writing (resolveCommittedKey above).
 // - Every read and write requires the owner (ctx.viewer?.isOwner === true).
 //   Guests / anonymous / missing viewer get a typed forbidden with zero data.
+//   Authorization is checked before any database access, invalidation, or
+//   other side effect; this app has no viewerless exception.
+// - Unexpected handler exceptions are discarded whole at the handler
+//   boundary and replaced by a fixed typed "unavailable" state. Server code
+//   emits no logs and never returns upstream messages, paths, raw JSON, or
+//   time-entry detail in an error.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -284,7 +290,7 @@ const mutationResponse = z.object({
   ok: z.boolean(),
   // null on success; otherwise one of: forbidden | conflict | deleted |
   // stale_conflict | future_interval | invalid_range | invalid_category |
-  // not_found. On stale_conflict, entry carries the CURRENT stored row so
+  // not_found | unavailable. On stale_conflict, entry carries the CURRENT stored row so
   // the page can show it next to the preserved draft.
   error: z.string().nullable(),
   entry: entryDto.nullable(),
@@ -420,18 +426,57 @@ function summarizeWeek(win: WeekWindow, entries: EntryRow[]): WeekSummary {
   };
 }
 
+// ---------------------------------------------------------- fixed failures
+
+// L0.5 handler boundary: deliberately do not bind, inspect, log, or return
+// the caught value. Database/upstream exception text can contain paths, raw
+// payloads, or personal detail, so only the caller-supplied fixed typed
+// fallback may cross this boundary.
+async function withFixedFailure<T>(
+  run: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  try {
+    return await run();
+  } catch {
+    return fallback;
+  }
+}
+
+function unavailableMutation() {
+  return { ok: false, error: "unavailable", entry: null };
+}
+
+function emptyDashboard(error: "forbidden" | "unavailable") {
+  return {
+    forbidden: error === "forbidden",
+    error,
+    nowMs: 0,
+    currentWeekStartMs: 0,
+    priorities: [] as string[],
+    detail: null,
+    weeks: [] as WeekSummary[],
+    cumulativeCoverageMinutes: 0,
+    weeksWithRecords: 0,
+  };
+}
+
 // ------------------------------------------------------------------ actions
 
 const HISTORY_WEEKS = 12;
 
 export const Actions = {
   getDashboard: defineAction({
+    description: "Read the owner-only weekly time ledger dashboard.",
     request: z.object({
       // Monday (epoch ms) of the week to detail; omitted = current LA week.
       weekStartMs: z.number().int().optional(),
     }),
     response: z.object({
       forbidden: z.boolean(),
+      // null on success; otherwise the fixed category "forbidden" or
+      // "unavailable", never upstream exception text.
+      error: z.string().nullable(),
       nowMs: z.number(),
       currentWeekStartMs: z.number(),
       priorities: z.array(z.string()),
@@ -452,127 +497,121 @@ export const Actions = {
       weeksWithRecords: z.number(),
     }),
     async handler(ctx, args) {
-      const nowMs = Date.now();
-      const currentWin = weekWindowContaining(nowMs);
-      const empty = {
-        forbidden: true,
-        nowMs,
-        currentWeekStartMs: currentWin.startMs,
-        priorities: [] as string[],
-        detail: null,
-        weeks: [] as WeekSummary[],
-        cumulativeCoverageMinutes: 0,
-        weeksWithRecords: 0,
-      };
-      if (!isOwner(ctx)) return empty;
+      return withFixedFailure(async () => {
+        if (!isOwner(ctx)) return emptyDashboard("forbidden");
+        const nowMs = Date.now();
+        const currentWin = weekWindowContaining(nowMs);
 
-      const db = ctx.db<typeof schema>();
-      const rows = await db
-        .select()
-        .from(schema.timeEntries)
-        .orderBy(asc(schema.timeEntries.startMs));
-      const entries: EntryRow[] = rows.map((r) => ({
-        category: r.category,
-        startMs: r.startMs,
-        endMs: r.endMs,
-      }));
+        const db = ctx.db<typeof schema>();
+        const rows = await db
+          .select()
+          .from(schema.timeEntries)
+          .orderBy(asc(schema.timeEntries.startMs));
+        const entries: EntryRow[] = rows.map((r) => ({
+          category: r.category,
+          startMs: r.startMs,
+          endMs: r.endMs,
+        }));
 
-      const prefRow = await db
-        .select()
-        .from(schema.settings)
-        .where(eq(schema.settings.key, "priorities"))
-        .limit(1);
-      let priorities: string[] = [];
-      if (prefRow[0]) {
-        try {
-          const parsed: unknown = JSON.parse(prefRow[0].value);
-          if (Array.isArray(parsed)) {
-            priorities = parsed.filter(
-              (v): v is string =>
-                typeof v === "string" &&
-                (CATEGORIES as readonly string[]).includes(v),
-            );
+        const prefRow = await db
+          .select()
+          .from(schema.settings)
+          .where(eq(schema.settings.key, "priorities"))
+          .limit(1);
+        let priorities: string[] = [];
+        if (prefRow[0]) {
+          try {
+            const parsed: unknown = JSON.parse(prefRow[0].value);
+            if (Array.isArray(parsed)) {
+              priorities = parsed.filter(
+                (v): v is string =>
+                  typeof v === "string" &&
+                  (CATEGORIES as readonly string[]).includes(v),
+              );
+            }
+          } catch {
+            priorities = [];
           }
-        } catch {
-          priorities = [];
         }
-      }
 
-      // Trailing HISTORY_WEEKS week windows, oldest → newest.
-      const windows: WeekWindow[] = [];
-      let cursor = currentWin;
-      for (let i = 0; i < HISTORY_WEEKS; i++) {
-        windows.unshift(cursor);
-        cursor = weekWindowContaining(cursor.startMs - 1);
-      }
-      const weeks = windows.map((w) => summarizeWeek(w, entries));
-
-      // All-time accumulation: union over every record ever kept, and the
-      // number of distinct weeks that hold at least one record.
-      const cumulativeCoverageMinutes = unionMinutes(entries);
-      const recordedWeeks = new Set<number>();
-      for (const e of entries) {
-        let w = weekWindowContaining(e.startMs);
-        while (w.startMs < e.endMs) {
-          if (clip(e, w.startMs, w.endMs)) recordedWeeks.add(w.startMs);
-          if (w.endMs >= e.endMs) break;
-          w = weekWindowContaining(w.endMs + 1);
+        // Trailing HISTORY_WEEKS week windows, oldest → newest.
+        const windows: WeekWindow[] = [];
+        let cursor = currentWin;
+        for (let i = 0; i < HISTORY_WEEKS; i++) {
+          windows.unshift(cursor);
+          cursor = weekWindowContaining(cursor.startMs - 1);
         }
-      }
+        const weeks = windows.map((w) => summarizeWeek(w, entries));
 
-      // Detail week: requested Monday snapped into its own window.
-      let detailWin = currentWin;
-      if (args.weekStartMs != null) {
-        const snapped = weekWindowContaining(args.weekStartMs);
-        if (snapped.startMs <= currentWin.startMs) detailWin = snapped;
-      }
-      const summary = summarizeWeek(detailWin, entries);
-      const elapsedEnd = Math.min(nowMs, detailWin.endMs);
-      const elapsedStarted = nowMs >= detailWin.startMs;
-      const uncoveredElapsedMinutes = elapsedStarted
-        ? Math.max(
-            0,
-            (elapsedEnd - detailWin.startMs) / 60_000 -
-              unionMinutes(
-                rows
-                  .map((r) => clip(r, detailWin.startMs, elapsedEnd))
-                  .filter((c): c is Interval => c !== null),
-              ),
-          )
-        : null;
-      const notYetMinutes = Math.max(
-        0,
-        (detailWin.endMs - Math.max(nowMs, detailWin.startMs)) / 60_000,
-      );
-      const detailEntries = rows
-        .filter((r) => clip(r, detailWin.startMs, detailWin.endMs) !== null)
-        .map(toDto);
-      const prioMap = new Map(summary.byCategory.map((c) => [c.category, c.minutes]));
-      const priorityMinutes = priorities.map((category) => ({
-        category,
-        minutes: prioMap.get(category) ?? 0,
-      }));
+        // All-time accumulation: union over every record ever kept, and the
+        // number of distinct weeks that hold at least one record.
+        const cumulativeCoverageMinutes = unionMinutes(entries);
+        const recordedWeeks = new Set<number>();
+        for (const e of entries) {
+          let w = weekWindowContaining(e.startMs);
+          while (w.startMs < e.endMs) {
+            if (clip(e, w.startMs, w.endMs)) recordedWeeks.add(w.startMs);
+            if (w.endMs >= e.endMs) break;
+            w = weekWindowContaining(w.endMs + 1);
+          }
+        }
 
-      return {
-        forbidden: false,
-        nowMs,
-        currentWeekStartMs: currentWin.startMs,
-        priorities,
-        detail: {
-          summary,
-          uncoveredElapsedMinutes,
-          notYetMinutes,
-          entries: detailEntries,
-          priorityMinutes,
-        },
-        weeks,
-        cumulativeCoverageMinutes,
-        weeksWithRecords: recordedWeeks.size,
-      };
+        // Detail week: requested Monday snapped into its own window.
+        let detailWin = currentWin;
+        if (args.weekStartMs != null) {
+          const snapped = weekWindowContaining(args.weekStartMs);
+          if (snapped.startMs <= currentWin.startMs) detailWin = snapped;
+        }
+        const summary = summarizeWeek(detailWin, entries);
+        const elapsedEnd = Math.min(nowMs, detailWin.endMs);
+        const elapsedStarted = nowMs >= detailWin.startMs;
+        const uncoveredElapsedMinutes = elapsedStarted
+          ? Math.max(
+              0,
+              (elapsedEnd - detailWin.startMs) / 60_000 -
+                unionMinutes(
+                  rows
+                    .map((r) => clip(r, detailWin.startMs, elapsedEnd))
+                    .filter((c): c is Interval => c !== null),
+                ),
+            )
+          : null;
+        const notYetMinutes = Math.max(
+          0,
+          (detailWin.endMs - Math.max(nowMs, detailWin.startMs)) / 60_000,
+        );
+        const detailEntries = rows
+          .filter((r) => clip(r, detailWin.startMs, detailWin.endMs) !== null)
+          .map(toDto);
+        const prioMap = new Map(summary.byCategory.map((c) => [c.category, c.minutes]));
+        const priorityMinutes = priorities.map((category) => ({
+          category,
+          minutes: prioMap.get(category) ?? 0,
+        }));
+
+        return {
+          forbidden: false,
+          error: null,
+          nowMs,
+          currentWeekStartMs: currentWin.startMs,
+          priorities,
+          detail: {
+            summary,
+            uncoveredElapsedMinutes,
+            notYetMinutes,
+            entries: detailEntries,
+            priorityMinutes,
+          },
+          weeks,
+          cumulativeCoverageMinutes,
+          weeksWithRecords: recordedWeeks.size,
+        };
+      }, emptyDashboard("unavailable"));
     },
   }),
 
   addEntry: defineAction({
+    description: "Add one manual time interval to the owner-only ledger.",
     request: z.object({
       requestId: z.string().min(8).max(128),
       category: categorySchema,
@@ -582,67 +621,70 @@ export const Actions = {
     }),
     response: mutationResponse,
     async handler(ctx, args) {
-      if (!canMutate(ctx)) return { ok: false, error: "forbidden", entry: null };
-      const valid = validateInterval(args.startMs, args.endMs, Date.now());
-      if (!valid.ok) return { ok: false, error: valid.error, entry: null };
+      return withFixedFailure(async () => {
+        if (!canMutate(ctx)) return { ok: false, error: "forbidden", entry: null };
+        const valid = validateInterval(args.startMs, args.endMs, Date.now());
+        if (!valid.ok) return { ok: false, error: valid.error, entry: null };
 
-      const fp = await fingerprint({
-        op: "add",
-        category: args.category,
-        startMs: args.startMs,
-        endMs: args.endMs,
-        note: args.note,
-      });
-      const db = getDb(ctx);
-      const prior = resolutionToResponse(
-        await resolveCommittedKey(db, args.requestId, fp),
-      );
-      if (prior) return prior; // replay / conflict / deleted — no write
-
-      // Body row + ledger key in ONE atomic batch. The ledger's entry_id is
-      // last_insert_rowid() of the entry insert in the same batch, so the
-      // two rows commit together or not at all: a failure at either write
-      // point leaves zero rows, and a concurrent same-key batch that loses
-      // the ledger primary-key race rolls its entry insert back with it.
-      try {
-        await db.batch([
-          db.insert(schema.timeEntries).values({
-            category: args.category,
-            startMs: args.startMs,
-            endMs: args.endMs,
-            note: args.note,
-          }),
-          db.insert(schema.requestLedger).values({
-            requestId: args.requestId,
-            fingerprint: fp,
-            entryId: sql`last_insert_rowid()`,
-            deleted: 0,
-          }),
-        ]);
-      } catch (err) {
-        // Rolled back. If a concurrent same-key write committed first, this
-        // call resolves against that committed key instead of erroring.
-        const after = resolutionToResponse(
+        const fp = await fingerprint({
+          op: "add",
+          category: args.category,
+          startMs: args.startMs,
+          endMs: args.endMs,
+          note: args.note,
+        });
+        const db = getDb(ctx);
+        const prior = resolutionToResponse(
           await resolveCommittedKey(db, args.requestId, fp),
         );
-        if (after) {
-          if (after.ok) ctx.invalidateQueries();
-          return after;
+        if (prior) return prior; // replay / conflict / deleted — no write
+
+        // Body row + ledger key in ONE atomic batch. The ledger's entry_id is
+        // last_insert_rowid() of the entry insert in the same batch, so the
+        // two rows commit together or not at all: a failure at either write
+        // point leaves zero rows, and a concurrent same-key batch that loses
+        // the ledger primary-key race rolls its entry insert back with it.
+        try {
+          await db.batch([
+            db.insert(schema.timeEntries).values({
+              category: args.category,
+              startMs: args.startMs,
+              endMs: args.endMs,
+              note: args.note,
+            }),
+            db.insert(schema.requestLedger).values({
+              requestId: args.requestId,
+              fingerprint: fp,
+              entryId: sql`last_insert_rowid()`,
+              deleted: 0,
+            }),
+          ]);
+        } catch {
+          // Rolled back. If a concurrent same-key write committed first, this
+          // call resolves against that committed key instead of erroring.
+          const after = resolutionToResponse(
+            await resolveCommittedKey(db, args.requestId, fp),
+          );
+          if (after) {
+            if (after.ok) ctx.invalidateQueries();
+            return after;
+          }
+          throw new Error("unavailable"); // fixed category only; batch rolled back
         }
-        throw err; // genuine failure, zero partial state (batch rolled back)
-      }
-      const committed = resolutionToResponse(
-        await resolveCommittedKey(db, args.requestId, fp),
-      );
-      if (!committed || !committed.ok || !committed.entry) {
-        throw new Error("addEntry: batch committed but ledger row missing");
-      }
-      ctx.invalidateQueries();
-      return committed;
+        const committed = resolutionToResponse(
+          await resolveCommittedKey(db, args.requestId, fp),
+        );
+        if (!committed || !committed.ok || !committed.entry) {
+          throw new Error("unavailable");
+        }
+        ctx.invalidateQueries();
+        return committed;
+      }, unavailableMutation());
     },
   }),
 
   updateEntry: defineAction({
+    description: "Update one manual time interval in the owner-only ledger.",
     request: z.object({
       requestId: z.string().min(8).max(128),
       entryId: z.number().int().positive(),
@@ -661,201 +703,149 @@ export const Actions = {
     }),
     response: mutationResponse,
     async handler(ctx, args) {
-      if (!canMutate(ctx)) return { ok: false, error: "forbidden", entry: null };
-      const valid = validateInterval(args.startMs, args.endMs, Date.now());
-      if (!valid.ok) return { ok: false, error: valid.error, entry: null };
+      return withFixedFailure(async () => {
+        if (!canMutate(ctx)) return { ok: false, error: "forbidden", entry: null };
+        const valid = validateInterval(args.startMs, args.endMs, Date.now());
+        if (!valid.ok) return { ok: false, error: valid.error, entry: null };
 
-      const fp = await fingerprint({
-        op: "update",
-        entryId: args.entryId,
-        category: args.category,
-        startMs: args.startMs,
-        endMs: args.endMs,
-        note: args.note,
-        base: args.baseVersion ?? null,
-      });
-      const db = getDb(ctx);
-      // Replay of an already-committed key reports the entry as it NOW
-      // stands (a newer edit may have superseded this payload) and never
-      // writes again — the only no-write replay path, kept for committed
-      // keys regardless of base.
-      const prior = resolutionToResponse(
-        await resolveCommittedKey(db, args.requestId, fp),
-      );
-      if (prior) return prior;
-
-      const rows = await db
-        .select()
-        .from(schema.timeEntries)
-        .where(eq(schema.timeEntries.id, args.entryId))
-        .limit(1);
-      const current = rows[0];
-      if (!current) return entryGoneResponse(db, args.entryId);
-
-      // Base arbitration, pre-check: the edit intent names the exact
-      // revision it was drafted against. Arrival order is NOT intent
-      // order: a retry of an edit that FAILED earlier carries the base from
-      // before a newer edit was saved, and must not win just for arriving
-      // last — even when the newer edits cycled the content back to
-      // exactly what the stale base saw (A→B→A), because the revision has
-      // moved on even though the content has not. A moved base — or no
-      // base at all (legacy caller) — is a typed stale_conflict carrying
-      // the current stored row, with zero body writes and zero ledger
-      // writes for this key.
-      if (
-        args.baseVersion == null ||
-        entryVersion(current) !== args.baseVersion
-      ) {
-        return { ok: false, error: "stale_conflict", entry: toDto(current) };
-      }
-
-      // Atomic arbitration inside ONE batch, closing the race between the
-      // pre-check above and the write: the body UPDATE is a compare-and-
-      // swap that only matches while the stored row still carries the
-      // verified base revision, and as part of the same statement bumps the
-      // revision to base+1; the ledger INSERT is an INSERT ... SELECT that
-      // only lands when the row now carries exactly base+1 — i.e. only
-      // when THIS batch's CAS is the write that produced the new revision.
-      // The CAS and the ledger success record therefore commit or roll back
-      // together: no interleaving can leave one without the other. If the
-      // base moved — or the entry was deleted — inside that window, both
-      // statements write zero rows and the batch still commits clean; if
-      // either write point fails, the batch rolls both back.
-      const baseRevision = current.revision;
-      const now = new Date();
-      const nowMs = now.getTime();
-      try {
-        await db.batch([
-          db
-            .update(schema.timeEntries)
-            .set({
-              category: args.category,
-              startMs: args.startMs,
-              endMs: args.endMs,
-              note: args.note,
-              revision: sql`${schema.timeEntries.revision} + 1`,
-              updatedAt: now,
-            })
-            .where(
-              and(
-                eq(schema.timeEntries.id, args.entryId),
-                eq(schema.timeEntries.revision, baseRevision),
-              ),
-            ),
-          db.run(sql`
-            INSERT INTO request_ledger (request_id, fingerprint, entry_id, deleted, created_at)
-            SELECT ${args.requestId}, ${fp}, id, 0, ${nowMs}
-            FROM time_entries
-            WHERE id = ${args.entryId}
-              AND revision = ${baseRevision + 1}
-              AND category = ${args.category}
-              AND start_ms = ${args.startMs}
-              AND end_ms = ${args.endMs}
-              AND note = ${args.note}
-          `),
-        ]);
-      } catch (err) {
-        // Rolled back. If a concurrent same-key write committed first, this
-        // call resolves against that committed key instead of erroring.
-        const after = resolutionToResponse(
+        const fp = await fingerprint({
+          op: "update",
+          entryId: args.entryId,
+          category: args.category,
+          startMs: args.startMs,
+          endMs: args.endMs,
+          note: args.note,
+          base: args.baseVersion ?? null,
+        });
+        const db = getDb(ctx);
+        // Replay of an already-committed key reports the entry as it NOW
+        // stands (a newer edit may have superseded this payload) and never
+        // writes again — the only no-write replay path, kept for committed
+        // keys regardless of base.
+        const prior = resolutionToResponse(
           await resolveCommittedKey(db, args.requestId, fp),
         );
-        if (after) {
-          if (after.ok) ctx.invalidateQueries();
-          return after;
+        if (prior) return prior;
+
+        const rows = await db
+          .select()
+          .from(schema.timeEntries)
+          .where(eq(schema.timeEntries.id, args.entryId))
+          .limit(1);
+        const current = rows[0];
+        if (!current) return entryGoneResponse(db, args.entryId);
+
+        // Base arbitration, pre-check: the edit intent names the exact
+        // revision it was drafted against. Arrival order is NOT intent
+        // order: a retry of an edit that FAILED earlier carries the base from
+        // before a newer edit was saved, and must not win just for arriving
+        // last — even when the newer edits cycled the content back to
+        // exactly what the stale base saw (A→B→A), because the revision has
+        // moved on even though the content has not. A moved base — or no
+        // base at all (legacy caller) — is a typed stale_conflict carrying
+        // the current stored row, with zero body writes and zero ledger
+        // writes for this key.
+        if (
+          args.baseVersion == null ||
+          entryVersion(current) !== args.baseVersion
+        ) {
+          return { ok: false, error: "stale_conflict", entry: toDto(current) };
         }
-        throw err; // genuine failure, zero partial state (batch rolled back)
-      }
-      const committed = resolutionToResponse(
-        await resolveCommittedKey(db, args.requestId, fp),
-      );
-      if (committed) {
-        if (committed.ok) ctx.invalidateQueries();
-        return committed;
-      }
-      // The batch committed with zero writes: the base moved (or the entry
-      // was deleted) inside the race window. Report against the row as it
-      // now stands — still zero body writes, zero ledger writes.
-      const afterRows = await db
-        .select()
-        .from(schema.timeEntries)
-        .where(eq(schema.timeEntries.id, args.entryId))
-        .limit(1);
-      if (!afterRows[0]) return entryGoneResponse(db, args.entryId);
-      return {
-        ok: false,
-        error: "stale_conflict",
-        entry: toDto(afterRows[0]),
-      };
+
+        // Atomic arbitration inside ONE batch, closing the race between the
+        // pre-check above and the write: the body UPDATE is a compare-and-
+        // swap that only matches while the stored row still carries the
+        // verified base revision, and as part of the same statement bumps the
+        // revision to base+1; the ledger INSERT is an INSERT ... SELECT that
+        // only lands when the row now carries exactly base+1 — i.e. only
+        // when THIS batch's CAS is the write that produced the new revision.
+        // The CAS and the ledger success record therefore commit or roll back
+        // together: no interleaving can leave one without the other. If the
+        // base moved — or the entry was deleted — inside that window, both
+        // statements write zero rows and the batch still commits clean; if
+        // either write point fails, the batch rolls both back.
+        const baseRevision = current.revision;
+        const now = new Date();
+        const nowMs = now.getTime();
+        try {
+          await db.batch([
+            db
+              .update(schema.timeEntries)
+              .set({
+                category: args.category,
+                startMs: args.startMs,
+                endMs: args.endMs,
+                note: args.note,
+                revision: sql`${schema.timeEntries.revision} + 1`,
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(schema.timeEntries.id, args.entryId),
+                  eq(schema.timeEntries.revision, baseRevision),
+                ),
+              ),
+            db.run(sql`
+              INSERT INTO request_ledger (request_id, fingerprint, entry_id, deleted, created_at)
+              SELECT ${args.requestId}, ${fp}, id, 0, ${nowMs}
+              FROM time_entries
+              WHERE id = ${args.entryId}
+                AND revision = ${baseRevision + 1}
+                AND category = ${args.category}
+                AND start_ms = ${args.startMs}
+                AND end_ms = ${args.endMs}
+                AND note = ${args.note}
+            `),
+          ]);
+        } catch {
+          // Rolled back. If a concurrent same-key write committed first, this
+          // call resolves against that committed key instead of erroring.
+          const after = resolutionToResponse(
+            await resolveCommittedKey(db, args.requestId, fp),
+          );
+          if (after) {
+            if (after.ok) ctx.invalidateQueries();
+            return after;
+          }
+          throw new Error("unavailable"); // fixed category only; batch rolled back
+        }
+        const committed = resolutionToResponse(
+          await resolveCommittedKey(db, args.requestId, fp),
+        );
+        if (committed) {
+          if (committed.ok) ctx.invalidateQueries();
+          return committed;
+        }
+        // The batch committed with zero writes: the base moved (or the entry
+        // was deleted) inside the race window. Report against the row as it
+        // now stands — still zero body writes, zero ledger writes.
+        const afterRows = await db
+          .select()
+          .from(schema.timeEntries)
+          .where(eq(schema.timeEntries.id, args.entryId))
+          .limit(1);
+        if (!afterRows[0]) return entryGoneResponse(db, args.entryId);
+        return {
+          ok: false,
+          error: "stale_conflict",
+          entry: toDto(afterRows[0]),
+        };
+      }, unavailableMutation());
     },
   }),
 
   deleteEntry: defineAction({
+    description: "Delete one manual time interval from the owner-only ledger.",
     request: z.object({
       requestId: z.string().min(8).max(128),
       entryId: z.number().int().positive(),
     }),
     response: mutationResponse,
     async handler(ctx, args) {
-      if (!canMutate(ctx)) return { ok: false, error: "forbidden", entry: null };
-      const fp = await fingerprint({ op: "delete", entryId: args.entryId });
-      const db = ctx.db<typeof schema>();
-      const existing = await db
-        .select()
-        .from(schema.requestLedger)
-        .where(eq(schema.requestLedger.requestId, args.requestId))
-        .limit(1);
-      const key = existing[0];
-      if (key) {
-        if (key.fingerprint !== fp) {
-          return { ok: false, error: "conflict", entry: null };
-        }
-        return { ok: true, error: null, entry: null }; // already deleted; replay
-      }
-
-      const rows = await db
-        .select()
-        .from(schema.timeEntries)
-        .where(eq(schema.timeEntries.id, args.entryId))
-        .limit(1);
-      if (!rows[0]) {
-        const tombstone = await db
-          .select()
-          .from(schema.requestLedger)
-          .where(eq(schema.requestLedger.entryId, args.entryId))
-          .limit(1);
-        return {
-          ok: false,
-          error: tombstone[0] ? "deleted" : "not_found",
-          entry: null,
-        };
-      }
-
-      // Delete + tombstone flags + this key's ledger row in ONE atomic
-      // batch: a failure at any write point leaves the entry and every
-      // ledger flag untouched, so no half-deleted state can exist.
-      try {
-        await db.batch([
-          db
-            .delete(schema.timeEntries)
-            .where(eq(schema.timeEntries.id, args.entryId)),
-          // Flag every key that ever touched this entry: a late retry of the
-          // original create (or of an update) must resolve to "deleted",
-          // never resurrect the row.
-          db
-            .update(schema.requestLedger)
-            .set({ deleted: 1 })
-            .where(eq(schema.requestLedger.entryId, args.entryId)),
-          db.insert(schema.requestLedger).values({
-            requestId: args.requestId,
-            fingerprint: fp,
-            entryId: args.entryId,
-            deleted: 1,
-          }),
-        ]);
-      } catch (err) {
-        // Rolled back. A concurrent same-key delete may have committed:
-        // resolve against the committed ledger before surfacing.
+      return withFixedFailure(async () => {
+        if (!canMutate(ctx)) return { ok: false, error: "forbidden", entry: null };
+        const fp = await fingerprint({ op: "delete", entryId: args.entryId });
+        const db = ctx.db<typeof schema>();
         const existing = await db
           .select()
           .from(schema.requestLedger)
@@ -866,34 +856,94 @@ export const Actions = {
           if (key.fingerprint !== fp) {
             return { ok: false, error: "conflict", entry: null };
           }
-          ctx.invalidateQueries();
-          return { ok: true, error: null, entry: null };
+          return { ok: true, error: null, entry: null }; // already deleted; replay
         }
-        throw err; // genuine failure, zero partial state (batch rolled back)
-      }
-      ctx.invalidateQueries();
-      return { ok: true, error: null, entry: null };
+
+        const rows = await db
+          .select()
+          .from(schema.timeEntries)
+          .where(eq(schema.timeEntries.id, args.entryId))
+          .limit(1);
+        if (!rows[0]) {
+          const tombstone = await db
+            .select()
+            .from(schema.requestLedger)
+            .where(eq(schema.requestLedger.entryId, args.entryId))
+            .limit(1);
+          return {
+            ok: false,
+            error: tombstone[0] ? "deleted" : "not_found",
+            entry: null,
+          };
+        }
+
+        // Delete + tombstone flags + this key's ledger row in ONE atomic
+        // batch: a failure at any write point leaves the entry and every
+        // ledger flag untouched, so no half-deleted state can exist.
+        try {
+          await db.batch([
+            db
+              .delete(schema.timeEntries)
+              .where(eq(schema.timeEntries.id, args.entryId)),
+            // Flag every key that ever touched this entry: a late retry of the
+            // original create (or of an update) must resolve to "deleted",
+            // never resurrect the row.
+            db
+              .update(schema.requestLedger)
+              .set({ deleted: 1 })
+              .where(eq(schema.requestLedger.entryId, args.entryId)),
+            db.insert(schema.requestLedger).values({
+              requestId: args.requestId,
+              fingerprint: fp,
+              entryId: args.entryId,
+              deleted: 1,
+            }),
+          ]);
+        } catch {
+          // Rolled back. A concurrent same-key delete may have committed:
+          // resolve against the committed ledger before surfacing.
+          const existing = await db
+            .select()
+            .from(schema.requestLedger)
+            .where(eq(schema.requestLedger.requestId, args.requestId))
+            .limit(1);
+          const key = existing[0];
+          if (key) {
+            if (key.fingerprint !== fp) {
+              return { ok: false, error: "conflict", entry: null };
+            }
+            ctx.invalidateQueries();
+            return { ok: true, error: null, entry: null };
+          }
+          throw new Error("unavailable"); // fixed category only; batch rolled back
+        }
+        ctx.invalidateQueries();
+        return { ok: true, error: null, entry: null };
+      }, unavailableMutation());
     },
   }),
 
   setPriorities: defineAction({
+    description: "Save the owner-stated priority categories for the time ledger.",
     request: z.object({
       priorities: z.array(categorySchema).max(CATEGORIES.length),
     }),
     response: z.object({ ok: z.boolean(), error: z.string().nullable() }),
     async handler(ctx, args) {
-      if (!canMutate(ctx)) return { ok: false, error: "forbidden" };
-      const db = ctx.db<typeof schema>();
-      const value = JSON.stringify([...new Set(args.priorities)]);
-      await db
-        .insert(schema.settings)
-        .values({ key: "priorities", value })
-        .onConflictDoUpdate({
-          target: schema.settings.key,
-          set: { value, updatedAt: new Date() },
-        });
-      ctx.invalidateQueries();
-      return { ok: true, error: null };
+      return withFixedFailure(async () => {
+        if (!canMutate(ctx)) return { ok: false, error: "forbidden" };
+        const db = ctx.db<typeof schema>();
+        const value = JSON.stringify([...new Set(args.priorities)]);
+        await db
+          .insert(schema.settings)
+          .values({ key: "priorities", value })
+          .onConflictDoUpdate({
+            target: schema.settings.key,
+            set: { value, updatedAt: new Date() },
+          });
+        ctx.invalidateQueries();
+        return { ok: true, error: null };
+      }, { ok: false, error: "unavailable" });
     },
   }),
 } satisfies ActionsModule;

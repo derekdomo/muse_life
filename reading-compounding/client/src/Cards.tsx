@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import {
+FIELDS,
 newRequestId,
 statusMessage,
 type Card,
@@ -225,7 +226,7 @@ function CardItem({
               type="button"
               disabled={saveTags.isPending}
               onClick={() => saveTags.mutate(parseTagInput(tagDraft))}
-              className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-white"
+              className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]"
             >
               保存
             </button>
@@ -244,18 +245,18 @@ function CardItem({
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
           <div>
             <label htmlFor={`cc-${card.id}`} className={labelCls}>一句话核心</label>
-            <input id={`cc-${card.id}`} value={core} onChange={(e) => setCore(e.target.value)} className={inputCls} />
+            <input {...FIELDS.updateCard.core} id={`cc-${card.id}`} value={core} onChange={(e) => setCore(e.target.value)} className={inputCls} />
           </div>
           <div>
             <label htmlFor={`ca-${card.id}`} className={labelCls}>我的批注</label>
-            <textarea id={`ca-${card.id}`} value={annotation} onChange={(e) => setAnnotation(e.target.value)} rows={3} className={inputCls} />
+            <textarea {...FIELDS.updateCard.annotation} id={`ca-${card.id}`} value={annotation} onChange={(e) => setAnnotation(e.target.value)} rows={3} className={inputCls} />
           </div>
           <div className="flex gap-2">
             <button
               type="button"
               disabled={saveEdit.isPending || !core.trim()}
               onClick={() => saveEdit.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
               保存
             </button>
@@ -281,11 +282,11 @@ function CardItem({
           </div>
           <div>
             <label htmlFor={`rs-${card.id}`} className={labelCls}>场景（在哪次决策/项目/讨论里用的）</label>
-            <input id={`rs-${card.id}`} value={rScene} onChange={(e) => setRScene(e.target.value)} className={inputCls} />
+            <input {...FIELDS.recordCardReuse.scene} id={`rs-${card.id}`} value={rScene} onChange={(e) => setRScene(e.target.value)} className={inputCls} />
           </div>
           <div>
             <label htmlFor={`ro-${card.id}`} className={labelCls}>解决了什么</label>
-            <textarea id={`ro-${card.id}`} value={rOutcome} onChange={(e) => setROutcome(e.target.value)} rows={2} className={inputCls} />
+            <textarea {...FIELDS.recordCardReuse.outcome} id={`ro-${card.id}`} value={rOutcome} onChange={(e) => setROutcome(e.target.value)} rows={2} className={inputCls} />
           </div>
           <div className="flex gap-2">
             <button
@@ -438,7 +439,7 @@ export function Cards({
           type="button"
           aria-expanded={showNew}
           onClick={() => setShowNew((v) => !v)}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white"
+          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
         >
           {showNew ? "▲ 收起" : "＋ 新建知识卡"}
         </button>
@@ -447,7 +448,7 @@ export function Cards({
         <div className="mt-3 space-y-3">
           <div>
             <label htmlFor="new-core" className={labelCls}>一句话核心</label>
-            <input id="new-core" value={core} onChange={(e) => setCore(e.target.value)} placeholder="用自己的一句话概括" className={inputCls} />
+            <input {...FIELDS.createCard.core} id="new-core" value={core} onChange={(e) => setCore(e.target.value)} placeholder="用自己的一句话概括" className={inputCls} />
           </div>
           <div>
             <label htmlFor="new-snippet" className={labelCls}>对应片段（可不选）</label>
@@ -462,7 +463,7 @@ export function Cards({
           </div>
           <div>
             <label htmlFor="new-ann" className={labelCls}>我的批注（可空）</label>
-            <textarea id="new-ann" value={annotation} onChange={(e) => setAnnotation(e.target.value)} rows={2} className={inputCls} />
+            <textarea {...FIELDS.createCard.annotation} id="new-ann" value={annotation} onChange={(e) => setAnnotation(e.target.value)} rows={2} className={inputCls} />
           </div>
           <div>
             <label htmlFor="new-tags" className={labelCls}>标签（可空，逗号分隔）</label>
@@ -472,7 +473,7 @@ export function Cards({
             type="button"
             disabled={create.isPending || !core.trim()}
             onClick={() => create.mutate()}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {create.isPending ? "保存中…" : "保存知识卡"}
           </button>

@@ -1175,17 +1175,14 @@ for (const slowFirst of [true, false]) {
   // read seeds cleanly from scratch.
   const { db, client } = await makeDb();
   const flakyCtx = makeCtx(wrapDbBatch(db, { failFirstBatch: true }), OWNER);
-  let threw = false;
-  try {
-    await call("getDashboard", flakyCtx.ctx, {});
-  } catch {
-    threw = true;
-  }
+  // L0.5: the exception is discarded at the handler boundary; the
+  // failure surfaces as the fixed typed category, never as raw text.
+  const interrupted = await call("getDashboard", flakyCtx.ctx, {});
   const metaAfter = await client.execute("SELECT COUNT(*) AS c FROM ledger_meta");
   const typesAfter = await client.execute("SELECT COUNT(*) AS c FROM activity_types");
   check(
-    "init-gap: interrupted seed batch propagates the failure",
-    threw === true,
+    "init-gap: interrupted seed batch surfaces fixed typed failure (L0.5, no raw exception)",
+    interrupted.failure === "internal" && interrupted.forbidden === false && interrupted.types.length === 0,
   );
   check(
     "init-gap: interruption leaves NO false completion marker and NO partial types (atomic rollback)",

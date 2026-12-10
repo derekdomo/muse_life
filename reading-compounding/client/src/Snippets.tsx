@@ -3,7 +3,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
 import { api } from "./api";
 import {
+FIELDS,
+FixedFailureError,
 SNIPPET_SOURCE_LABEL,
+fixedFailureText,
 newRequestId,
 snippetVersionState,
 sourceLabelOf,
@@ -70,16 +73,16 @@ function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
       <div className="mt-3 space-y-3">
         <div>
           <label htmlFor={`d-text-${draft.id}`} className={labelCls}>原文（逐字核对）</label>
-          <textarea id={`d-text-${draft.id}`} value={text} onChange={(e) => setText(e.target.value)} rows={3} className={`${inputCls} font-serif-book`} />
+          <textarea {...FIELDS.confirmSnippetDraft.text} id={`d-text-${draft.id}`} value={text} onChange={(e) => setText(e.target.value)} rows={3} className={`${inputCls} font-serif-book`} />
         </div>
         <div className="flex gap-2">
           <div className="flex-1">
             <label htmlFor={`d-title-${draft.id}`} className={labelCls}>书名</label>
-            <input id={`d-title-${draft.id}`} value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className={inputCls} />
+            <input {...FIELDS.confirmSnippetDraft.bookTitle} id={`d-title-${draft.id}`} value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className={inputCls} />
           </div>
           <div className="flex-1">
             <label htmlFor={`d-ch-${draft.id}`} className={labelCls}>章节（不知可留空）</label>
-            <input id={`d-ch-${draft.id}`} value={chapterLabel} onChange={(e) => setChapterLabel(e.target.value)} placeholder="留空显示为章节不详" className={inputCls} />
+            <input {...FIELDS.confirmSnippetDraft.chapterLabel} id={`d-ch-${draft.id}`} value={chapterLabel} onChange={(e) => setChapterLabel(e.target.value)} placeholder="留空显示为章节不详" className={inputCls} />
           </div>
         </div>
         <div>
@@ -97,7 +100,7 @@ function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
             type="button"
             disabled={confirm.isPending || !text.trim() || !bookTitle.trim()}
             onClick={() => confirm.mutate()}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {confirm.isPending ? "确认中…" : "确认存为片段"}
           </button>
@@ -561,7 +564,7 @@ function SnippetQaPanel({
           {turns.length > 0 ? "继续追问（就这段原文）" : "向 Muse 提问（就这段原文）"}
         </label>
         <textarea
-          id={`qa-q-${snippet.id}`}
+          {...FIELDS.askSnippetQuestion.question} id={`qa-q-${snippet.id}`}
           value={question}
           onChange={(e) => onQuestionChange(e.target.value)}
           rows={3}
@@ -578,7 +581,7 @@ function SnippetQaPanel({
             type="button"
             disabled={!canAsk}
             onClick={submitAsk}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
             {ask.isPending ? "Muse 思考中…" : turns.length > 0 ? "继续提问" : "提问"}
           </button>
@@ -652,7 +655,7 @@ function SnippetQaPanel({
                 <button
                   type="button"
                   onClick={() => onViewCard(receipt.cardId)}
-                  className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+                  className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]"
                 >
                   查看这张卡
                 </button>
@@ -725,7 +728,7 @@ function SnippetQaPanel({
                 我的一句话结论（带「建议」的是 Muse 的提炼，可改成你自己的话）
               </label>
               <input
-                id={`qa-core-${snippet.id}`}
+                {...FIELDS.createCard.core} id={`qa-core-${snippet.id}`}
                 value={core}
                 onChange={(e) => setCore(e.target.value)}
                 placeholder="用一句话写下这轮讨论的结论"
@@ -740,7 +743,7 @@ function SnippetQaPanel({
             <div>
               <label htmlFor={`qa-ann-${snippet.id}`} className={labelCls}>我的批注（可空）</label>
               <textarea
-                id={`qa-ann-${snippet.id}`}
+                {...FIELDS.createCard.annotation} id={`qa-ann-${snippet.id}`}
                 value={annotation}
                 onChange={(e) => setAnnotation(e.target.value)}
                 rows={2}
@@ -834,7 +837,7 @@ function SnippetQaPanel({
                     type="button"
                     disabled={saveCard.isPending || !core.trim()}
                     onClick={() => saveCard.mutate(true)}
-                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                   >
                     {saveCard.isPending ? "保存中…" : "改用当前片段出处保存"}
                   </button>
@@ -853,7 +856,7 @@ function SnippetQaPanel({
                   type="button"
                   disabled={saveCard.isPending || !core.trim()}
                   onClick={() => saveCard.mutate(false)}
-                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
                   {saveCard.isPending ? "保存中…" : "确认存为知识卡"}
                 </button>
@@ -1074,7 +1077,7 @@ function SnippetCard({
         <div className="mt-3">
           <label htmlFor={`refl-${snippet.id}`} className={labelCls}>我的批注</label>
           <textarea
-            id={`refl-${snippet.id}`}
+            {...FIELDS.updateSnippetReflection.reflection} id={`refl-${snippet.id}`}
             value={reflectionDraft}
             onChange={(e) => setReflectionDraft(e.target.value)}
             rows={3}
@@ -1085,7 +1088,7 @@ function SnippetCard({
               type="button"
               disabled={saveReflection.isPending}
               onClick={() => saveReflection.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]"
             >
               保存批注
             </button>
@@ -1137,7 +1140,7 @@ function SnippetCard({
                 type="button"
                 disabled={saveTags.isPending}
                 onClick={() => saveTags.mutate(parseTagInput(tagDraft))}
-                className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-white"
+                className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]"
               >
                 保存
               </button>
@@ -1157,11 +1160,11 @@ function SnippetCard({
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
           <div>
             <label htmlFor={`core-${snippet.id}`} className={labelCls}>一句话核心</label>
-            <input id={`core-${snippet.id}`} value={core} onChange={(e) => setCore(e.target.value)} placeholder="用自己的一句话概括这条片段" className={inputCls} />
+            <input {...FIELDS.createCard.core} id={`core-${snippet.id}`} value={core} onChange={(e) => setCore(e.target.value)} placeholder="用自己的一句话概括这条片段" className={inputCls} />
           </div>
           <div>
             <label htmlFor={`ann-${snippet.id}`} className={labelCls}>我的批注（可空）</label>
-            <textarea id={`ann-${snippet.id}`} value={annotation} onChange={(e) => setAnnotation(e.target.value)} rows={2} className={inputCls} />
+            <textarea {...FIELDS.createCard.annotation} id={`ann-${snippet.id}`} value={annotation} onChange={(e) => setAnnotation(e.target.value)} rows={2} className={inputCls} />
           </div>
           <div>
             <label htmlFor={`ctags-${snippet.id}`} className={labelCls}>标签（可空，逗号分隔）</label>
@@ -1172,7 +1175,7 @@ function SnippetCard({
               type="button"
               disabled={createCard.isPending || !core.trim()}
               onClick={() => createCard.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
               {createCard.isPending ? "保存中…" : "存为知识卡"}
             </button>
@@ -1192,7 +1195,7 @@ function SnippetCard({
           <button
             type="button"
             onClick={() => setShowCardForm(true)}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]"
           >
             写成知识卡
           </button>
@@ -1376,18 +1379,18 @@ export function Snippets({
           const img = await new Promise<HTMLImageElement>((resolve, reject) => {
             const el = new Image();
             el.onload = () => resolve(el);
-            el.onerror = () => reject(new Error("图片无法读取"));
+            el.onerror = () => reject(new FixedFailureError("图片无法读取"));
             el.src = url;
           });
           const canvas = document.createElement("canvas");
           canvas.width = img.naturalWidth;
           canvas.height = img.naturalHeight;
           const ctx2d = canvas.getContext("2d");
-          if (!ctx2d) throw new Error("图片无法转换");
+          if (!ctx2d) throw new FixedFailureError("图片无法转换");
           ctx2d.drawImage(img, 0, 0);
           blob = await new Promise<Blob>((resolve, reject) =>
             canvas.toBlob(
-              (b) => (b ? resolve(b) : reject(new Error("图片无法转换"))),
+              (b) => (b ? resolve(b) : reject(new FixedFailureError("图片无法转换"))),
               "image/jpeg",
               0.92,
             ),
@@ -1407,7 +1410,7 @@ export function Snippets({
       setSource("ocr");
       setMsg("OCR 结果已填入下方，先核对文字，再存为待确认草稿。");
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "识别失败，可以改用粘贴。");
+      setMsg(fixedFailureText(e, "识别失败，可以改用粘贴。"));
     } finally {
       setOcrBusy(false);
     }
@@ -1443,16 +1446,16 @@ export function Snippets({
         <div className="mt-3 space-y-3">
           <div>
             <label htmlFor="paste-text" className={labelCls}>片段原文</label>
-            <textarea id="paste-text" value={text} onChange={(e) => { setText(e.target.value); if (source === "ocr") setSource("paste"); }} rows={3} className={`${inputCls} font-serif-book`} placeholder="把微信读书里复制的句子粘贴到这里" />
+            <textarea {...FIELDS.createSnippetDraft.text} id="paste-text" value={text} onChange={(e) => { setText(e.target.value); if (source === "ocr") setSource("paste"); }} rows={3} className={`${inputCls} font-serif-book`} placeholder="把微信读书里复制的句子粘贴到这里" />
           </div>
           <div className="flex gap-2">
             <div className="flex-1">
               <label htmlFor="paste-title" className={labelCls}>书名（可先空着，确认时必填）</label>
-              <input id="paste-title" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className={inputCls} />
+              <input {...FIELDS.createSnippetDraft.bookTitle} id="paste-title" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className={inputCls} />
             </div>
             <div className="flex-1">
               <label htmlFor="paste-ch" className={labelCls}>章节（可空）</label>
-              <input id="paste-ch" value={chapterLabel} onChange={(e) => setChapterLabel(e.target.value)} className={inputCls} />
+              <input {...FIELDS.createSnippetDraft.chapterLabel} id="paste-ch" value={chapterLabel} onChange={(e) => setChapterLabel(e.target.value)} className={inputCls} />
             </div>
           </div>
           <p className="text-xs text-[var(--dim)]">本次来源：{source === "ocr" ? "截图 OCR" : "粘贴"}</p>
@@ -1462,7 +1465,7 @@ export function Snippets({
               type="button"
               disabled={createDraft.isPending || !text.trim()}
               onClick={() => createDraft.mutate()}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
               {createDraft.isPending ? "保存中…" : "存为待确认草稿"}
             </button>
