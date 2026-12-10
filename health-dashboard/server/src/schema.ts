@@ -289,6 +289,38 @@ export const statusPeriod = sqliteTable("status_period", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// L1 / H0.4 unified refresh state (additive, migration 0020): one
+// durable row per external source (HealthKit and 训练记录), created
+// only when that source is actually attempted after this table
+// existed. A missing row therefore means "no per-source refresh has
+// been recorded" and reads as idle with null task/attempt/success
+// fields; historical snapshots are never backfilled with an invented
+// attempt, success time, task id, or success status. `attemptId` is
+// the unguessable identity minted before a task is spawned and
+// carried back by its save callback, so a late callback can be told
+// apart from the current attempt without trusting callback order.
+// It is server-internal and is never returned to the client. The
+// snapshot tables remain the only holders of source data and keep
+// their existing atomic version arbitration; this table records
+// refresh lifecycle metadata only.
+export const refreshState = sqliteTable("refresh_state", {
+  source: text("source", { enum: ["health", "strength"] }).primaryKey(),
+  status: text("status", { enum: ["idle", "running", "success", "error"] }).notNull(),
+  taskId: text("task_id"),
+  attemptId: text("attempt_id"),
+  lastAttemptAt: integer("last_attempt_at", { mode: "timestamp_ms" }),
+  lastSuccessAt: integer("last_success_at", { mode: "timestamp_ms" }),
+  result: text("result"),
+  error: text("error"),
+  // Machine-readable reason for the current error (timeout is the
+  // one error a matching late callback may still complete; a failed
+  // task, an unsatisfied contract, a conflict, or a stale callback
+  // is terminal for that attempt). Null outside error.
+  errorCode: text("error_code", { enum: ["spawn_failed", "task_failed", "contract_unsatisfied", "timeout", "stale_callback", "conflict", "unconfirmed"] }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const syncLog = sqliteTable("sync_log", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   source: text("source", { enum: ["health", "strength", "system"] }).notNull(),

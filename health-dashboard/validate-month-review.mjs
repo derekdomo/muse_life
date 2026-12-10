@@ -107,6 +107,11 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
 
 // --------------------------------- (2)+(4) full month: medians, offsets, words
 {
+  // Daily 2026-09-28 .. 2026-11-01. HRV: Oct 4–17 = 40, Oct 18–31 = 60,
+  // Oct 1–3 = 50 → baseline median (40+60)/2 = 50, month mean 50.
+  // Resting HR: 60 everywhere except Oct 1–3 at 91 → baseline median
+  // 60, month mean exactly 63 → offset +3 = the ±3 threshold.
+  // Steps: 8000 everywhere → flat.
   const daily = series('2026-09-28', 35, (date) => ({
     hrvMs: date >= '2026-10-18' ? 60 : date >= '2026-10-04' ? 40 : 50,
     restingHr: date >= '2026-10-01' && date <= '2026-10-03' ? 91 : 60,
@@ -135,6 +140,8 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
 
 // --------------------------- (2) the median is robust: one extreme day
 {
+  // Baseline window: 27 days HRV 50 + Oct 31 at 200 → median 50,
+  // mean ≈ 55.4. Month mean = (30 × 50 + 200) / 31 ≈ 54.8.
   const daily = series('2026-10-01', 31, (date) => ({ hrvMs: date === '2026-10-31' ? 200 : 50, restingHr: 60, steps: 8000 }));
   const r = computeMonthReview(baseInput({ daily }));
   const hrv = metric(r, 'hrv');
@@ -146,6 +153,10 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
 
 // --------------------------- (4) thresholds: steps % and sleep minutes
 {
+  // Steps: the baseline is the MEDIAN of Oct 4–31, so 15 days at
+  // 8000 pin it at 8000 while the remaining October days move only
+  // the month mean. 16 days at 14000 → month mean 11097, offset
+  // +3097 ≥ 20% of 8000 → ▲ 偏高.
   const stepsDaily = (high) => series('2026-09-28', 35, (date) => ({
     steps: date >= '2026-10-04' && date <= '2026-10-18' ? 8000 : high, restingHr: 60, hrvMs: 50,
   }));
@@ -156,6 +167,9 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
   const inside = computeMonthReview(baseInput({ daily: stepsDaily(9500) }));
   check('threshold: steps offset +774 stays inside the ±20% threshold → ● 与基线接近, offset still printed',
     metric(inside, 'steps').offset === 774 && metric(inside, 'steps').direction?.word === '与基线接近');
+  // Sleep: 7 September nights at 6.0 h + 7 October nights (25th–31st)
+  // at 8.0 h → baseline = mean of the most recent 14 = 7.0; month
+  // mean 8.0 over exactly 7 valid nights → +60 min ≥ 30 → ▲ 偏高.
   const sleepR = computeMonthReview(baseInput({
     nights: [...nights('2026-09-24', 7, 6), ...nights('2026-10-25', 7, 8)],
   }));
@@ -175,6 +189,8 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
 
 // --------------------------- (4) gates: baseline and month sufficiency
 {
+  // HRV recorded only Oct 19–31 (13 days): the baseline window holds
+  // 13 valid days < 14 → 基线不足, no offset, no direction.
   const daily = series('2026-09-28', 35, (date) => ({
     hrvMs: date >= '2026-10-19' && date <= '2026-10-31' ? 50 : null, restingHr: 60, steps: 8000,
   }));
@@ -189,6 +205,8 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
   check('gate: only 7 recorded nights → sleep baseline insufficient （需 ≥ 8 晚）, nothing judged',
     metric(fewNights, 'sleep').baselineDays === 7 && metric(fewNights, 'sleep').baseline === null
     && metric(fewNights, 'sleep').judgeable === false && metric(fewNights, 'sleep').offset === null);
+  // Month gate on sleep: baseline carried by September nights, but
+  // October itself holds only 5 recorded nights < 7.
   const monthGate = computeMonthReview(baseInput({
     nights: [...nights('2026-09-16', 15, 7), ...nights('2026-10-27', 5, 7)],
   }));
@@ -204,6 +222,7 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
 
 // --------------------------- (3) status exclusion, partial day, dataDate
 {
+  // October HRV 50 everywhere except a 5-day status period at 100.
   const daily = series('2026-09-28', 35, (date) => ({
     hrvMs: date >= '2026-10-10' && date <= '2026-10-14' ? 100 : 50, restingHr: 60, steps: 8000,
   }));
@@ -215,6 +234,8 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
     && r.statusExcludedDates.length === 5 && r.statusExcludedDates[0] === '2026-10-10');
   check('status: status days leave the baseline too (23 valid days, median still 50)',
     hrv.baselineDays === 23 && hrv.baseline === 50 && hrv.offset === 0);
+  // A post-dataDate row is not a complete day: Oct 31 at HRV 999
+  // with dataDate Oct 30 counts as missing, never as 999.
   const partial = computeMonthReview(baseInput({
     daily: series('2026-10-01', 31, (date) => ({ hrvMs: date === '2026-10-31' ? 999 : 50, restingHr: 60, steps: 8000 })),
     dataDate: '2026-10-30',
@@ -223,6 +244,7 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
   check('partial: a row after dataDate never counts — Oct 31 is missing, month mean stays 50 over 30 days',
     partialHrv.monthMean === 50 && partialHrv.validDays === 30
     && partialHrv.missingDates.includes('2026-10-31') && partialHrv.baseline === 50);
+  // The declared partial date is excluded even when it is ≤ dataDate.
   const declared = computeMonthReview(baseInput({
     daily: series('2026-10-01', 31, (date) => ({ hrvMs: date === '2026-10-31' ? 999 : 50, restingHr: 60, steps: 8000 })),
     dataDate: '2026-10-31',
@@ -230,6 +252,8 @@ const metric = (result, key) => result.metrics.find((entry) => entry.key === key
   }));
   check('partial: the caller-declared partial date is excluded the same way',
     metric(declared, 'hrv').monthMean === 50 && metric(declared, 'hrv').validDays === 30);
+  // A November night never enters the sleep baseline (anchored at
+  // the review month's end).
   const nov = computeMonthReview(baseInput({
     nights: [...nights('2026-10-18', 14, 7), { date: '2026-11-01', hours: 3 }],
   }));

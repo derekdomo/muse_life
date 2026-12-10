@@ -15,6 +15,7 @@
      status additionally carries a symbol, a text label, and (on the
      band tracks) a position, so color is never the only channel. */
   --accent: #35c99e;
+  --on-accent: #042f2e;
   --accent-soft: #173f33;
   --accent-fade: rgba(53, 201, 158, .14);
   --amber: #f0b35d;
@@ -44,6 +45,7 @@
     --surface: #151a16;
     --surface-soft: #1f2621;
     --border: #2e3a32;
+    --on-accent: #042f2e;
   }
 }
 
@@ -93,7 +95,7 @@ main { width: min(100%, 1080px); margin: 0 auto; padding: 16px 16px calc(34px + 
 .morning-checkin label { font-size: 13px; font-weight: 800; }
 .morning-checkin output { color: var(--accent); font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .morning-checkin input { width: 100%; margin: 13px 0 10px; accent-color: var(--accent); }
-.morning-checkin button { min-height: 44px; border: 0; border-radius: 7px; padding: 0 11px; background: var(--accent); color: var(--surface); font-size: 11px; font-weight: 800; cursor: pointer; }
+.morning-checkin button { min-height: 44px; border: 0; border-radius: 7px; padding: 0 11px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 800; cursor: pointer; }
 .morning-checkin .behavior-tag-btn { min-height: 44px; }
 .morning-checkin button:disabled { opacity: .55; }
 .morning-checkin p { margin: 7px 0 0; color: var(--dim); font-size: 9px; line-height: 1.4; }
@@ -342,6 +344,17 @@ main { width: min(100%, 1080px); margin: 0 auto; padding: 16px 16px calc(34px + 
 .data-status-row span { display: block; margin-top: 3px; color: var(--dim); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .data-status-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: 0 0 auto; text-align: right; }
 .data-status-meta small { color: var(--dim); font-size: 10px; }
+.data-status-source { flex: 1 1 auto; }
+.refresh-state-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 10px 0 0; }
+.refresh-state-times div { min-width: 0; }
+.refresh-state-times dt { color: var(--dim); font-size: 10px; font-weight: 700; }
+.refresh-state-times dd { margin: 2px 0 0; color: var(--text); font-size: 11px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.data-status-row .refresh-stale-note, .data-status-row .refresh-error-note { color: var(--amber); font-weight: 750; }
+.refresh-task-id { display: block; margin-top: 3px; color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) {
+  .data-status-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .data-status-meta { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; text-align: left; }
+}
 .data-status-actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
 .diagnostics-box { margin-top: 14px; padding: 13px 14px; background: var(--surface-soft); border-radius: 10px; }
 .diagnostics-box > p { margin: 0; font-size: 13px; line-height: 1.55; }
@@ -446,6 +459,19 @@ main { width: min(100%, 1080px); margin: 0 auto; padding: 16px 16px calc(34px + 
 .behavior-diffs dd.behavior-mean { color: var(--dim); font-size: 11px; font-weight: 600; line-height: 1.5; }
 .behavior-sample-note { margin: 10px 0 0; color: var(--dim); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .behavior-method { margin: 12px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+/* H3.4 睡眠与训练表现的关联： mirrors the behaviour panel rhythm;
+   differences are symbol + word + signed number, never color alone,
+   and the below-gate state shows counts only, no numbers. */
+.sleep-training-panel { margin-top: 38px; }
+.sleep-training-groupdef { margin: 14px 0 0; color: var(--text); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.sleep-training-rows { display: grid; gap: 12px; margin-top: 16px; }
+.sleep-training-row { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.sleep-training-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.sleep-training-row-head span { font-size: 14px; font-weight: 800; }
+.sleep-training-row-head strong { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.sleep-training-row p { margin: 7px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.sleep-training-sample-note { margin: 10px 0 0; color: var(--dim); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.sleep-training-method { margin: 12px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .acwr-history-note { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.6; }
 .acwr-rows { display: grid; gap: 12px; margin-top: 16px; }
 .acwr-row { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
@@ -468,6 +494,20 @@ main { width: min(100%, 1080px); margin: 0 auto; padding: 16px 16px calc(34px + 
 .sleep-debt-row p { margin: 7px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .sleep-debt-method-summary { display: flex; align-items: center; min-height: 44px; margin-top: 10px; color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; }
 .sleep-debt-method { margin: 4px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+/* H4.5 月度回顾与长期基线漂移: mirrors the sleep-debt panel rhythm;
+   direction is symbol + word + signed offset, never color alone,
+   and the method summary is a 44px touch target. */
+.month-review-panel { margin-top: 38px; }
+.month-review-note { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.6; }
+.month-review-rows { display: grid; gap: 12px; margin-top: 16px; }
+.month-review-row { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.month-review-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.month-review-row-head span { color: var(--dim); font-size: 12px; font-weight: 700; }
+.month-review-row-head strong { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.month-review-row p { margin: 7px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.month-review-disclaimer { margin: 12px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.month-review-method-summary { display: flex; align-items: center; min-height: 44px; margin-top: 10px; color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; }
+.month-review-method { margin: 4px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .strength-trend-section > .chart-panel { margin-top: 18px; }
 .history-charts { margin-top: 38px; }
 .history-intro { padding-bottom: 16px; border-bottom: 2px solid var(--text); }
@@ -783,30 +823,6 @@ details.game-panel > section { margin-top: 10px; }
 .status-mode-save { min-height: 44px; padding: 10px 18px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 13px; font-weight: 800; cursor: pointer; }
 .status-mode-save:disabled { opacity: .45; cursor: not-allowed; }
 .status-mode-form-note { margin: 10px 0 0; color: var(--amber); font-size: 12px; font-weight: 700; }
-.whoop-trend-status { color: var(--amber); }
-.seven-facts-day small.seven-facts-status { color: #f2c66d; font-size: 9px; font-weight: 800; }
-.unified-status-mark { display: block; color: var(--amber); font-weight: 700; }
-.bar-chart-status { height: 160px; }
-.bar-chart-status .bar-column { grid-template-rows: 24px 92px 18px 14px; }
-.bar-status { align-self: start; color: var(--amber); font-size: 9px; font-weight: 800; white-space: nowrap; }
-.trend-status-note { margin: 10px 0 0; color: var(--amber); font-size: 12px; font-weight: 700; line-height: 1.55; }
-.week-review-status-gap { margin: 8px 0 0; color: var(--amber); font-size: 12px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
-
-/* H4.5 月度回顾与长期基线漂移 (monthly review): the review panel,
- * its rows, and the method disclosure. Direction is always symbol +
- * word + number — never color alone (colour-weak rule). */
-.month-review-panel { margin-top: 16px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.month-review-note { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.6; }
-.month-review-rows { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-.month-review-row { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
-.month-review-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; font-weight: 800; }
-.month-review-row-head span:last-child { font-variant-numeric: tabular-nums; }
-.month-review-row p { margin: 8px 0 0; font-size: 13px; line-height: 1.65; }
-.month-review-row p.month-review-note { font-size: 12px; color: var(--dim); }
-.month-review-disclaimer { margin: 10px 0 0; color: var(--amber); font-size: 12px; font-weight: 700; line-height: 1.6; }
-.month-review-method-summary { min-height: 44px; display: flex; align-items: center; font-size: 13px; font-weight: 700; cursor: pointer; }
-.month-review-method { margin-top: 12px; }
-.month-review-method p { margin: 8px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; }
 /* H2.1 今日训练建议 (training advice card): the tier is symbol +
    text label + numeric level + readiness score together — meaning
    never rides on color alone (the owner's color-vision rule). The
@@ -822,17 +838,35 @@ details.game-panel > section { margin-top: 10px; }
 .readiness-advice-entry { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .readiness-advice-entry-btn { min-height: 44px; padding: 10px 18px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 13px; font-weight: 800; cursor: pointer; }
 .readiness-advice-entry-note { margin: 10px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-
-/* H3.4 睡眠与训练表现的关联： mirrors the behaviour panel rhythm;
-   differences are symbol + word + signed number, never color alone,
-   and the below-gate state shows counts only, no numbers. */
-.sleep-training-panel { margin-top: 38px; }
-.sleep-training-groupdef { margin: 14px 0 0; color: var(--text); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-.sleep-training-rows { display: grid; gap: 12px; margin-top: 16px; }
-.sleep-training-row { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.sleep-training-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
-.sleep-training-row-head span { font-size: 14px; font-weight: 800; }
-.sleep-training-row-head strong { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
-.sleep-training-row p { margin: 7px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.sleep-training-sample-note { margin: 10px 0 0; color: var(--dim); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
-.sleep-training-method { margin: 12px 0 0; color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.whoop-trend-status { color: var(--amber); }
+.seven-facts-day small.seven-facts-status { color: #f2c66d; font-size: 9px; font-weight: 800; }
+.unified-status-mark { display: block; color: var(--amber); font-weight: 700; }
+.bar-chart-status { height: auto; min-height: 160px; }
+.bar-chart-status .bar-column { grid-template-rows: 24px 92px 18px auto; }
+.bar-status { display: grid; gap: 1px; justify-items: center; align-self: start; color: var(--amber); font-size: 9px; font-weight: 800; }
+.bar-mark-line { display: block; white-space: nowrap; }
+.trend-status-note { margin: 10px 0 0; color: var(--amber); font-size: 12px; font-weight: 700; line-height: 1.55; }
+.week-review-status-gap { margin: 8px 0 0; color: var(--amber); font-size: 12px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
+/* H2.3 趋势 7/30 天切换与三类日期标记 */
+.trends > .trend-wide { grid-column: 1 / -1; }
+.trend-window-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
+.trend-window-switch { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.trend-window-switch button { min-height: 44px; min-width: 92px; padding: 10px 18px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--dim); font-size: 13px; font-weight: 700; cursor: pointer; }
+.trend-window-switch button.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.trend-history-note { color: var(--amber); font-size: 12px; font-weight: 700; line-height: 1.55; }
+.bar-chart-dense { grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; }
+.bar-chart-dense .bar-column { grid-template-rows: 0 92px 18px; }
+.bar-chart-dense.bar-chart-status .bar-column { grid-template-rows: 0 92px 18px auto; }
+.bar-chart-dense .bar { width: 100%; border-radius: 2px 2px 1px 1px; }
+.bar-chart-dense .bar-value { display: none; }
+.bar-chart-dense .bar-date { font-size: 8px; }
+.bar-chart-dense .bar-status { font-size: 8px; }
+.trend-marks { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.trend-marks h3, .trend-legend h3 { margin: 0; font-size: 14px; }
+.trend-marks-list { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.trend-marks-list li { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 12px; font-weight: 650; line-height: 1.55; }
+.trend-marks-list li > span:first-child { flex: 0 0 auto; color: var(--amber); font-size: 13px; font-weight: 800; }
+.trend-legend { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.trend-legend ul { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
+.trend-legend li { color: var(--dim); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.trend-legend li span[aria-hidden] { color: var(--amber); font-weight: 800; }

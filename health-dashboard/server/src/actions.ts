@@ -3,12 +3,12 @@ import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import { computeAcwr, type AcwrResult } from "./acwr";
 import {
-  BEHAVIOR_MIN_SAMPLE,
-  BEHAVIOR_TAGS,
-  computeBehaviorImpact,
-  parseBehaviorTags,
-  serializeBehaviorTags,
-  type BehaviorImpactItem,
+BEHAVIOR_MIN_SAMPLE,
+BEHAVIOR_TAGS,
+computeBehaviorImpact,
+parseBehaviorTags,
+serializeBehaviorTags,
+type BehaviorImpactItem,
 } from "./behavior-impact";
 import { computeSleepDebt, type SleepDebtResult } from "./sleep-debt";
 import {
@@ -17,17 +17,34 @@ type SleepTrainingCorrelationResult,
 } from "./sleep-training-correlation";
 import { computeMonthReview, type MonthReviewResult } from "./month-review";
 import {
-  STATUS_MODES,
-  buildStatusModeView,
-  excludeStatusDates,
-  isValidStatusPeriod,
-  statusDatesInWindow,
-  statusPeriodForDate,
-  suppressReadinessForStatus,
-  type StatusPeriod,
+STATUS_MODES,
+buildStatusModeView,
+excludeStatusDates,
+isValidStatusPeriod,
+statusDatesInWindow,
+statusPeriodForDate,
+suppressReadinessForStatus,
+type StatusPeriod,
 } from "./status-mode";
 import { buildReadinessAdvice } from "./readiness-advice";
 import { computeTrendRanges, type TrendRangesResult } from "./trend-ranges";
+import {
+attachRefreshTask,
+claimRefreshAttempt,
+expireRefreshAttempt,
+failRefreshAttempt,
+idleRefreshState,
+loadRefreshState,
+loadRefreshStates,
+refreshCallbackDisposition,
+refreshDataIsStale,
+refreshStateView,
+refreshTaskStatusDecision,
+settleRefreshCallback,
+strengthAutoSyncDue,
+type RefreshSource,
+type StoredRefreshState,
+} from "./refresh-state";
 
 const statusSchema = z.enum(["正常", "偏低", "偏高", "数据缺失"]);
 
@@ -243,8 +260,8 @@ type StrengthTraining = z.infer<typeof strengthTrainingSchema>;
 // Owner-only gate (AUDIT-02 / L0.1): every browser-facing read, write, and
 // initialization action must verify this before touching the database. A
 // missing viewer (null/undefined) is treated as not authorized, never as
-// owner — a guest following a share link always arrives WITH a viewer whose
-// isOwner is false, so data is never exposed to a non-owner identity.
+// owner, so private data is never exposed to a non-owner or anonymous
+// identity.
 function isOwner(ctx: Ctx): boolean {
   return ctx.viewer?.isOwner === true;
 }
@@ -259,9 +276,12 @@ function isOwner(ctx: Ctx): boolean {
 // pre-gate sync while the schedule kept reporting success. The actions that
 // exist solely as pipeline entry points (the scheduler-invoked refresh and
 // the two save callbacks) therefore accept an invocation that carries NO
-// viewer at all — a shape only daemon-internal channels (this artifact's
-// own schedule, its own spawned tasks' returns) can produce — while any
-// invocation that DOES carry a viewer must still be the owner. None of
+// viewer at all under the owner's explicitly approved L0.1 internal-sync
+// exception, while any invocation that DOES carry a viewer must still be
+// the owner. This exception is not expanded by L1: manual health/strength
+// buttons and every private read remain strict-owner, and tokenized L1
+// callbacks additionally have to name the current recorded attempt before
+// they can settle state. None of
 // these actions returns health data to its caller, so reads stay locked:
 // getDashboard, getRefreshStatus, saveMorningCheckin, initializeSnapshot,
 // and the manual refreshStrengthTraining button keep the strict gate.
@@ -849,13 +869,33 @@ const syncLogEntrySchema = z.object({
   createdAt: z.string().datetime(),
 });
 
+// L1.1 durable refresh state as the owner may see it. The internal
+// attempt id is deliberately absent; taskId is the daemon task handle
+// recorded for the current attempt. All nullable fields stay null for
+// a source with no recorded attempt — historical snapshots never gain
+// an invented attempt/success/task/status.
+const refreshStateSchema = z.object({
+  status: z.enum(["idle", "running", "success", "error"]),
+  taskId: z.string().nullable(),
+  lastAttemptAt: z.string().datetime().nullable(),
+  lastSuccessAt: z.string().datetime().nullable(),
+  result: z.string().nullable(),
+  error: z.string().nullable(),
+});
+
 const sourceFreshnessSchema = z.object({
   source: z.enum(["health", "strength"]),
   label: z.string(),
+  // Snapshot source version (the source read-start instant), kept
+  // distinct from refresh.lastSuccessAt (when a callback was accepted)
+  // and refresh.lastAttemptAt (when the current/latest attempt began).
   updatedAt: z.string().datetime().nullable(),
   dataDate: z.string().nullable(),
   ageMinutes: z.number().nullable(),
   freshness: z.enum(["fresh", "today", "stale", "missing"]),
+  stale: z.boolean(),
+  staleNote: z.string().nullable(),
+  refresh: refreshStateSchema,
   detail: z.string(),
 });
 
@@ -1317,21 +1357,52 @@ async function loadSleepTrainingCorrelation(
 }
 
 // H4.5 月度回顾与长期基线漂移 (monthly review vs long-term
-// baseline): the previous complete calendar month's HRV /
-// resting-HR / sleep / steps means against their long-term
-// baselines, computed by the pure module server/src/month-review.ts;
-// the client only renders this result. Month means count valid
-// days only — status dates (H4.4, via statusDatesInWindow) and the
-// partial day never enter; missing dates are counted and listed,
-// never zero-filled. Baselines are anchored at the review month's
-// end: medians over ≤28 days (≥14 valid) for HRV / resting HR /
-// steps, the H4.3 sleep caliber (mean of the most recent ≤14
-// nights, ≥8). Direction reuses the H3 week review's
-// practical-difference thresholds; a single month is noisy, so the
-// module emits offset FACTS and a threshold direction only — never
-// a trend verdict, never a score, never a medical judgement.
+// baseline): the previous complete calendar month's per-metric
+// means against their long-term baselines (HRV / resting HR / steps
+// medians over the ≤28 days ending at the month's end; sleep keeps
+// the H4.3 mean over the most recent ≤14 nights), with the H3 week
+// review's practical-difference thresholds deciding the direction
+// word. All math lives in the pure module server/src/month-review.ts;
+// the client only renders this result. Offsets and threshold
+// directions only — no trend verdict, no new score.
+const monthReviewMetricSchema = z.object({
+  key: z.enum(["hrv", "restingHr", "sleep", "steps"]),
+  label: z.string(),
+  unit: z.string(),
+  digits: z.number().int().nonnegative(),
+  monthMean: z.number().nullable(),
+  validDays: z.number().int().nonnegative(),
+  missingDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(31),
+  baseline: z.number().nullable(),
+  baselineDays: z.number().int().nonnegative(),
+  baselineSufficient: z.boolean(),
+  offset: z.number().nullable(),
+  direction: z.object({ symbol: z.string(), word: z.string() }).nullable(),
+  judgeable: z.boolean(),
+});
+
+const monthReviewSchema = z.object({
+  monthLabel: z.string(),
+  monthStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  monthEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  monthDays: z.number().int().positive(),
+  anchorDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  minValidDays: z.number().int().positive(),
+  statusExcludedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(31),
+  metrics: z.array(monthReviewMetricSchema).max(4),
+});
+
+// Derive the month-review input from the health snapshot: daily rows
+// verbatim (the pure module applies the complete-day / partial-day
+// rules), one main sleep per wake-up date via the same CWEB-SLEEP-001
+// selection and totalSleepHours caliber the sleep-debt panel uses,
+// and the H4.4 status dates over a window wide enough to cover both
+// the review month and every baseline window (75 days back from the
+// readiness date covers a 31-day month plus its 28-day baseline
+// window with margin). The anchor is the readiness date, never the
+// metrics dataDate — the review month is the complete month before
+// the month the owner wakes into.
 function buildMonthReview(snapshot: Snapshot, readinessDate: string, statusPeriods: readonly StatusPeriod[]): MonthReviewResult | null {
-  const daily = snapshot.historyDaily.map((row) => ({ date: row.date, steps: row.steps, restingHr: row.restingHr, hrvMs: row.hrvMs }));
   const sleepsByDate = new Map<string, SleepHistoryRow[]>();
   for (const row of snapshot.historySleeps) {
     const rows = sleepsByDate.get(row.date);
@@ -1345,10 +1416,8 @@ function buildMonthReview(snapshot: Snapshot, readinessDate: string, statusPerio
     nights.push({ date, hours: totalSleepHours(main, main.totalHours) });
   }
   return computeMonthReview({
-    daily,
+    daily: snapshot.historyDaily.map((row) => ({ date: row.date, steps: row.steps, restingHr: row.restingHr, hrvMs: row.hrvMs })),
     nights,
-    // Every date inside an owner-declared status period (H4.4) is
-    // excluded from the month mean AND from every baseline window.
     statusDates: statusDatesInWindow(statusPeriods, shiftDate(readinessDate, -75), readinessDate),
     anchorDate: readinessDate,
     dataDate: snapshot.dataDate,
@@ -1471,6 +1540,7 @@ async function buildTrendRanges(
     partialDate: snapshot.morningReference?.date ?? null,
   });
 }
+
 // H4.4 状态模式 (status mode): the owner's declared status periods
 // （生病 / 受伤 / 旅行 + inclusive start/end dates) and everything the
 // dashboard derives from them, computed by the pure module
@@ -1508,39 +1578,6 @@ const statusModeSchema = z.object({
 type StatusMode = z.infer<typeof statusModeSchema>;
 
 const EMPTY_STATUS_MODE: StatusMode = { periods: [], active: null, suppressed: false, note: null, description: null, marks: [] };
-
-// H4.5 月度回顾与长期基线漂移: the additive month-review view
-// (pure module server/src/month-review.ts). Four metrics — HRV /
-// resting HR / sleep / steps — each with the review month's mean
-// over valid days, the long-term baseline, the signed offset, and
-// a threshold direction (or nulls + 无法判断 when a gate fails).
-// Null for non-owners and whenever no usable health snapshot
-// exists; the client only renders this result.
-const monthReviewMetricSchema = z.object({
-  key: z.enum(["hrv", "restingHr", "sleep", "steps"]),
-  label: z.string(),
-  unit: z.string(),
-  digits: z.number(),
-  monthMean: z.number().nullable(),
-  validDays: z.number(),
-  missingDates: z.array(z.string()),
-  baseline: z.number().nullable(),
-  baselineDays: z.number(),
-  baselineSufficient: z.boolean(),
-  offset: z.number().nullable(),
-  direction: z.object({ symbol: z.string(), word: z.string() }).nullable(),
-  judgeable: z.boolean(),
-});
-const monthReviewSchema = z.object({
-  monthLabel: z.string(),
-  monthStart: z.string(),
-  monthEnd: z.string(),
-  monthDays: z.number(),
-  anchorDate: z.string(),
-  minValidDays: z.number(),
-  statusExcludedDates: z.array(z.string()),
-  metrics: z.array(monthReviewMetricSchema),
-});
 
 // H2.1 今日训练建议 (additive): the readiness-advice view derived by
 // the pure module server/src/readiness-advice.ts from the day's
@@ -1608,24 +1645,28 @@ const getDashboardResponse = z.object({
   // non-owners, whenever no usable health snapshot exists, and
   // whenever the strength snapshot holds no completed workout.
   sleepTraining: sleepTrainingCorrelationSchema.nullable(),
+  // H4.5 additive: server-computed monthly review — the previous
+  // complete month's HRV / resting-HR / sleep / steps means against
+  // their long-term baselines (pure module). Null for non-owners and
+  // whenever no usable health snapshot exists.
+  monthReview: monthReviewSchema.nullable(),
+  // H2.3 additive: server-computed 7/30-day trend windows with
+  // per-metric series, readiness archive points, missing segments,
+  // training days, and baseline-deviation marks (pure module). The
+  // client only renders and switches windows. Null for non-owners
+  // and whenever no usable health snapshot exists.
+  trendRanges: trendRangesSchema.nullable(),
   // H4.4 additive: the owner's status periods and the derived
   // status-mode view (active period for the readiness date,
   // suppression flag + status note, and symbol+text marks over the
   // display window). Empty for non-owners; periods still list when
   // the health snapshot is missing, with nothing suppressed.
   statusMode: statusModeSchema,
-  // H4.5 additive: the previous complete calendar month's metric
-  // means vs their long-term baselines (pure module). Null for
-  // non-owners and whenever no usable health snapshot exists.
-  monthReview: monthReviewSchema.nullable(),
-  // H2.3 additive: precomputed 7/30-day trend windows with date marks.
-  // Null for non-owners and whenever no usable health snapshot exists.
-  trendRanges: trendRangesSchema.nullable(),
+  readiness: readinessSchema.nullable(),
   // H2.1 additive: today's training advice derived from the
   // readiness result (see readinessAdviceSchema above). Null on
   // every path that carries no usable readiness.
   readinessAdvice: readinessAdviceSchema.nullable(),
-  readiness: readinessSchema.nullable(),
   // H3.5: the owner's feedback on the current review window's focus
   // (current) and the most recent feedback row belonging to any other
   // window/snapshot (previous), for the rolling look-back. Both null
@@ -1681,8 +1722,29 @@ const mutationResponse = z.object({ ok: z.boolean(), forbidden: z.boolean() });
 // and "ignored" — the callback itself succeeded; only the write was
 // superseded or already present.
 const saveSnapshotResponse = z.object({ ok: z.boolean(), forbidden: z.boolean(), outcome: z.enum(["applied", "duplicate", "conflict", "ignored", "forbidden"]) });
-const refreshResponse = z.object({ forbidden: z.boolean(), accepted: z.boolean(), taskId: z.string().nullable(), strengthTaskId: z.string().nullable(), message: z.string() });
+const refreshResponse = z.object({
+  forbidden: z.boolean(),
+  accepted: z.boolean(),
+  taskId: z.string().nullable(),
+  strengthTaskId: z.string().nullable(),
+  message: z.string(),
+  // The durable state of both sources after this request. Clients use
+  // this (and the same state on getDashboard) rather than a local timer
+  // or a task-id guess to decide what is running or finished.
+  refresh: z.object({ health: refreshStateSchema, strength: refreshStateSchema }),
+});
 const refreshStatusResponse = z.object({ forbidden: z.boolean(), status: z.enum(["queued", "running", "completed", "failed", "not_found", "unknown"]), contractSatisfied: z.boolean() });
+// L1 callback identity. Optional at the schema boundary so a pre-L1
+// in-flight callback still reaches the existing approved sync channel
+// and snapshot version guard; every newly spawned task is instructed
+// to return its exact recorded attempt id, and only that id can settle
+// per-source state.
+const saveHealthSnapshotRequest = snapshotSchema.extend({
+  refreshAttemptId: z.string().uuid().optional(),
+});
+const saveStrengthTrainingSnapshotRequest = strengthTrainingSchema.extend({
+  refreshAttemptId: z.string().uuid().optional(),
+});
 
 // ---------------------------------------------------------------------------
 // LIFE-C1 人生游戏 (CWEB-MVP-001·S1 + S2): XP settlement over the health
@@ -2745,44 +2807,231 @@ async function settleGame(ctx: Ctx, health: Snapshot | null, strength: StrengthT
 // along with the once-a-day HealthKit refresh or sit behind a fixed
 // dedupeKey. A fixed "daily-…" dedupeKey made the daemon return the morning
 // task's handle for later manual syncs ("active or recently terminal" tasks
-// are single-flighted), silently swallowing them. Every explicit sync below
-// therefore spawns a fresh task with allowParallel, and getDashboard
-// re-syncs on every open (see maybeAutoSyncStrength).
+// are single-flighted), silently swallowing them. L1 therefore makes the
+// durable refresh_state row the single-flight authority: a running attempt
+// is reused, a terminal attempt can start a genuinely fresh allowParallel
+// task, and getDashboard re-syncs on open (see maybeAutoSyncStrength).
 const STRENGTH_SYNC_PROMPT = `Synchronize the user's strength-training summary from their existing web artifact named 训练记录 (slug space-6). Treat that artifact as the only source for strength sets; do not infer workouts from Apple Health. Use its published getDashboard action with recent_limit 20. Include the active workout, if any, plus every returned recent completed workout. For each workout preserve the source id as a string, routine, unit, start and completion instants, status, all sets grouped by exercise, and completed flags. Routine contract: routine has exactly five possible values — push, pull, legs, home_posture, home_snowboard — and you must preserve each workout's routine value verbatim from the source. Never rewrite home_posture or home_snowboard as push, pull, or legs, and never omit or filter out a workout because of its routine value; every returned workout belongs in the payload with its original routine. Compute completedSets and totalVolume from completed sets only; a set contributes weight × reps only when both are present. Compute durationMinutes from timestamps when completion exists; for an active workout use the current instant. Use America/Los_Angeles to derive the workout date and Monday-based week starts. Choose the most recent workout's unit as displayUnit (default lb when there are no workouts); convert mixed-unit volume exactly when aggregating weekly totals (1 lb = 0.45359237 kg) so every weeklyTrend volume is in displayUnit. Include up to the latest eight Monday-based weeks, ascending, with zero-volume intervening weeks retained. The getDashboard response also returns week_summaries: whole-week summaries that the source computes server-side over its full data for the current week and the previous week, each with week_start, sessions, measured_completed_sets, unmeasured_completed_sets, volume_lb, and volume_kg. For a weeklyTrend week whose weekStart matches a week_summaries entry's week_start, take sessions, measuredCompletedSets, and unmeasuredCompletedSets directly from that entry, compute volume by converting volume_lb and volume_kg into displayUnit and adding them (1 lb = 0.45359237 kg), and set coverageComplete: true. For weeks not covered by week_summaries, do not set coverageComplete, and never infer whole-week sessions or set counts from the truncated workouts list (capped at 20) — those counts may simply be omitted. If the getDashboard response has no week_summaries at all (an older source), set coverageComplete on no week and leave measuredCompletedSets and unmeasuredCompletedSets empty; never present sample counts as whole-week coverage. Version contract: BEFORE you call getDashboard on 训练记录, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. If the source is read successfully and contains no workouts, return empty workouts and weeklyTrend and explain in note that completed or active sets from 训练记录 will appear after synchronization. A response with forbidden: true counts as a failed read, not as an empty source. If the source cannot be read, do not replace the last successful strength snapshot with an empty one. Do not create plausible workouts or sets. Call the expected save action exactly once only after a successful source read.`;
 
-// Every-open strength sync (2026-10-15): the user rejected the five-minute
-// staleness threshold — training data is local to the sibling artifact, so
-// opening this dashboard must always pull it fresh, showing the stored
-// snapshot first and repainting when the read lands. getDashboard therefore
-// spawns (or reuses) a strength sync on every owner read, regardless of
-// how recent the stored snapshot is. The only guard left is anti-spam: a
-// spawn less than two minutes old is reused and its task id returned again,
-// so React Query refetches during one open (poll ticks, invalidations)
-// never fan out into duplicate tasks, while a genuinely new open after
-// that window starts a genuinely new read.
-let lastAutoStrengthSpawnAt = 0;
-let lastAutoStrengthTaskId: string | null = null;
+const HEALTH_SYNC_PROMPT = `Refresh the user's Apple HealthKit dashboard with real data. Use America/Los_Angeles as the health calendar timezone and determine the latest complete calendar day (normally yesterday). Every health-cli command must include --provider healthkit. Query daily metrics for the 30 completed days ending on the latest complete day with fields body_mass_average,step_count,active_energy_burned_kcal,resting_hr_average_bpm,heart_rate_variability_ms,respiratory_rate_average,hr_average_bpm,hr_max_bpm,apple_exercise_time_sum,distance_swimming_sum,distance_walking_running_meters,flights_climbed_sum,basal_energy_burned_kcal. Query the current partial day separately for the morning reference. Query workout sessions over the same 30-day window with fields id,start_datetime,end_datetime,timezone,workout_type,distance_meters,hr_average_bpm,hr_max_bpm,energy_burned_kcal,active_duration_sec,swimming_stroke_count,lap_count,lap_length_meters,segments. Set every historyWorkouts.maxHr from hr_max_bpm (null when the source omits it). For swimming workouts (workout_type swimming) also build swimDetail from the workout record itself: totalStrokes = swimming_stroke_count, lapCount = lap_count, lapLengthMeters = lap_length_meters (each null when the source omits it), and segments = the per-lap detail parsed from the record's segments JSON string: keep ONLY entries whose segment_type is "lap" (the aggregate entries whose segment_type is "segment" overlap whole laps and must never be included — they would double-count distance and strokes), sorted by segment_index, each mapped to { durationSeconds: active_duration_secs, strokes: swimming_stroke_count (null when absent), averageHr: hr_average_bpm (null when absent) }. Preserve the source's per-lap values verbatim — do not round, do not fill a missing lap value from neighbouring laps or from the session totals, and when the segments string is absent or unparseable set segments to null rather than reconstructing laps from totals. For non-swimming workouts set swimDetail to null. Query sleep sessions covering the latest 15 calendar days and retain the latest 14 sessions. For every sleep session, preserve coreHours, deepHours, remHours, and awakeMinutes. Calculate actual sleep duration strictly as core + deep + REM; awake time is never part of actual sleep. Set every historySleeps.totalHours and the main sleep.inBedHours display value to that actual-sleep sum. Calculate sleep efficiency as actual sleep duration divided by time in bed, where time in bed is end_datetime minus start_datetime; do not use a sleep-stage duration as the denominator. Build trends from the final seven completed daily rows. Build the main daily snapshot from the latest completed metrics day. Define the readiness date from the current partial day's local date. For the main sleep and every one of its fields (bedtime, wakeTime, inBedHours, coreHours, deepHours, remHours, awakeMinutes, efficiency, quality, awakenings), select the completed sleep session whose end_datetime local date equals that readiness date; only if that morning's session has not ended or has not synced may you fall back to the most recent earlier completed sleep session. Set each historySleeps.date to the local calendar date of end_datetime. Preserve absent fields as null and set coverageIncomplete=true if any relevant query reports coverage.complete=false. For display-only step baseline/range fields, use exactly this rule: consider only complete days with step data; when there are at least 14 such completed days, compute the mean and standard deviation of step_count over the prior 14 completed days and set baseline = mean (when all 14 days are zero, baseline = 0 — that is a valid baseline, not missing data), usualMin = max(0, mean − standard deviation) (clamped at 0), and usualMax = mean + standard deviation (when all 14 days are zero, usualMax = 0); when fewer than 14 completed days are available or step data is absent, set baseline, usualMin, and usualMax all to null — never substitute any fixed or typical value. For display-only resting-HR and HRV baseline/range fields, derive mean and mean ± standard deviation from the prior 14 completed days when available; the server independently computes readiness from raw history. Status must be one of 正常, 偏低, 偏高, 数据缺失; missing is based on absent fields, not inferred as an anomaly. Include respiratoryRate on the main day and respiratoryRate on every historyDaily row, preserving absent values as null. Convert walking distance to km, workout duration seconds to minutes, and sleep stages to hours; display bedtime/wake as HH:mm. historyDaily must map the source fields to steps, activeKcal, exerciseMinutes, restingHr, hrvMs, respiratoryRate, weightKg, swimMeters, hrMax. hrMax is the day's hr_max_bpm (the highest heart rate observed that day); preserve it as null when the field is absent — never substitute an average or an estimate, because the load score takes the maximum hrMax over the stored window as HRmax. For historySleeps preserve awakenings and efficiency when present, otherwise null. historyWorkouts and historySleeps must contain only source-backed values, sorted ascending by date. Version contract: BEFORE you run any health-cli query, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt in ISO 8601 — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. Cap historyDaily at 35, historyWorkouts at 100, and historySleeps at 14. The workout note must refer only to Apple Watch workout sessions. Set strengthTraining to its empty default with updatedAt null; the save action preserves the separately synchronized training-record data. Call the expected save action exactly once with the completed HealthKit snapshot.`;
 
-async function maybeAutoSyncStrength(ctx: Ctx): Promise<string | null> {
-  const now = Date.now();
-  if (lastAutoStrengthTaskId && now - lastAutoStrengthSpawnAt < 2 * 60_000) {
-    return lastAutoStrengthTaskId;
+function refreshAttemptContract(attemptId: string): string {
+  return ` Refresh attempt contract: this task is one recorded refresh attempt. In the expected save action payload, include refreshAttemptId exactly as "${attemptId}". Do not omit it, invent another value, or reuse an attempt id from any earlier task. The server uses it to settle only this source's current attempt and to ignore late callbacks from older attempts.`;
+}
+
+function healthSyncPrompt(attemptId: string): string {
+  return HEALTH_SYNC_PROMPT + refreshAttemptContract(attemptId);
+}
+
+function strengthSyncPrompt(attemptId: string): string {
+  return STRENGTH_SYNC_PROMPT + refreshAttemptContract(attemptId);
+}
+
+const REFRESH_SOURCE_LABELS: Record<RefreshSource, string> = {
+  health: "Apple 健康",
+  strength: "训练记录",
+};
+
+interface RefreshStartResult {
+  state: StoredRefreshState;
+  reused: boolean;
+  accepted: boolean;
+}
+
+function isSharedArtifactUnavailable(error: unknown): boolean {
+  const code = error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+  const text = error instanceof Error ? `${error.message} ${code}` : `${String(error)} ${code}`;
+  return text.includes("shared_artifact_vm_capability_unavailable");
+}
+
+async function logRefreshFailure(ctx: Ctx, state: StoredRefreshState): Promise<void> {
+  await recordSyncLog(ctx, {
+    source: state.source,
+    status: "failed",
+    itemCount: 0,
+    note: `${REFRESH_SOURCE_LABELS[state.source]}同步失败 · ${state.error ?? "可重试"}`,
+    sourceUpdatedAt: null,
+  });
+}
+
+// Start or reuse exactly one source. SQLite claims the attempt before
+// spawn, so double clicks and concurrent manual/automatic requests
+// cannot fan out: only the claim winner calls spawnTask, and every
+// other caller receives that same running state. allowParallel is
+// still set because the database, not the daemon's recent-terminal
+// dedupe, is now the single-flight authority; a genuinely new attempt
+// after a terminal state must never be folded into an old task.
+async function startRefresh(
+  ctx: Ctx,
+  source: RefreshSource,
+  promptForAttempt: (attemptId: string) => string,
+  expectsAction: string,
+): Promise<RefreshStartResult> {
+  const claim = await claimRefreshAttempt(ctx, source);
+  if (!claim.claimed) {
+    return { state: claim.state, reused: true, accepted: claim.state.status === "running" };
   }
+  const attemptId = claim.state.attemptId;
+  if (!attemptId) return { state: claim.state, reused: false, accepted: false };
+  let task: Awaited<ReturnType<Ctx["agent"]["spawnTask"]>>;
   try {
-    const task = await ctx.agent.spawnTask(STRENGTH_SYNC_PROMPT, {
-      expectsAction: "saveStrengthTrainingSnapshot",
-      dedupeKey: `strength-autosync-${Math.floor(now / 120_000)}`,
-    });
-    if (!task.ok) return null;
-    lastAutoStrengthSpawnAt = now;
-    lastAutoStrengthTaskId = task.taskId;
-    // Return the task id so the client can poll this auto-sync to completion
-    // and repaint the strength panel in the same session.
-    return task.taskId;
-  } catch {
-    // Auto-sync is best-effort; the manual 同步训练 button remains available.
-    return null;
+    task = await ctx.agent.spawnTask(promptForAttempt(attemptId), { expectsAction, allowParallel: true });
+  } catch (error) {
+    const failed = await failRefreshAttempt(
+      ctx,
+      source,
+      attemptId,
+      "spawn_failed",
+      isSharedArtifactUnavailable(error)
+        ? "共享页面不能启动本地同步任务；请在 Muse 原看板同步，已存数据保持不变。"
+        : "同步任务暂时无法启动，可重试；上次成功数据保持不变。",
+    );
+    if (failed.transitioned) await logRefreshFailure(ctx, failed.state);
+    ctx.invalidateQueries(["dashboard"]);
+    return { state: failed.state, reused: false, accepted: false };
   }
+  if (!task.ok) {
+    const failed = await failRefreshAttempt(
+      ctx,
+      source,
+      attemptId,
+      "spawn_failed",
+      "同步任务暂时无法启动，可重试；上次成功数据保持不变。",
+    );
+    if (failed.transitioned) await logRefreshFailure(ctx, failed.state);
+    ctx.invalidateQueries(["dashboard"]);
+    return { state: failed.state, reused: false, accepted: false };
+  }
+  const state = await attachRefreshTask(ctx, source, attemptId, task.taskId);
+  ctx.invalidateQueries(["dashboard"]);
+  return { state, reused: false, accepted: state.status === "running" || state.status === "success" };
+}
+
+function startHealthRefresh(ctx: Ctx): Promise<RefreshStartResult> {
+  return startRefresh(ctx, "health", healthSyncPrompt, "saveHealthSnapshot");
+}
+
+function startStrengthRefresh(ctx: Ctx): Promise<RefreshStartResult> {
+  return startRefresh(ctx, "strength", strengthSyncPrompt, "saveStrengthTrainingSnapshot");
+}
+
+// Reconcile a running attempt with the daemon task lifecycle, then
+// with the durable server timeout. A callback is the only path to
+// success: task completion without a state-settling callback becomes
+// an explicit unconfirmed/contract error, never a guessed success.
+// not_found/unknown and status-call failures keep the attempt running
+// until its recorded attempt time passes the timeout, because an
+// in-memory lookup miss does not prove the task failed.
+async function reconcileRefreshState(ctx: Ctx, state: StoredRefreshState): Promise<StoredRefreshState> {
+  if (state.status !== "running" || !state.attemptId) return state;
+  if (state.taskId) {
+    try {
+      const result = await ctx.agent.status(state.taskId);
+      const decision = refreshTaskStatusDecision(result.status, result.returnContractStatus);
+      if (decision) {
+        const failed = await failRefreshAttempt(ctx, state.source, state.attemptId, decision.errorCode, decision.error);
+        if (failed.transitioned) {
+          await logRefreshFailure(ctx, failed.state);
+          ctx.invalidateQueries(["dashboard"]);
+        }
+        return failed.state;
+      }
+    } catch {
+      // Keep the durable running state; the timeout below is the
+      // bounded, retryable exit if status stays unavailable.
+    }
+  }
+  const expired = await expireRefreshAttempt(ctx, state);
+  if (expired.transitioned) {
+    await logRefreshFailure(ctx, expired.state);
+    ctx.invalidateQueries(["dashboard"]);
+  }
+  return expired.state;
+}
+
+async function reconcileRefreshStates(ctx: Ctx): Promise<Record<RefreshSource, StoredRefreshState>> {
+  const states = await loadRefreshStates(ctx);
+  const [health, strength] = await Promise.all([
+    reconcileRefreshState(ctx, states.health),
+    reconcileRefreshState(ctx, states.strength),
+  ]);
+  return { health, strength };
+}
+
+async function finishRefreshCallback(
+  ctx: Ctx,
+  source: RefreshSource,
+  attemptId: string,
+  outcome: PersistOutcome,
+): Promise<void> {
+  const settled = await settleRefreshCallback(ctx, source, attemptId, outcome);
+  if (settled.transitioned && settled.state.status === "error") {
+    await logRefreshFailure(ctx, settled.state);
+  }
+  // Applied snapshots already invalidate in the persist path; duplicate,
+  // conflict, and stale outcomes still change durable refresh state.
+  ctx.invalidateQueries(["dashboard"]);
+}
+
+// Every-open strength sync, now durable: a running attempt is reused,
+// and a new automatic attempt starts only when the last recorded
+// attempt is at least two minutes old. This preserves the old
+// anti-spam window across server restarts and prevents a successful
+// callback from immediately spawning another task on the next poll.
+// Manual retries remain available as soon as an attempt is terminal.
+async function maybeAutoSyncStrength(
+  ctx: Ctx,
+  states: Record<RefreshSource, StoredRefreshState>,
+): Promise<Record<RefreshSource, StoredRefreshState>> {
+  if (!strengthAutoSyncDue(states.strength)) return states;
+  try {
+    const result = await startStrengthRefresh(ctx);
+    return { ...states, strength: result.state };
+  } catch {
+    // Auto-sync is best-effort at the storage layer too; the stored
+    // snapshot and manual button remain available.
+    return states;
+  }
+}
+
+function refreshStartMessage(source: RefreshSource, result: RefreshStartResult): string {
+  const label = REFRESH_SOURCE_LABELS[source];
+  if (result.state.status === "running") {
+    return result.reused ? `${label}正在同步，已复用正在运行的任务` : `已开始同步${label}`;
+  }
+  if (result.state.status === "success") return `${label}同步成功`;
+  return `${label}同步失败：${result.state.error ?? "可重试"}`;
+}
+
+async function refreshResponseFromStates(
+  ctx: Ctx,
+  accepted: boolean,
+  message: string,
+  taskIdSource: RefreshSource = "health",
+): Promise<z.infer<typeof refreshResponse>> {
+  const states = await loadRefreshStates(ctx);
+  return {
+    forbidden: false,
+    accepted,
+    taskId: states[taskIdSource].taskId,
+    strengthTaskId: states.strength.taskId,
+    message,
+    refresh: { health: refreshStateView(states.health), strength: refreshStateView(states.strength) },
+  };
+}
+
+function forbiddenRefreshResponse(message: string): z.infer<typeof refreshResponse> {
+  return {
+    forbidden: true,
+    accepted: false,
+    taskId: null,
+    strengthTaskId: null,
+    message,
+    refresh: {
+      health: refreshStateView(idleRefreshState("health")),
+      strength: refreshStateView(idleRefreshState("strength")),
+    },
+  };
 }
 
 type SyncLogEntry = z.infer<typeof syncLogEntrySchema>;
@@ -2965,48 +3214,91 @@ async function archiveReadiness(ctx: Ctx, readiness: Readiness, snapshotVersion:
   }
 }
 
-function freshnessFor(source: "health" | "strength", label: string, updatedAt: string | null, dataDate: string | null, detailBase: string): z.infer<typeof sourceFreshnessSchema> {
+function freshnessFor(
+  source: RefreshSource,
+  label: string,
+  updatedAt: string | null,
+  dataDate: string | null,
+  detailBase: string,
+  refresh: StoredRefreshState,
+  now: Date,
+): z.infer<typeof sourceFreshnessSchema> {
+  const refreshView = refreshStateView(refresh);
   if (!updatedAt) {
-    return { source, label, updatedAt: null, dataDate, ageMinutes: null, freshness: "missing", detail: detailBase };
+    return { source, label, updatedAt: null, dataDate, ageMinutes: null, freshness: "missing", stale: false, staleNote: null, refresh: refreshView, detail: detailBase };
   }
   const ms = Date.parse(updatedAt);
-  const ageMinutes = Number.isNaN(ms) ? null : Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+  const ageMinutes = Number.isNaN(ms) ? null : Math.max(0, Math.floor((now.getTime() - ms) / 60_000));
   const freshness: z.infer<typeof sourceFreshnessSchema>["freshness"] = ageMinutes === null ? "stale" : ageMinutes <= 120 ? "fresh" : ageMinutes <= 24 * 60 ? "today" : "stale";
-  return { source, label, updatedAt, dataDate, ageMinutes, freshness, detail: detailBase };
+  const stale = refreshDataIsStale(updatedAt, now);
+  return {
+    source,
+    label,
+    updatedAt,
+    dataDate,
+    ageMinutes,
+    freshness,
+    stale,
+    staleNote: stale ? "▲ 数据已超过 24 小时预期刷新周期" : null,
+    refresh: refreshView,
+    detail: detailBase,
+  };
 }
 
-// Per-source data status (H-SOURCE-001): the health side is computed from
-// the health load alone and the strength side from the strength load alone
-// (with the legacy embedded fallback only when the standalone row is
-// missing). A corrupt source counts as missing for freshness, but its
-// detail says the snapshot is damaged so the user can tell "never synced"
-// apart from "synced but unreadable".
-function buildDataStatus(health: HealthLoad, strength: StrengthLoad, logs: SyncLogEntry[]): DataStatus {
-  const nowIso = new Date().toISOString();
+function refreshOverallText(row: z.infer<typeof sourceFreshnessSchema>): string {
+  if (row.refresh.status === "running") return `${row.label}同步中`;
+  if (row.refresh.status === "success") return `${row.label}同步成功`;
+  if (row.refresh.status === "error") return `${row.label}同步失败`;
+  return `${row.label}尚无刷新记录`;
+}
+
+// Per-source data status (H-SOURCE-001 + L1): the health side is computed
+// from the health load and health refresh row alone; the strength side
+// likewise (with the legacy embedded snapshot fallback only when the
+// standalone row is missing). A corrupt source counts as missing for
+// freshness, but its detail says the snapshot is damaged so the user can
+// tell "never synced" apart from "synced but unreadable". Refresh state
+// never replaces snapshot facts: dataDate and updatedAt still come from
+// the stored snapshot, while lastAttemptAt/lastSuccessAt come only from
+// the durable attempt row.
+function buildDataStatus(
+  health: HealthLoad,
+  strength: StrengthLoad,
+  logs: SyncLogEntry[],
+  refreshStates: Record<RefreshSource, StoredRefreshState>,
+  now: Date = new Date(),
+): DataStatus {
   const healthFresh = health.state === "ok" && health.snapshot
-    ? freshnessFor("health", "Apple 健康", health.snapshot.updatedAt, health.snapshot.dataDate, `数据日期 ${health.snapshot.dataDate}`)
+    ? freshnessFor("health", "Apple 健康", health.snapshot.updatedAt, health.snapshot.dataDate, `数据日期 ${health.snapshot.dataDate}`, refreshStates.health, now)
     : health.state === "corrupt"
-      ? freshnessFor("health", "Apple 健康", null, null, "健康快照损坏，等待重新同步")
-      : freshnessFor("health", "Apple 健康", null, null, "尚未同步过健康数据");
+      ? freshnessFor("health", "Apple 健康", null, null, "健康快照损坏，等待重新同步", refreshStates.health, now)
+      : freshnessFor("health", "Apple 健康", null, null, "尚未同步过健康数据", refreshStates.health, now);
   let strengthFresh: z.infer<typeof sourceFreshnessSchema>;
   if (strength.state === "corrupt") {
-    strengthFresh = freshnessFor("strength", "训练记录", null, null, "训练快照损坏，等待重新同步");
+    strengthFresh = freshnessFor("strength", "训练记录", null, null, "训练快照损坏，等待重新同步", refreshStates.strength, now);
   } else {
     const strengthData = effectiveStrength(health, strength);
     if (strengthData) {
       const latestStrengthDate = strengthData.workouts.length ? [...strengthData.workouts].sort((a, b) => b.date.localeCompare(a.date))[0]?.date ?? null : null;
-      strengthFresh = freshnessFor("strength", "训练记录", strengthData.updatedAt, latestStrengthDate, strengthData.workouts.length ? `共 ${strengthData.workouts.length} 次训练，最近 ${latestStrengthDate ?? "—"}` : "训练记录里暂无训练");
+      strengthFresh = freshnessFor("strength", "训练记录", strengthData.updatedAt, latestStrengthDate, strengthData.workouts.length ? `共 ${strengthData.workouts.length} 次训练，最近 ${latestStrengthDate ?? "—"}` : "训练记录里暂无训练", refreshStates.strength, now);
     } else {
-      strengthFresh = freshnessFor("strength", "训练记录", null, null, "尚未同步过训练记录");
+      strengthFresh = freshnessFor("strength", "训练记录", null, null, "尚未同步过训练记录", refreshStates.strength, now);
     }
   }
   let overall: DataStatus["overall"] = "ok";
   let overallLabel = "两边数据都在新鲜期内";
-  if (healthFresh.freshness === "missing" && strengthFresh.freshness === "missing") { overall = "empty"; overallLabel = "还没有数据"; }
+  const refreshStatuses = [healthFresh.refresh.status, strengthFresh.refresh.status];
+  if (refreshStatuses.includes("running") || refreshStatuses.includes("error")) {
+    // Partial success and partial failure are named per source, never
+    // collapsed into one success/failure claim. Stored snapshots remain
+    // visible underneath whichever attempt is running or failed.
+    overall = "partial";
+    overallLabel = `${refreshOverallText(healthFresh)}，${refreshOverallText(strengthFresh)}`;
+  } else if (healthFresh.freshness === "missing" && strengthFresh.freshness === "missing") { overall = "empty"; overallLabel = "还没有数据"; }
   else if (healthFresh.freshness === "missing" || strengthFresh.freshness === "missing") { overall = "partial"; overallLabel = "有一边还没有数据"; }
-  else if (healthFresh.freshness === "stale" || strengthFresh.freshness === "stale") { overall = "stale"; overallLabel = "有一边数据已过期，打开看板会自动补同步"; }
+  else if (healthFresh.freshness === "stale" || strengthFresh.freshness === "stale") { overall = "stale"; overallLabel = "有一边数据已超过 24 小时预期刷新周期"; }
   else if (healthFresh.freshness === "today" || strengthFresh.freshness === "today") { overall = "ok"; overallLabel = "数据在今天更新过"; }
-  return { generatedAt: nowIso, health: healthFresh, strength: strengthFresh, overall, overallLabel, recentLogs: logs };
+  return { generatedAt: now.toISOString(), health: healthFresh, strength: strengthFresh, overall, overallLabel, recentLogs: logs };
 }
 
 // Unified timeline built from whichever sources are usable (H-SOURCE-001):
@@ -3919,10 +4211,23 @@ async function handleGetRedemptionReceipt(ctx: Ctx, args: { requestId: string })
 
 export const Actions = {
   getDashboard: defineAction({
-    description: "读取健康看板：健康快照、readiness、今日训练建议、ACWR 训练负荷平衡、行为—恢复影响、睡眠债与今晚睡眠需求、睡眠与训练表现的关联探索、月度回顾与长期基线漂移、数据状态与统一时间线（仅所有者）。",
+    description: "读取健康看板：健康快照、readiness、今日训练建议、ACWR 训练负荷平衡、行为—恢复影响、睡眠债与今晚睡眠需求、睡眠与训练表现的关联探索、月度回顾与长期基线漂移、趋势 7/30 天窗口与日期标记、状态模式、数据状态与统一时间线（仅所有者）。",
     request: z.object({}), response: getDashboardResponse,
     async handler(ctx): Promise<z.infer<typeof getDashboardResponse>> {
-      if (!isOwner(ctx)) return { forbidden: true, snapshot: null, acwr: null, behaviorImpact: EMPTY_BEHAVIOR_IMPACT, sleepDebt: null, sleepTraining: null, statusMode: EMPTY_STATUS_MODE, monthReview: null, trendRanges: null, readinessAdvice: null, readiness: null, readinessHistory: [], strengthSyncTaskId: null, dataStatus: null, unifiedTimeline: [], healthState: "missing", strengthState: "missing", strength: null, focusFeedback: { current: null, previous: null, readFailed: false } };
+      if (!isOwner(ctx)) return { forbidden: true, snapshot: null, acwr: null, behaviorImpact: EMPTY_BEHAVIOR_IMPACT, sleepDebt: null, sleepTraining: null, monthReview: null, trendRanges: null, statusMode: EMPTY_STATUS_MODE, readiness: null, readinessAdvice: null, readinessHistory: [], strengthSyncTaskId: null, dataStatus: null, unifiedTimeline: [], healthState: "missing", strengthState: "missing", strength: null, focusFeedback: { current: null, previous: null, readFailed: false } };
+      // L1/H0.4: reconcile both durable attempts before reading the
+      // snapshots. Task failure, an unsatisfied save contract, an
+      // unconfirmed completion, and the server timeout therefore land
+      // in persistent per-source state on this read; success still
+      // comes only from a tokenized save callback.
+      let refreshStates = await reconcileRefreshStates(ctx);
+      // Strength data is local to a sibling artifact and changes as soon
+      // as the user logs a set there; every owner open kicks off (or
+      // reuses) a background re-sync — on every path, including when the
+      // health snapshot is missing or corrupt. The durable row supplies
+      // both single-flight and the two-minute automatic anti-spam window.
+      refreshStates = await maybeAutoSyncStrength(ctx, refreshStates);
+      const strengthSyncTaskId = refreshStates.strength.status === "running" ? refreshStates.strength.taskId : null;
       // Independent per-source loads (H-SOURCE-001): each snapshot is read
       // and validated on its own, so a missing or corrupt health snapshot
       // can no longer swallow a valid strength snapshot (or vice versa),
@@ -3930,14 +4235,8 @@ export const Actions = {
       const healthLoad = await loadHealthSnapshot(ctx);
       const strengthLoad = await loadStrengthSnapshot(ctx);
       const strength = effectiveStrength(healthLoad, strengthLoad);
-      // Strength data is local to a sibling artifact and changes as soon
-      // as the user logs a set there; every owner open kicks off (or
-      // reuses) a background re-sync — on every path, including when the
-      // health snapshot is missing or corrupt — and hands its task id to
-      // the client, which polls it to completion and repaints.
-      const strengthSyncTaskId = await maybeAutoSyncStrength(ctx);
       const logs = await loadRecentLogs(ctx);
-      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs);
+      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs, refreshStates);
       const unifiedTimeline = buildUnifiedTimeline(healthLoad.snapshot, strength);
       // H4.4: the owner's status periods load on every owner path —
       // they are the owner's own declarations, independent of either
@@ -3946,8 +4245,10 @@ export const Actions = {
       if (healthLoad.state !== "ok" || !healthLoad.snapshot) {
         // Never fabricate a health snapshot: snapshot and readiness stay
         // null, while the strength side is returned exactly as it loaded.
+        // The status periods still list (management stays available)
+        // but with no readiness date nothing is suppressed or marked.
         const behaviorImpact = await loadBehaviorImpact(ctx, null, null, []);
-        return { forbidden: false, snapshot: null, acwr: buildAcwr(strength, null), behaviorImpact, sleepDebt: null, sleepTraining: null, statusMode: buildStatusModeView(statusPeriods, null, null, null), monthReview: null, trendRanges: null, readinessAdvice: null, readiness: null, readinessHistory: [], strengthSyncTaskId, dataStatus, unifiedTimeline, healthState: healthLoad.state, strengthState: strengthLoad.state, strength, focusFeedback: { current: null, previous: null, readFailed: false } };
+        return { forbidden: false, snapshot: null, acwr: buildAcwr(strength, null), behaviorImpact, sleepDebt: null, sleepTraining: null, monthReview: null, trendRanges: null, statusMode: buildStatusModeView(statusPeriods, null, null, null), readiness: null, readinessAdvice: null, readinessHistory: [], strengthSyncTaskId, dataStatus, unifiedTimeline, healthState: healthLoad.state, strengthState: strengthLoad.state, strength, focusFeedback: { current: null, previous: null, readFailed: false } };
       }
       const health = healthLoad.snapshot;
       // Merge for the combined views: a valid standalone strength snapshot
@@ -4027,18 +4328,23 @@ export const Actions = {
       // and the readiness archive. Computed here, rendered only —
       // display-only, it never modifies a training plan or record.
       const sleepTraining = await loadSleepTrainingCorrelation(ctx, snapshot);
+      // H4.5: the monthly review of the previous complete month
+      // against the long-term baselines, over the same loaded
+      // snapshot and the same stored status periods (status dates
+      // are excluded from the month means and the baselines alike).
+      // Computed here, rendered only.
+      const monthReview = buildMonthReview(snapshot, readinessDate, statusPeriods);
+      // H2.3: both trend windows (7 / 30 days ending at dataDate)
+      // with their series and date marks, computed over the same
+      // merged snapshot and the readiness archive. Computed here,
+      // rendered only — the client switches windows without ever
+      // recomputing a series, a baseline, or a mark.
+      const trendRanges = await buildTrendRanges(ctx, snapshot, readinessDate, statusPeriods);
       // H4.4: the status-mode view for this readiness date. The marks
       // window reaches 41 days back — far enough to cover the 30-day
       // daily history, the 14-day unified timeline, the 7-day trend
       // charts, and every week-review window ending at dataDate.
       const statusMode = buildStatusModeView(statusPeriods, readinessDate, shiftDate(readinessDate, -41), readinessDate);
-      // H4.5: the month review for the previous complete calendar
-      // month (additive). Key order is statusMode, monthReview,
-      // readinessHistory — validate-month-review.mjs pins it, and
-      // validate-sleep-debt.mjs's exact-string pin follows the same
-      // live order (H4.4 precedent).
-      const monthReview = buildMonthReview(snapshot, readinessDate, statusPeriods);
-      const trendRanges = await buildTrendRanges(ctx, snapshot, readinessDate, statusPeriods);
       // H2.1: today's training advice is a pure derivation over the
       // readiness result exactly as displayed (post-suppression):
       // the pure module maps the readiness status to one of the four
@@ -4054,7 +4360,7 @@ export const Actions = {
         components: readiness.components,
         suppressed: readinessSuppressed,
       });
-      return { forbidden: false, snapshot, acwr: buildAcwr(snapshot.strengthTraining, snapshot.dataDate), behaviorImpact, sleepDebt, statusMode, monthReview, readinessHistory, readiness, readinessAdvice, strengthSyncTaskId, dataStatus, unifiedTimeline, healthState: healthLoad.state, strengthState: strengthLoad.state, strength, focusFeedback, trendRanges, sleepTraining };
+      return { forbidden: false, snapshot, acwr: buildAcwr(snapshot.strengthTraining, snapshot.dataDate), behaviorImpact, sleepDebt, readiness, readinessAdvice, statusMode, monthReview, readinessHistory, strengthSyncTaskId, dataStatus, unifiedTimeline, healthState: healthLoad.state, strengthState: strengthLoad.state, strength, focusFeedback, trendRanges, sleepTraining };
     },
   }),
 
@@ -4489,68 +4795,97 @@ export const Actions = {
   }),
 
   saveHealthSnapshot: defineAction({
-    description: "保存同步任务回传的 Apple 健康快照（所有者或内部同步通道）。",
-    request: snapshotSchema, response: saveSnapshotResponse,
+    description: "保存同步任务回传的 Apple 健康快照并结算其逐源刷新尝试（所有者或内部同步通道）。",
+    request: saveHealthSnapshotRequest, response: saveSnapshotResponse,
     async handler(ctx, args): Promise<z.infer<typeof saveSnapshotResponse>> {
       // expectsAction callback for this artifact's own sync tasks (see
-      // isOwnerOrSyncChannel): the task return channel carries no viewer.
+      // isOwnerOrSyncChannel): the approved task return channel may carry
+      // no viewer, while a present non-owner is still rejected.
       if (!isOwnerOrSyncChannel(ctx)) return { ok: false, forbidden: true, outcome: "forbidden" };
-      let nextSnapshot = args;
-      if (args.strengthTraining.updatedAt === null && args.strengthTraining.workouts.length === 0) {
+      const { refreshAttemptId, ...snapshot } = args;
+      const state = await loadRefreshState(ctx, "health");
+      const disposition = refreshCallbackDisposition(state, refreshAttemptId);
+      if (disposition === "duplicate") return { ok: true, forbidden: false, outcome: "duplicate" };
+      if (disposition === "ignored") return { ok: true, forbidden: false, outcome: "ignored" };
+      let nextSnapshot: Snapshot = snapshot;
+      if (snapshot.strengthTraining.updatedAt === null && snapshot.strengthTraining.workouts.length === 0) {
         const db = ctx.db<typeof schema>();
         const rows = await db.select({ payload: schema.healthSnapshot.payload }).from(schema.healthSnapshot).where(eq(schema.healthSnapshot.id, 1)).limit(1);
         const first = rows[0];
         if (first) {
           try {
             const stored = normalizeStoredSnapshot(JSON.parse(first.payload));
-            if (stored) nextSnapshot = { ...args, strengthTraining: stored.strengthTraining };
+            if (stored) nextSnapshot = { ...snapshot, strengthTraining: stored.strengthTraining };
           } catch {
             // A malformed prior snapshot should not block a valid HealthKit refresh.
           }
         }
       }
       const outcome = await persistSnapshot(ctx, nextSnapshot);
+      if (disposition === "apply" && refreshAttemptId) {
+        await finishRefreshCallback(ctx, "health", refreshAttemptId, outcome);
+      }
       return { ok: true, forbidden: false, outcome };
     },
   }),
 
   saveStrengthTrainingSnapshot: defineAction({
-    description: "保存同步任务回传的力量训练快照（所有者或内部同步通道）。",
-    request: strengthTrainingSchema, response: saveSnapshotResponse,
+    description: "保存同步任务回传的力量训练快照并结算其逐源刷新尝试（所有者或内部同步通道）。",
+    request: saveStrengthTrainingSnapshotRequest, response: saveSnapshotResponse,
     async handler(ctx, args): Promise<z.infer<typeof saveSnapshotResponse>> {
       // expectsAction callback for this artifact's own sync tasks (see
-      // isOwnerOrSyncChannel): the task return channel carries no viewer.
+      // isOwnerOrSyncChannel): the approved task return channel may carry
+      // no viewer, while a present non-owner is still rejected.
       if (!isOwnerOrSyncChannel(ctx)) return { ok: false, forbidden: true, outcome: "forbidden" };
-      const outcome = await persistStrengthSnapshot(ctx, args);
+      const { refreshAttemptId, ...strength } = args;
+      const state = await loadRefreshState(ctx, "strength");
+      const disposition = refreshCallbackDisposition(state, refreshAttemptId);
+      if (disposition === "duplicate") return { ok: true, forbidden: false, outcome: "duplicate" };
+      if (disposition === "ignored") return { ok: true, forbidden: false, outcome: "ignored" };
+      const outcome = await persistStrengthSnapshot(ctx, strength);
+      if (disposition === "apply" && refreshAttemptId) {
+        await finishRefreshCallback(ctx, "strength", refreshAttemptId, outcome);
+      }
       return { ok: true, forbidden: false, outcome };
     },
   }),
 
-  refreshStrengthTraining: defineAction({
-    description: "启动一次从训练记录同步力量训练数据的任务（仅所有者）。",
+  refreshHealth: defineAction({
+    description: "启动或复用一次 Apple 健康同步任务，并返回两个来源的持久刷新状态（仅所有者）。",
     request: z.object({}),
     response: refreshResponse,
     async handler(ctx): Promise<z.infer<typeof refreshResponse>> {
-      if (!isOwner(ctx)) return { forbidden: true, accepted: false, taskId: null, strengthTaskId: null, message: "训练数据仅所有者可同步" };
-      // No dedupeKey and allowParallel: an explicit tap must always start a
-      // fresh read of 训练记录, never be folded into an earlier task.
-      const task = await ctx.agent.spawnTask(STRENGTH_SYNC_PROMPT, { expectsAction: "saveStrengthTrainingSnapshot", allowParallel: true });
-      if (!task.ok) return { forbidden: false, accepted: false, taskId: null, strengthTaskId: null, message: "训练同步任务暂时无法启动" };
-      return { forbidden: false, accepted: true, taskId: task.taskId, strengthTaskId: task.taskId, message: "已开始同步训练记录" };
+      if (!isOwner(ctx)) return forbiddenRefreshResponse("健康数据仅所有者可同步");
+      await reconcileRefreshStates(ctx);
+      const result = await startHealthRefresh(ctx);
+      return refreshResponseFromStates(ctx, result.accepted, refreshStartMessage("health", result), "health");
+    },
+  }),
+
+  refreshStrengthTraining: defineAction({
+    description: "启动或复用一次从训练记录同步力量训练数据的任务，并返回两个来源的持久刷新状态（仅所有者）。",
+    request: z.object({}),
+    response: refreshResponse,
+    async handler(ctx): Promise<z.infer<typeof refreshResponse>> {
+      if (!isOwner(ctx)) return forbiddenRefreshResponse("训练数据仅所有者可同步");
+      await reconcileRefreshStates(ctx);
+      const result = await startStrengthRefresh(ctx);
+      return refreshResponseFromStates(ctx, result.accepted, refreshStartMessage("strength", result), "strength");
     },
   }),
 
   getRefreshStatus: defineAction({
-    description: "查询一次同步任务的状态与回传契约是否满足（仅所有者）。",
+    description: "核对持久刷新尝试后查询一次同步任务的状态与回传契约是否满足（仅所有者）。",
     request: z.object({ taskId: z.string().min(1) }),
     response: refreshStatusResponse,
     async handler(ctx, args): Promise<z.infer<typeof refreshStatusResponse>> {
       if (!isOwner(ctx)) return { forbidden: true, status: "unknown", contractSatisfied: false };
+      // Compatibility read for a task handle. Durable per-source state is
+      // reconciled first and remains the client's authority; this action
+      // no longer writes a duplicate failure log on every poll.
+      await reconcileRefreshStates(ctx);
       try {
         const result = await ctx.agent.status(args.taskId);
-        if (result.status === "failed" || (result.status === "completed" && result.returnContractStatus !== "satisfied")) {
-          await recordSyncLog(ctx, { source: "system", status: "failed", itemCount: 0, note: `同步任务未完成 · 状态 ${result.status} · 契约 ${result.returnContractStatus ?? "unknown"} · ${args.taskId.slice(0, 8)}`, sourceUpdatedAt: null });
-        }
         return { forbidden: false, status: result.status, contractSatisfied: result.returnContractStatus === "satisfied" };
       } catch {
         return { forbidden: false, status: "unknown", contractSatisfied: false };
@@ -4583,11 +4918,12 @@ export const Actions = {
       // only the health snapshot and strength checks only the strength
       // snapshot, so a missing or corrupt health snapshot no longer skips
       // the strength checks, the failure scan, or the timeline overlap.
+      const refreshStates = await reconcileRefreshStates(ctx);
       const healthLoad = await loadHealthSnapshot(ctx);
       const strengthLoad = await loadStrengthSnapshot(ctx);
       const strength = effectiveStrength(healthLoad, strengthLoad);
       const logs = await loadRecentLogs(ctx);
-      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs);
+      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs, refreshStates);
       const timeline = buildUnifiedTimeline(healthLoad.snapshot, strength);
       const checks: z.infer<typeof diagnosticsResponse>["checks"] = [];
       if (healthLoad.state === "ok" && healthLoad.snapshot) {
@@ -4635,25 +4971,27 @@ export const Actions = {
   }),
 
   refreshHealthData: defineAction({
-    description: "启动 Apple 健康与训练记录的整体同步刷新（所有者或每日计划通道）。",
+    description: "独立启动或复用 Apple 健康与训练记录同步，并返回两个来源的持久刷新状态（所有者或每日计划通道）。",
     request: z.object({}),
     response: refreshResponse,
     async handler(ctx): Promise<z.infer<typeof refreshResponse>> {
       // Entry point for both the owner's 全部同步 button and the artifact's
-      // own daily schedule, which invokes this action with no browser
-      // viewer (see isOwnerOrSyncChannel). A present non-owner viewer is
-      // still rejected.
-      if (!isOwnerOrSyncChannel(ctx)) return { forbidden: true, accepted: false, taskId: null, strengthTaskId: null, message: "健康数据仅所有者可同步" };
-      const healthTask = await ctx.agent.spawnTask(
-        `Refresh the user's Apple HealthKit dashboard with real data. Use America/Los_Angeles as the health calendar timezone and determine the latest complete calendar day (normally yesterday). Every health-cli command must include --provider healthkit. Query daily metrics for the 30 completed days ending on the latest complete day with fields body_mass_average,step_count,active_energy_burned_kcal,resting_hr_average_bpm,heart_rate_variability_ms,respiratory_rate_average,hr_average_bpm,hr_max_bpm,apple_exercise_time_sum,distance_swimming_sum,distance_walking_running_meters,flights_climbed_sum,basal_energy_burned_kcal. Query the current partial day separately for the morning reference. Query workout sessions over the same 30-day window with fields id,start_datetime,end_datetime,timezone,workout_type,distance_meters,hr_average_bpm,hr_max_bpm,energy_burned_kcal,active_duration_sec,swimming_stroke_count,lap_count,lap_length_meters,segments. Set every historyWorkouts.maxHr from hr_max_bpm (null when the source omits it). For swimming workouts (workout_type swimming) also build swimDetail from the workout record itself: totalStrokes = swimming_stroke_count, lapCount = lap_count, lapLengthMeters = lap_length_meters (each null when the source omits it), and segments = the per-lap detail parsed from the record's segments JSON string: keep ONLY entries whose segment_type is "lap" (the aggregate entries whose segment_type is "segment" overlap whole laps and must never be included — they would double-count distance and strokes), sorted by segment_index, each mapped to { durationSeconds: active_duration_secs, strokes: swimming_stroke_count (null when absent), averageHr: hr_average_bpm (null when absent) }. Preserve the source's per-lap values verbatim — do not round, do not fill a missing lap value from neighbouring laps or from the session totals, and when the segments string is absent or unparseable set segments to null rather than reconstructing laps from totals. For non-swimming workouts set swimDetail to null. Query sleep sessions covering the latest 15 calendar days and retain the latest 14 sessions. For every sleep session, preserve coreHours, deepHours, remHours, and awakeMinutes. Calculate actual sleep duration strictly as core + deep + REM; awake time is never part of actual sleep. Set every historySleeps.totalHours and the main sleep.inBedHours display value to that actual-sleep sum. Calculate sleep efficiency as actual sleep duration divided by time in bed, where time in bed is end_datetime minus start_datetime; do not use a sleep-stage duration as the denominator. Build trends from the final seven completed daily rows. Build the main daily snapshot from the latest completed metrics day. Define the readiness date from the current partial day's local date. For the main sleep and every one of its fields (bedtime, wakeTime, inBedHours, coreHours, deepHours, remHours, awakeMinutes, efficiency, quality, awakenings), select the completed sleep session whose end_datetime local date equals that readiness date; only if that morning's session has not ended or has not synced may you fall back to the most recent earlier completed sleep session. Set each historySleeps.date to the local calendar date of end_datetime. Preserve absent fields as null and set coverageIncomplete=true if any relevant query reports coverage.complete=false. For display-only step baseline/range fields, use exactly this rule: consider only complete days with step data; when there are at least 14 such completed days, compute the mean and standard deviation of step_count over the prior 14 completed days and set baseline = mean (when all 14 days are zero, baseline = 0 — that is a valid baseline, not missing data), usualMin = max(0, mean − standard deviation) (clamped at 0), and usualMax = mean + standard deviation (when all 14 days are zero, usualMax = 0); when fewer than 14 completed days are available or step data is absent, set baseline, usualMin, and usualMax all to null — never substitute any fixed or typical value. For display-only resting-HR and HRV baseline/range fields, derive mean and mean ± standard deviation from the prior 14 completed days when available; the server independently computes readiness from raw history. Status must be one of 正常, 偏低, 偏高, 数据缺失; missing is based on absent fields, not inferred as an anomaly. Include respiratoryRate on the main day and respiratoryRate on every historyDaily row, preserving absent values as null. Convert walking distance to km, workout duration seconds to minutes, and sleep stages to hours; display bedtime/wake as HH:mm. historyDaily must map the source fields to steps, activeKcal, exerciseMinutes, restingHr, hrvMs, respiratoryRate, weightKg, swimMeters, hrMax. hrMax is the day's hr_max_bpm (the highest heart rate observed that day); preserve it as null when the field is absent — never substitute an average or an estimate, because the load score takes the maximum hrMax over the stored window as HRmax. For historySleeps preserve awakenings and efficiency when present, otherwise null. historyWorkouts and historySleeps must contain only source-backed values, sorted ascending by date. Version contract: BEFORE you run any health-cli query, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt in ISO 8601 — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. Cap historyDaily at 35, historyWorkouts at 100, and historySleeps at 14. The workout note must refer only to Apple Watch workout sessions. Set strengthTraining to its empty default with updatedAt null; the save action preserves the separately synchronized training-record data. Call the expected save action exactly once with the completed HealthKit snapshot.`,
-        { expectsAction: "saveHealthSnapshot", allowParallel: true },
+      // own daily schedule under the approved L0.1 sync-channel exception
+      // (see isOwnerOrSyncChannel). A present non-owner viewer is still
+      // rejected. Each source claims and spawns independently, so one
+      // running or failed source never prevents the other from starting.
+      if (!isOwnerOrSyncChannel(ctx)) return forbiddenRefreshResponse("健康数据仅所有者可同步");
+      await reconcileRefreshStates(ctx);
+      const [health, strength] = await Promise.all([
+        startHealthRefresh(ctx),
+        startStrengthRefresh(ctx),
+      ]);
+      return refreshResponseFromStates(
+        ctx,
+        health.accepted || strength.accepted,
+        `${refreshStartMessage("health", health)}；${refreshStartMessage("strength", strength)}`,
+        "health",
       );
-      const strengthTask = await ctx.agent.spawnTask(STRENGTH_SYNC_PROMPT, { expectsAction: "saveStrengthTrainingSnapshot", allowParallel: true });
-      if (!healthTask.ok && !strengthTask.ok) return { forbidden: false, accepted: false, taskId: null, strengthTaskId: null, message: "刷新任务暂时无法启动" };
-      const taskId = healthTask.ok ? healthTask.taskId : strengthTask.ok ? strengthTask.taskId : null;
-      const strengthTaskId = strengthTask.ok ? strengthTask.taskId : null;
-      const message = healthTask.ok && strengthTask.ok ? "已开始同步 Apple 健康和训练记录" : healthTask.ok ? "已开始同步 Apple 健康；训练记录稍后再试" : "已开始同步训练记录；Apple 健康稍后再试";
-      return { forbidden: false, accepted: true, taskId, strengthTaskId, message };
     },
   }),
 } satisfies ActionsModule;

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
+import { SafeAreaTopScrim, setFailureNoticeText } from "@hatch/space-sdk/client";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import {
 Area,
 AreaChart,
@@ -20,13 +22,21 @@ YAxis,
 } from "recharts";
 import { api, type ApiResponse } from "./api";
 
+const FIELDS = actionFields<typeof Actions>();
+
+// Mutations without a local onError use the SDK notice; keep that
+// notice in the page's language instead of exposing an English SDK
+// default. Local handlers below still show their more specific text.
+setFailureNoticeText(() => "操作失败，请稍后再试；已填写的内容还在。");
+
 type DashboardResponse = ApiResponse<typeof api, "getDashboard">;
 type Snapshot = NonNullable<DashboardResponse["snapshot"]>;
 type Readiness = NonNullable<DashboardResponse["readiness"]>;
-type TrendPoint = Snapshot["trends"][number];
 type Daily = Snapshot["historyDaily"][number];
 type StrengthWorkout = Snapshot["strengthTraining"]["workouts"][number];
 type DataStatus = NonNullable<DashboardResponse["dataStatus"]>;
+type SourceStatus = DataStatus["health"];
+type RefreshState = SourceStatus["refresh"];
 type UnifiedDay = DashboardResponse["unifiedTimeline"][number];
 type StrengthTraining = NonNullable<DashboardResponse["strength"]>;
 type ReadinessHistoryPoint = DashboardResponse["readinessHistory"][number];
@@ -36,9 +46,13 @@ type BehaviorImpactItem = BehaviorImpact["items"][number];
 type SleepDebt = DashboardResponse["sleepDebt"];
 type SleepTraining = DashboardResponse["sleepTraining"];
 type SleepTrainingGroup = NonNullable<NonNullable<SleepTraining>["goodGroup"]>;
-type StatusModeData = DashboardResponse["statusMode"];
 type MonthReview = DashboardResponse["monthReview"];
 type MonthReviewMetric = NonNullable<MonthReview>["metrics"][number];
+type TrendRanges = DashboardResponse["trendRanges"];
+type TrendWindowData = NonNullable<TrendRanges>["windows"][number];
+type TrendMetricKey = TrendWindowData["metrics"][number]["key"];
+type BehaviorTag = BehaviorImpact["todayTags"][number];
+type StatusModeData = DashboardResponse["statusMode"];
 type ReadinessAdvice = NonNullable<DashboardResponse["readinessAdvice"]>;
 type StatusPeriodView = StatusModeData["periods"][number];
 type StatusMarkMap = Map<string, { mode: StatusPeriodView["mode"]; symbol: string }>;
@@ -53,7 +67,6 @@ const STATUS_MODE_OPTIONS: Array<StatusPeriodView["mode"]> = ["生病", "受伤"
 function statusMarkMap(statusMode: StatusModeData): StatusMarkMap {
   return new Map(statusMode.marks.map((mark) => [mark.date, { mode: mark.mode, symbol: mark.symbol }]));
 }
-type BehaviorTag = BehaviorImpact["todayTags"][number];
 
 // H4.1 preset behaviour tags for the morning check-in multi-select.
 // This list mirrors the server's preset set (server/src/behavior-impact.ts
@@ -186,6 +199,45 @@ function updatedLabel(value: string): string {
   return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
+// L1/H0.4 presentation of the server's durable refresh state. Status
+// always carries a symbol and words, never color alone. Data date,
+// last successful sync, and this attempt are separate clocks and are
+// labelled separately every time; a historical source with no attempt
+// row says 未记录 instead of borrowing the snapshot timestamp.
+export function refreshStatusSymbol(status: RefreshState["status"]): string {
+  if (status === "running") return "●";
+  if (status === "success") return "✓";
+  if (status === "error") return "✕";
+  return "○";
+}
+
+export function refreshStatusLabel(status: RefreshState["status"]): string {
+  if (status === "running") return "同步中";
+  if (status === "success") return "同步成功";
+  if (status === "error") return "同步失败，可重试";
+  return "尚无刷新记录";
+}
+
+export function persistentRefreshLine(row: SourceStatus): string {
+  const time = (value: string | null): string => {
+    if (!value) return "未记录";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+  };
+  const symbol = row.refresh.status === "running" ? "●" : row.refresh.status === "success" ? "✓" : row.refresh.status === "error" ? "✕" : "○";
+  const label = row.refresh.status === "running" ? "同步中" : row.refresh.status === "success" ? "同步成功" : row.refresh.status === "error" ? "同步失败，可重试" : "尚无刷新记录";
+  const outcome = row.refresh.error ?? row.refresh.result;
+  return `${symbol} ${label} · 数据日期 ${row.dataDate ?? "暂无"} · 最后成功同步 ${time(row.refresh.lastSuccessAt)} · 本次尝试 ${time(row.refresh.lastAttemptAt)}${row.staleNote ? ` · ${row.staleNote}` : ""}${outcome ? ` · ${outcome}` : ""}`;
+}
+
+// The only client polling rule: refetch the dashboard while the
+// durable state itself says a source is running, and stop as soon as
+// a returned state is terminal. No elapsed-time branch can declare a
+// sync complete, failed, or timed out; the server owns those states.
+export function refreshPollingInterval(dataStatus: DataStatus | null | undefined): number | false {
+  return dataStatus && (dataStatus.health.refresh.status === "running" || dataStatus.strength.refresh.status === "running") ? 4_000 : false;
+}
+
 function numberLabel(value: number | null, digits = 0): string {
   if (value === null) return "—";
   return value.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -219,31 +271,127 @@ function Kpi({ label, value, unit, detail, status, anchorLabel, anchorTargetId }
   );
 }
 
-function MetricBars({ title, unit, points, getValue, baseline, formatValue, marks }: {
-  title: string; unit: string; points: TrendPoint[]; getValue: (point: TrendPoint) => number | null; baseline: number | null; formatValue: (value: number) => string; marks?: StatusMarkMap;
+// H2.3: the trend bar chart renders SERVER-computed series points
+// only (getDashboard.trendRanges) — it never slices, baselines, or
+// marks anything itself. `annotations` carries the server's per-date
+// mark lines for this chart (symbol + short text: ✦ 训练 / ○ 缺失 /
+// ▲ 偏高 / ▼ 偏低), rendered under the bar next to the H4.4 status
+// mark; the full mark wording with numbers lives in the 日期标记明细
+// list below the charts. `dense` is the 30-day form: narrower bars,
+// no per-bar value labels (values stay in each bar's aria-label and
+// in the 每日明细 charts), sparse date labels, symbols-only marks.
+function MetricBars<TPoint extends { date: string }>({ title, unit, points, getValue, baseline, formatValue, marks, annotations, dense }: {
+  title: string; unit: string; points: TPoint[]; getValue: (point: TPoint) => number | null; baseline: number | null; formatValue: (value: number) => string; marks?: StatusMarkMap; annotations?: Map<string, string[]>; dense?: boolean;
 }) {
   const values = points.map(getValue).filter((value): value is number => value !== null);
   const max = Math.max(...values, ...(baseline === null ? [] : [baseline]), 1);
-  const hasMarks = marks !== undefined && points.some((point) => marks.has(point.date));
+  const hasMarks = points.some((point) => marks?.has(point.date) || (annotations?.get(point.date)?.length ?? 0) > 0);
   return (
-    <section className="trend-block" aria-label={`${title}近7天趋势`}>
+    <section className="trend-block" aria-label={`${title}趋势`}>
       <div className="section-line"><h3>{title}</h3><span>{baseline === null ? "基线 数据不足" : `基线 ${formatValue(baseline)} ${unit}`}</span></div>
-      <div className={`bar-chart${hasMarks ? " bar-chart-status" : ""}`}>
-        {points.map((point) => {
+      <div className={`bar-chart${hasMarks ? " bar-chart-status" : ""}${dense ? " bar-chart-dense" : ""}`}>
+        {points.map((point, index) => {
           const value = getValue(point);
           const height = value === null ? 12 : Math.max(12, Math.round((value / max) * 92));
           const mark = marks?.get(point.date);
+          const notes = annotations?.get(point.date) ?? [];
+          const showDate = !dense || index === 0 || index === points.length - 1 || (index + 1) % 5 === 0;
+          const ariaMarks = [mark ? `状态期 ${mark.mode}` : null, ...notes].filter((line): line is string => line !== null).join("，");
           return (
             <div className="bar-column" key={`${title}-${point.date}`}>
-              <span className={`bar-value ${value === null ? "missing-text" : ""}`}>{value === null ? "缺失" : formatValue(value)}</span>
-              <div className={`bar ${value === null ? "bar-missing" : ""}`} style={{ height: `${height}px` }} aria-label={`${dateLabel(point.date)} ${value === null ? "缺失" : `${formatValue(value)} ${unit}`}${mark ? `，状态期 ${mark.mode}` : ""}`} />
-              <span className="bar-date">{dateLabel(point.date)}</span>
-              {mark ? <span className="bar-status"><span aria-hidden="true">{mark.symbol}</span> {mark.mode}</span> : null}
+              <span className={`bar-value ${value === null ? "missing-text" : ""}`}>{dense ? "" : value === null ? "缺失" : formatValue(value)}</span>
+              <div className={`bar ${value === null ? "bar-missing" : ""}`} style={{ height: `${height}px` }} aria-label={`${dateLabel(point.date)} ${value === null ? "缺失" : `${formatValue(value)} ${unit}`}${ariaMarks ? `，${ariaMarks}` : ""}`} />
+              <span className="bar-date">{showDate ? dateLabel(point.date) : ""}</span>
+              {mark || notes.length ? (
+                <span className="bar-status">
+                  {mark ? <span className="bar-mark-line"><span aria-hidden="true">{mark.symbol}</span>{dense ? null : ` ${mark.mode}`}</span> : null}
+                  {notes.map((note) => <span className="bar-mark-line" key={note}>{dense ? note.split(" ")[0] : note}</span>)}
+                </span>
+              ) : null}
             </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+// H2.3: per-date annotation lines for one trend chart, formatted
+// from the server's window result — day-level marks （训练日 / 缺失）
+// on every chart, plus this metric's own deviation marks when a
+// metric key is given (readiness passes none: it has no deviation
+// caliber). Pure formatting of server data; no date is judged here.
+function trendAnnotationMap(win: TrendWindowData, metricKey: TrendMetricKey | null): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const push = (date: string, line: string) => {
+    const lines = map.get(date);
+    if (lines) lines.push(line);
+    else map.set(date, [line]);
+  };
+  for (const date of win.missingDates) push(date, "○ 缺失");
+  for (const day of win.trainingDays) push(day.date, "✦ 训练");
+  if (metricKey !== null) {
+    for (const deviation of win.deviations) {
+      if (deviation.metric === metricKey) push(deviation.date, `${deviation.symbol} ${deviation.word}`);
+    }
+  }
+  return map;
+}
+
+function trendFormatValue(digits: number): (value: number) => string {
+  return (value: number) => value.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function trendSignedValue(value: number, digits: number): string {
+  return `${value > 0 ? "+" : ""}${trendFormatValue(digits)(value)}`;
+}
+
+// H2.3: the marked dates of the selected window, enumerated with
+// symbol + text + numbers — the full-text form of the marks the
+// charts show as symbols, so no meaning rides on the chart alone.
+function TrendMarksSummary({ win }: { win: TrendWindowData }) {
+  if (!win.missingSegments.length && !win.trainingDays.length && !win.deviations.length) return null;
+  return (
+    <div className="trend-marks trend-wide" aria-label={`日期标记明细，近 ${win.days} 天`}>
+      <h3>日期标记明细（近 {win.days} 天）</h3>
+      <ul className="trend-marks-list">
+        {win.missingSegments.map((segment) => (
+          <li key={`missing-${segment.startDate}`}>
+            <span aria-hidden="true">○</span>
+            <span>缺失段 {dateLabel(segment.startDate)}{segment.days > 1 ? `–${dateLabel(segment.endDate)}` : ""} · 共 {segment.days} 天 · 无有效数据，只标记缺口，不作结论</span>
+          </li>
+        ))}
+        {win.trainingDays.map((day) => (
+          <li key={`training-${day.date}`}>
+            <span aria-hidden="true">✦</span>
+            <span>训练日 {dateLabel(day.date)} · {day.strength && day.hkWorkout ? "力量训练＋运动记录" : day.strength ? "力量训练（训练记录）" : "运动记录（Apple 健康）"}</span>
+          </li>
+        ))}
+        {win.deviations.map((deviation) => (
+          <li key={`deviation-${deviation.date}-${deviation.metric}`}>
+            <span aria-hidden="true">{deviation.symbol}</span>
+            <span>{dateLabel(deviation.date)} {deviation.label} {deviation.word} · 当日 {trendFormatValue(deviation.digits)(deviation.value)} {deviation.unit}，基线 {trendFormatValue(deviation.digits)(deviation.baseline)} {deviation.unit}，差 {trendSignedValue(deviation.offset, deviation.digits)} {deviation.unit}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// H2.3: the public legend — the three mark kinds, their exact
+//判定口径 (baseline caliber + practical-difference thresholds),
+// and the window rule, printed next to the charts they describe.
+function TrendLegend() {
+  return (
+    <div className="trend-legend trend-wide" aria-label="趋势标记图例与判定口径">
+      <h3>标记图例与判定口径</h3>
+      <ul>
+        <li><span aria-hidden="true">○</span> 缺失段：窗口内连续多日四项指标（HRV、静息心率、睡眠、步数）均无有效值的区间，只标记数据缺口，不作结论；状态期日期不算缺失段，另有状态标记。</li>
+        <li><span aria-hidden="true">✦</span> 训练日：当天有已同步的训练记录——训练记录里的力量训练，或 Apple 健康里的运动记录。</li>
+        <li><span aria-hidden="true">▲</span> 偏高 / <span aria-hidden="true">▼</span> 偏低：当日值与个人长期基线之差达到实用差异阈值才标记，未达阈值的单日波动不标记。基线口径：HRV、静息心率、步数取窗口结束前 28 天内有效日的中位数（有效日 ≥ 14 天才判定，不足则不标）；睡眠取最近 ≤14 晚主睡眠均值（≥ 8 晚才判定）。阈值：HRV ±10%、静息心率 ±3 bpm、睡眠 ±30 分钟、步数 ±20%（相对基线）。</li>
+        <li>数据窗口：7 天 / 30 天窗口都以最新完整日结尾；历史不足时只展示已有天数并标注「仅 X 天数据」，缺失值保留为空缺，不以 0 填充。状态期标记（符号＋状态名）可与上述标记叠加显示；状态日期不作偏离判定，也不进入基线。</li>
+      </ul>
+    </div>
   );
 }
 
@@ -310,7 +458,9 @@ export function refreshPhaseLabel(input: {
 }
 
 // ---------------------------------------------------------------------------
-// H-FRESH-001 · PHASE-1: per-attempt × per-source sync stage machine.
+// H-FRESH-001 · PHASE-1 pure read-back machine, retained for its
+// standalone validator. L1/H0.4 supersedes it as the page authority:
+// rendered status and polling now come only from durable server state.
 // The legacy refreshPhaseLabel above could claim "已保存新版本" from a
 // task's completion alone, shared one line across both sources, and
 // let the newer source's timestamp speak for both. This machine is
@@ -542,73 +692,6 @@ export interface RefreshTaskSettleResult {
 // and feed no attempt.
 export type RefreshTaskMeta = Record<string, { attemptId: string; source: SyncAttemptSource }>;
 
-// Polls background sync tasks by their real lifecycle status instead of
-// guessing with a fixed timer: agent sync tasks routinely take longer than
-// the old 60-second blind poll, which is why finished syncs looked lost.
-// Stops when every task reaches a terminal state (or after 5 minutes) and
-// reports when a task ended without saving its snapshot.
-function useTaskPolling(onTasksSettled?: (results: RefreshTaskSettleResult[], taskMeta: RefreshTaskMeta) => void) {
-  const queryClient = useQueryClient();
-  const [taskIds, setTaskIds] = useState<string[]>([]);
-  const [failureNote, setFailureNote] = useState<string | null>(null);
-  const taskMetaRef = useRef<RefreshTaskMeta>({});
-  const settledCallbackRef = useRef(onTasksSettled);
-  settledCallbackRef.current = onTasksSettled;
-  const syncing = taskIds.length > 0;
-
-  useEffect(() => {
-    if (taskIds.length === 0) return;
-    let cancelled = false;
-    let lastResults: RefreshTaskSettleResult[] = taskIds.map((taskId) => ({ taskId, status: "unknown", contractSatisfied: false }));
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      void (async () => {
-        const results = await Promise.all(taskIds.map(async (taskId) => {
-          try {
-            return await api.getRefreshStatus({ taskId });
-          } catch {
-            return null;
-          }
-        }));
-        if (cancelled) return;
-        lastResults = taskIds.map((taskId, index) => {
-          const result = results[index] ?? null;
-          return { taskId, status: result ? result.status : "unknown", contractSatisfied: result ? result.contractSatisfied : false };
-        });
-        void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-        // Only completed/failed settle the poll. unknown/not_found mean the
-        // status endpoint cannot see the task yet — treating them as done
-        // would silently drop a sync that is still running.
-        const settled = results.every((result) => result !== null && (result.status === "completed" || result.status === "failed"));
-        if (settled) {
-          const failed = results.some((result) => result === null || result.status === "failed" || (result.status === "completed" && !result.contractSatisfied));
-          setFailureNote(failed ? "同步未完成，请再点一次同步" : null);
-          settledCallbackRef.current?.(lastResults, taskMetaRef.current);
-          setTaskIds([]);
-        } else if (Date.now() - startedAt > 5 * 60_000) {
-          setFailureNote("同步超时，请再点一次同步");
-          settledCallbackRef.current?.(lastResults, taskMetaRef.current);
-          setTaskIds([]);
-        }
-      })();
-    }, 4_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [queryClient, taskIds]);
-
-  const startPolling = (ids: Array<string | null>, taskMeta?: RefreshTaskMeta) => {
-    const next = ids.filter((id): id is string => id !== null);
-    if (next.length === 0) return;
-    taskMetaRef.current = taskMeta ?? {};
-    setFailureNote(null);
-    setTaskIds(next);
-  };
-
-  return { syncing, failureNote, startPolling };
-}
-
 type StrengthWeek = Snapshot["strengthTraining"]["weeklyTrend"][number];
 
 // A week is comparable only when its whole-week coverage is confirmed
@@ -756,19 +839,22 @@ export interface MuscleGroupStatus {
   // the per-set completed flags only, primary and secondary kept apart.
   primarySets7d: number;
   secondarySets7d: number;
-  // 7-day training volume (weight × reps) per role, aggregated over
-  // in-window completed sets carrying both weight and reps, converted
-  // to volumeUnit (an explicit muscleStatus parameter, default kg),
-  // primary and secondary kept apart. Null when the muscle has no
-  // measurable sets in that role within the window — never 0. Completed
-  // in-window sets missing weight or reps are counted in
-  // volumeUnmeasuredSets7d (capacity unknown); sets from workouts whose
-  // unit is neither lb nor kg are counted in volumeUnknownUnitSets7d
-  // and excluded from the sums. Per-muscle volumes are never summed
-  // across muscles as total-body volume: one exercise legitimately
-  // appears under several muscles.
+  // 7-day training capacity per role (H4.6 close-out, MUSCLE-MAP
+  // counting caliber): the window's completed sets carrying BOTH
+  // weight and reps, summed as weight × reps with every weight first
+  // converted into the target unit (lb → kg at 0.45359237; the target
+  // is muscleStatus's explicit volumeUnit parameter, default kg).
+  // Null when the role has NO measurable set in the window: capacity
+  // unknown, never a fabricated 0. The same set is attributed to every
+  // muscle its exercise maps to, so per-muscle capacities must never
+  // be added together as a whole-body total.
   primaryVolume7d: number | null;
   secondaryVolume7d: number | null;
+  // Completed in-window sets that could not enter the capacity sums,
+  // counted per muscle across both roles: missing weight or reps
+  // (volumeUnmeasuredSets7d), or carrying both but in a unit that is
+  // neither lb nor kg (volumeUnknownUnitSets7d) — counted apart and
+  // presented as such, never mixed into the sums and never read as 0.
   volumeUnmeasuredSets7d: number;
   volumeUnknownUnitSets7d: number;
   // Every snapshot source behind this muscle's facts (completed
@@ -782,9 +868,6 @@ export interface MuscleStatus {
   // completed set (mapped or not). False drives the honest empty state
   // instead of a table of zeros.
   hasCompletedTraining: boolean;
-  // The display unit every per-muscle 7-day volume was converted to
-  // (the explicit muscleStatus volumeUnit parameter, default kg).
-  volumeUnit: "lb" | "kg";
   groups: MuscleGroupStatus[];
   // Distinct exercise keys with completed sets in completed workouts
   // that MUSCLE-MAP v1 does not cover, sorted; never guessed into a
@@ -794,6 +877,9 @@ export interface MuscleStatus {
   seenKeyCount: number;
   windowStart: string;
   windowEnd: string;
+  // Target unit of the per-muscle 7-day capacity sums (muscleStatus's
+  // explicit parameter, default "kg").
+  volumeUnit: "lb" | "kg";
   // The same groups partitioned for display: trained inside the 7-day
   // window, trained earlier in the snapshot, and not seen in this
   // snapshot. The first two are ordered by last trained date descending
@@ -811,11 +897,12 @@ export interface MuscleStatus {
 // workouts with status "completed" count, and only sets whose completed
 // flag is set — an exercise with zero completed sets trained nothing and
 // sets no last date. Workouts dated after today are ignored entirely (a
-// future-dated record cannot be "days since"). volumeUnit is the display
-// unit every per-muscle 7-day volume is converted to (default kg).
-// Self-contained (own date math, own unit conversion, own map) so
-// validate-muscle-status.mjs can extract it by name and run it standalone
-// over synthetic fixtures.
+// future-dated record cannot be "days since"). The 7-day capacity sums
+// follow the MUSCLE-MAP counting caliber stated on MuscleGroupStatus:
+// units are unified into the explicit target unit before summing,
+// unmeasured and unknown-unit sets are counted apart, never as 0.
+// Self-contained (own date math, own map) so validate-muscle-status.mjs
+// can extract it by name and run it standalone over synthetic fixtures.
 export function muscleStatus(
   workouts: Array<Pick<StrengthWorkout, "id" | "date" | "status" | "unit" | "exercises">> | null | undefined,
   today: string,
@@ -829,14 +916,8 @@ export function muscleStatus(
   const dayDiff = (from: string, to: string): number =>
     Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86400000);
   const windowStart = shift(today, -6);
-  // Own unit conversion (self-contained for standalone extraction).
-  // lb→kg and kg→lb share the single 0.45359237 constant used
-  // dashboard-wide; volumes are rounded to one decimal at the end.
-  const toVolumeUnit = (volume: number, fromUnit: string): number =>
-    fromUnit === volumeUnit ? volume : fromUnit === "lb" ? volume * 0.45359237 : volume / 0.45359237;
-  const round1 = (x: number): number => Math.round(x * 10) / 10;
-  const stats = new Map<MuscleGroup, { lastDate: string | null; primarySets7d: number; secondarySets7d: number; primaryVolumeSum: number; primaryMeasured: number; secondaryVolumeSum: number; secondaryMeasured: number; volumeUnmeasuredSets7d: number; volumeUnknownUnitSets7d: number; sources: MuscleSource[] }>();
-  for (const muscle of MUSCLE_GROUPS) stats.set(muscle, { lastDate: null, primarySets7d: 0, secondarySets7d: 0, primaryVolumeSum: 0, primaryMeasured: 0, secondaryVolumeSum: 0, secondaryMeasured: 0, volumeUnmeasuredSets7d: 0, volumeUnknownUnitSets7d: 0, sources: [] });
+  const stats = new Map<MuscleGroup, { lastDate: string | null; primarySets7d: number; secondarySets7d: number; primaryVolume7d: number | null; secondaryVolume7d: number | null; volumeUnmeasuredSets7d: number; volumeUnknownUnitSets7d: number; sources: MuscleSource[] }>();
+  for (const muscle of MUSCLE_GROUPS) stats.set(muscle, { lastDate: null, primarySets7d: 0, secondarySets7d: 0, primaryVolume7d: null, secondaryVolume7d: null, volumeUnmeasuredSets7d: 0, volumeUnknownUnitSets7d: 0, sources: [] });
   const seenKeys = new Set<string>();
   const unmapped = new Set<string>();
   let hasCompletedTraining = false;
@@ -858,11 +939,29 @@ export function muscleStatus(
       // External load for this source, in the workout's own unit: only
       // completed sets carrying both weight and reps add load; a
       // completed set missing either is tallied as unmeasured instead.
+      // The per-muscle 7-day capacity uses the same measured sets, but
+      // with every weight converted into the target unit BEFORE
+      // summing (1 lb = 0.45359237 kg). A measured set whose unit is
+      // neither lb nor kg is counted apart as unknown-unit and never
+      // mixed into the sums; an unmeasured set never contributes a 0 —
+      // volumeMeasured stays false, so the role's capacity stays null
+      // (unknown) unless another set measures it.
       let load = 0;
       let unmeasuredSets = 0;
+      let volume = 0;
+      let volumeMeasured = false;
+      let unknownUnitSets = 0;
+      const unitKnown = workout.unit === "lb" || workout.unit === "kg";
       for (const set of completedList) {
         if (set.weight !== null && set.weight !== undefined && set.reps !== null && set.reps !== undefined) {
           load += set.weight * set.reps;
+          if (unitKnown) {
+            const rawVolume = set.weight * set.reps;
+            volume += workout.unit === volumeUnit ? rawVolume : workout.unit === "lb" ? rawVolume * 0.45359237 : rawVolume / 0.45359237;
+            volumeMeasured = true;
+          } else {
+            unknownUnitSets += 1;
+          }
         } else {
           unmeasuredSets += 1;
         }
@@ -878,42 +977,34 @@ export function muscleStatus(
         unmeasuredSets,
         inWindow,
       };
-      // Per-role 7-day volume accumulation for one muscle (H4.6 volume).
-      // Completed in-window sets carrying both weight and reps convert
-      // to volumeUnit; sets missing either stay counted as unmeasured
-      // (capacity unknown, never 0); sets from workouts whose unit is
-      // neither lb nor kg are counted as unknown-unit and excluded.
-      // Repeat attribution: the same set legitimately counts for every
-      // muscle the exercise maps to (primary and secondary tracked
-      // separately).
-      const accumulateVolume = (stat: { primaryVolumeSum: number; primaryMeasured: number; secondaryVolumeSum: number; secondaryMeasured: number; volumeUnmeasuredSets7d: number; volumeUnknownUnitSets7d: number }, role: "primary" | "secondary"): void => {
-        for (const set of completedList) {
-          const measured = set.weight !== null && set.weight !== undefined && set.reps !== null && set.reps !== undefined;
-          if (!measured) { stat.volumeUnmeasuredSets7d += 1; continue; }
-          if (workout.unit !== "lb" && workout.unit !== "kg") { stat.volumeUnknownUnitSets7d += 1; continue; }
-          const converted = toVolumeUnit(set.weight * set.reps, workout.unit);
-          if (role === "primary") { stat.primaryVolumeSum += converted; stat.primaryMeasured += 1; }
-          else { stat.secondaryVolumeSum += converted; stat.secondaryMeasured += 1; }
-        }
-      };
       for (const muscle of entry.primary) {
         const stat = stats.get(muscle);
         if (!stat) continue;
         if (stat.lastDate === null || workout.date > stat.lastDate) stat.lastDate = workout.date;
-        if (inWindow) { stat.primarySets7d += completedSets; accumulateVolume(stat, "primary"); }
+        if (inWindow) {
+          stat.primarySets7d += completedSets;
+          if (volumeMeasured) stat.primaryVolume7d = (stat.primaryVolume7d ?? 0) + volume;
+          stat.volumeUnmeasuredSets7d += unmeasuredSets;
+          stat.volumeUnknownUnitSets7d += unknownUnitSets;
+        }
         stat.sources.push({ ...base, role: "primary" });
       }
       for (const muscle of entry.secondary) {
         const stat = stats.get(muscle);
         if (!stat) continue;
         if (stat.lastDate === null || workout.date > stat.lastDate) stat.lastDate = workout.date;
-        if (inWindow) { stat.secondarySets7d += completedSets; accumulateVolume(stat, "secondary"); }
+        if (inWindow) {
+          stat.secondarySets7d += completedSets;
+          if (volumeMeasured) stat.secondaryVolume7d = (stat.secondaryVolume7d ?? 0) + volume;
+          stat.volumeUnmeasuredSets7d += unmeasuredSets;
+          stat.volumeUnknownUnitSets7d += unknownUnitSets;
+        }
         stat.sources.push({ ...base, role: "secondary" });
       }
     }
   }
   const groups: MuscleGroupStatus[] = MUSCLE_GROUPS.map((muscle) => {
-    const stat = stats.get(muscle) ?? { lastDate: null, primarySets7d: 0, secondarySets7d: 0, primaryVolumeSum: 0, primaryMeasured: 0, secondaryVolumeSum: 0, secondaryMeasured: 0, volumeUnmeasuredSets7d: 0, volumeUnknownUnitSets7d: 0, sources: [] };
+    const stat = stats.get(muscle) ?? { lastDate: null, primarySets7d: 0, secondarySets7d: 0, primaryVolume7d: null, secondaryVolume7d: null, volumeUnmeasuredSets7d: 0, volumeUnknownUnitSets7d: 0, sources: [] };
     // Newest source first; the sort is stable, so same-day sources keep
     // their snapshot order.
     const sources = [...stat.sources].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -923,10 +1014,8 @@ export function muscleStatus(
       daysSince: stat.lastDate === null ? null : dayDiff(stat.lastDate, today),
       primarySets7d: stat.primarySets7d,
       secondarySets7d: stat.secondarySets7d,
-      // Null exactly when the role has no measurable in-window sets —
-      // never a dressed-up zero.
-      primaryVolume7d: stat.primaryMeasured > 0 ? round1(stat.primaryVolumeSum) : null,
-      secondaryVolume7d: stat.secondaryMeasured > 0 ? round1(stat.secondaryVolumeSum) : null,
+      primaryVolume7d: stat.primaryVolume7d,
+      secondaryVolume7d: stat.secondaryVolume7d,
       volumeUnmeasuredSets7d: stat.volumeUnmeasuredSets7d,
       volumeUnknownUnitSets7d: stat.volumeUnknownUnitSets7d,
       sources,
@@ -949,13 +1038,13 @@ export function muscleStatus(
   const unmappedKeys = [...unmapped].sort();
   return {
     hasCompletedTraining,
-    volumeUnit,
     groups,
     unmappedKeys,
     mappedKeyCount: seenKeys.size - unmappedKeys.length,
     seenKeyCount: seenKeys.size,
     windowStart,
     windowEnd: today,
+    volumeUnit,
     sections,
   };
 }
@@ -1033,16 +1122,22 @@ const MUSCLE_SECTION_HEADS: Record<"recent" | "older" | "unseen", { symbol: stri
   unseen: { symbol: "○", label: "本快照未见记录" },
 };
 
-// H4.6 volume label: per-role 7-day capacity in the status's volumeUnit.
-// A null role volume renders 容量未知 (never 0); a muscle with no
-// measurable sets at all renders 近7天容量未知.
-function muscleVolumeLabel(group: MuscleGroupStatus, volumeUnit: "lb" | "kg"): string {
-  const fmt = (v: number | null): string => (v === null ? "容量未知" : `${v.toFixed(1)} ${volumeUnit}`);
-  if (group.primaryVolume7d === null && group.secondaryVolume7d === null) return "近7天容量未知";
-  return `近7天容量 主要 ${fmt(group.primaryVolume7d)} · 次要 ${fmt(group.secondaryVolume7d)}`;
-}
-
-function MuscleRow({ group, expanded, onToggle, volumeUnit }: { group: MuscleGroupStatus; expanded: boolean; onToggle: () => void; volumeUnit: "lb" | "kg" }) {
+function MuscleRow({ group, volumeUnit, expanded, onToggle }: { group: MuscleGroupStatus; volumeUnit: "lb" | "kg"; expanded: boolean; onToggle: () => void }) {
+  // 7-day capacity line: one decimal, in the aggregation's target unit.
+  // A role with no measurable set reads "—"; a muscle with no
+  // measurable set at all reads 容量未知 — never 0. Unmeasured and
+  // unknown-unit sets are named as their own counts, not folded in.
+  const volumeText = (value: number | null): string | null =>
+    value === null ? null : value.toLocaleString("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const primaryVolume = volumeText(group.primaryVolume7d);
+  const secondaryVolume = volumeText(group.secondaryVolume7d);
+  const capacityNotes: string[] = [];
+  if (group.volumeUnmeasuredSets7d > 0) capacityNotes.push(`另有 ${group.volumeUnmeasuredSets7d} 组未测容量`);
+  if (group.volumeUnknownUnitSets7d > 0) capacityNotes.push(`另有 ${group.volumeUnknownUnitSets7d} 组单位未知，未计入容量`);
+  const capacitySuffix = capacityNotes.length > 0 ? ` · ${capacityNotes.join(" · ")}` : "";
+  const capacityLine = primaryVolume === null && secondaryVolume === null
+    ? `近7天容量未知${capacitySuffix}`
+    : `近7天容量 主要 ${primaryVolume === null ? "—" : `${primaryVolume} ${volumeUnit}`} · 次要 ${secondaryVolume === null ? "—" : `${secondaryVolume} ${volumeUnit}`}${capacitySuffix}`;
   return (
     <div className="muscle-row">
       <button type="button" className="muscle-row-head" aria-expanded={expanded} aria-label={`${group.muscle}的来源明细`} onClick={onToggle}>
@@ -1056,9 +1151,7 @@ function MuscleRow({ group, expanded, onToggle, volumeUnit }: { group: MuscleGro
           {group.lastDate !== null ? (
             <>
               <span>近7天 主要 {group.primarySets7d} 组 · 次要 {group.secondarySets7d} 组</span>
-              <span>{muscleVolumeLabel(group, volumeUnit)}</span>
-              {group.volumeUnmeasuredSets7d > 0 ? <small>另有 {group.volumeUnmeasuredSets7d} 组未测容量</small> : null}
-              {group.volumeUnknownUnitSets7d > 0 ? <small>{group.volumeUnknownUnitSets7d} 组单位未知，未计入容量</small> : null}
+              <span>{capacityLine}</span>
             </>
           ) : <span>近7天 —</span>}
           <small>修复进度：参考间隔规则未定，无法判断恢复进度</small>
@@ -1103,7 +1196,7 @@ function MuscleStatusPanel({ strength }: { strength: StrengthTraining }) {
         <h3 className="muscle-group-head"><span aria-hidden="true">{head.symbol}</span><span>{head.label}</span><span className="muscle-group-count">{groups.length} 个肌群</span></h3>
         <div className="muscle-list muscle-list-grouped">
           {groups.map((group) => (
-            <MuscleRow key={group.muscle} group={group} expanded={expandedMuscle === group.muscle} onToggle={() => toggleMuscle(group.muscle)} volumeUnit={status.volumeUnit} />
+            <MuscleRow key={group.muscle} group={group} volumeUnit={status.volumeUnit} expanded={expandedMuscle === group.muscle} onToggle={() => toggleMuscle(group.muscle)} />
           ))}
         </div>
       </div>
@@ -1115,10 +1208,10 @@ function MuscleStatusPanel({ strength }: { strength: StrengthTraining }) {
         <div><p className="section-kicker">训练记录 · 映射 v1</p><h2 id="muscle-status-title">肌群</h2></div>
         <span className="record-count">近7天 {dateLabel(status.windowStart)}–{dateLabel(status.windowEnd)}</span>
       </div>
-      <p className="muscle-note">本区只汇总训练事实：练过哪个肌群、最近一次何时、近 7 天完成了多少组与多少训练容量（主要与次要分开计，只计已完成组；缺重量或次数的组记为未测容量，不当 0）。与 readiness 恢复分数无关，不是医学恢复测量。</p>
-      <p className="muscle-note">各肌群的近 7 天容量不可相加当作全身总容量：同一动作会同时计入它关联的每个肌群。</p>
+      <p className="muscle-note">本区只汇总训练事实：练过哪个肌群、最近一次何时、近 7 天完成了多少组（主要与次要分开计，只计已完成组）。与 readiness 恢复分数无关，不是医学恢复测量。</p>
       <p className="muscle-note">数据来自最近同步的力量快照{strength.updatedAt ? `（更新于 ${updatedLabel(strength.updatedAt)}）` : ""}，只含快照内的训练记录，可能不完整。</p>
       <p className="muscle-note">点任意肌群行，可在原行展开它的来源场次：场次 ID、日期、动作、主要/次要归属与完成组数。近 7 天之外的来源标为「本窗口外」，不计入近 7 天组数。</p>
+      <p className="muscle-note">近7天容量按肌群汇总：只计重量与次数双全的已完成组，重量先统一换算再相加（1 lb = 0.45359237 kg），主要与次要分开计；同一动作关联多个肌群时在每个肌群重复计入，各肌群容量不可相加当作全身总容量。缺重量或次数的组只记组数、容量记未知，不当 0。</p>
       {status.hasCompletedTraining ? (
         <>
           {sectionBlock("recent")}
@@ -1134,7 +1227,7 @@ function MuscleStatusPanel({ strength }: { strength: StrengthTraining }) {
               {unseenOpen ? (
                 <div className="muscle-list muscle-list-grouped">
                   {status.sections.unseen.map((group) => (
-                    <MuscleRow key={group.muscle} group={group} expanded={expandedMuscle === group.muscle} onToggle={() => toggleMuscle(group.muscle)} volumeUnit={status.volumeUnit} />
+                    <MuscleRow key={group.muscle} group={group} volumeUnit={status.volumeUnit} expanded={expandedMuscle === group.muscle} onToggle={() => toggleMuscle(group.muscle)} />
                   ))}
                 </div>
               ) : null}
@@ -2689,9 +2782,6 @@ export function weekReview(
 
   // The only place window values are gathered: a day contributes its
   // value only when one is actually recorded. A missing day adds
-  // nothing — it is never pushed as 0.
-  // The only place window values are gathered: a day contributes its
-  // value only when one is actually recorded. A missing day adds
   // nothing — it is never pushed as 0. A status-period day (H4.4)
   // adds nothing either, however complete its record looks: status
   // days are gaps for every conclusion, by the owner's declaration.
@@ -3175,10 +3265,9 @@ function ScoreRing({ label, score, suffix, bandKind }: { label: string; score: W
 // to live here (driver tiles, the week load verdict, the readiness
 // trend, the 7-day facts, the week review) moved below the hero in
 // TodayView; nothing was deleted, only relocated.
-function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, onSyncStrength, syncing, syncAttempt, onViewReadiness, onViewWeekReview, onViewDataStatus }: {
+function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, onSyncStrength, healthSyncing, strengthSyncing, onViewReadiness, onViewWeekReview, onViewDataStatus }: {
   snapshot: Snapshot; readiness: Readiness | null; statusMode: StatusModeData; dataStatus: DataStatus | null;
-  onSyncHealth: () => void; onSyncStrength: () => void; syncing: boolean;
-  syncAttempt?: SyncAttemptState | null;
+  onSyncHealth: () => void; onSyncStrength: () => void; healthSyncing: boolean; strengthSyncing: boolean;
   onViewReadiness?: () => void;
   onViewWeekReview?: () => void;
   onViewDataStatus?: () => void;
@@ -3215,6 +3304,7 @@ function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, 
     else if (onViewDataStatus) onViewDataStatus();
     else scrollToId("data-status-panel");
   };
+  const actionSyncing = source.action.kind === "sync-health" ? healthSyncing : source.action.kind === "sync-strength" ? strengthSyncing : false;
   return (
     <section className="whoop-hero" aria-labelledby="whoop-title">
       <div className="whoop-source-bar">
@@ -3223,18 +3313,16 @@ function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, 
           <p className="whoop-source-line">
             <span className="whoop-source-name">健康</span>
             <span aria-hidden="true">{freshnessSymbol(dataStatus?.health.freshness ?? "missing")}</span>
-            <span>{source.healthLine}</span>
+            <span role="status">{dataStatus ? persistentRefreshLine(dataStatus.health) : source.healthLine}</span>
             {source.coverageLine ? <span className="whoop-source-coverage">{source.coverageLine}</span> : null}
-            {syncAttempt?.sources.health ? <span className="whoop-source-attempt" role="status">{syncAttemptSourceLabel(syncAttempt.sources.health)}</span> : null}
           </p>
           <p className="whoop-source-line">
             <span className="whoop-source-name">训练</span>
             <span aria-hidden="true">{freshnessSymbol(dataStatus?.strength.freshness ?? "missing")}</span>
-            <span>{source.strengthLine}</span>
-            {syncAttempt?.sources.strength ? <span className="whoop-source-attempt" role="status">{syncAttemptSourceLabel(syncAttempt.sources.strength)}</span> : null}
+            <span role="status">{dataStatus ? persistentRefreshLine(dataStatus.strength) : source.strengthLine}</span>
           </p>
         </div>
-        <button className="whoop-source-action" type="button" aria-label={source.action.label} onClick={handleSourceAction} disabled={syncing}>{syncing ? "同步中…" : source.action.label}</button>
+        <button className="whoop-source-action" type="button" aria-label={source.action.label} onClick={handleSourceAction} disabled={actionSyncing}>{actionSyncing ? "同步中…" : source.action.label}</button>
       </div>
       <div className="whoop-scores">
         <ScoreRing label="恢复" score={recovery} suffix="%" bandKind="recovery" />
@@ -3339,8 +3427,8 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
   const [metricKey, setMetricKey] = useState<SevenDayMetricKey>("exerciseMinutes");
   const [openDate, setOpenDate] = useState<string | null>(null);
   const facts = sevenDayFacts(snapshot.historyDaily, snapshot.dataDate, snapshot.coverageIncomplete, metricKey, laTodayDateString());
-  const marks = statusMarkMap(statusMode);
   const swimByDate = swimInfoByDate(snapshot.historyDaily, snapshot.historyWorkouts);
+  const marks = statusMarkMap(statusMode);
   const openCell = openDate === null ? undefined : facts.days.find((day) => day.date === openDate);
   const openSwim = openCell ? swimByDate.get(openCell.date) : undefined;
   const cellText = (day: SevenDayCell): string => day.conflict ? "冲突/不可用" : day.value === null ? "无记录" : `${numberLabel(day.value, facts.metric.digits)} ${facts.metric.unit}`;
@@ -3375,14 +3463,14 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
               type="button"
               className={`seven-facts-day${day.conflict ? " conflict" : ""}${!day.conflict && day.value === null ? " gap" : ""}`}
               aria-expanded={openDate === day.date}
-              aria-label={`${fullDateLabel(day.date)} ${facts.metric.label} ${cellText(day)}${swim ? ` ${swimDayDetail(swim)}` : ""}${mark ? ` 状态期 ${mark.mode}` : ""}`}
+              aria-label={`${fullDateLabel(day.date)} ${facts.metric.label} ${cellText(day)}${mark ? ` 状态期 ${mark.mode}` : ""}${swim ? ` ${swimDayDetail(swim)}` : ""}`}
               onClick={() => setOpenDate(openDate === day.date ? null : day.date)}
             >
               <span>{dateLabel(day.date)}</span>
               <strong>{day.conflict ? "冲突" : day.value === null ? "缺口" : numberLabel(day.value, facts.metric.digits)}</strong>
               <small>{day.conflict ? "不可用" : day.value === null ? "无记录" : facts.metric.unit}</small>
-              {swim ? <small className="seven-facts-swim">{swimDayLabel(swim)}</small> : null}
               {mark ? <small className="seven-facts-status"><span aria-hidden="true">{mark.symbol}</span> {mark.mode}·状态期</small> : null}
+              {swim ? <small className="seven-facts-swim">{swimDayLabel(swim)}</small> : null}
             </button>
             );
           })}
@@ -3391,9 +3479,9 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
       {openCell ? (
         <dl className="seven-facts-detail">
           <div><dt>日期</dt><dd>{fullDateLabel(openCell.date)}</dd></div>
+          {marks.get(openCell.date) ? <div><dt>状态期</dt><dd>{marks.get(openCell.date)?.symbol} {marks.get(openCell.date)?.mode} · 状态期（只作记录，不进基线、不下结论）</dd></div> : null}
           <div><dt>{facts.metric.label}原值</dt><dd>{openCell.conflict ? "冲突/不可用（同日记录不一致，未合并）" : cellText(openCell)}</dd></div>
           {openSwim ? <div><dt>游泳</dt><dd>{swimDayDetail(openSwim)}</dd></div> : null}
-          {marks.get(openCell.date) ? <div><dt>状态期</dt><dd>{marks.get(openCell.date)?.symbol} {marks.get(openCell.date)?.mode} · 状态期（只作记录，不进基线、不下结论）</dd></div> : null}
           <div><dt>来源 · 更新</dt><dd>Apple 健康 · 快照更新于 {updatedLabel(snapshot.updatedAt)}</dd></div>
         </dl>
       ) : null}
@@ -4649,21 +4737,6 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
   const queryClient = useQueryClient();
   const [internalOpen, setInternalOpen] = useState(!compact);
   const foldOpen = openProp ?? internalOpen;
-  // H4.4: inside a status period the panel shows ONLY the status
-  // note — no ring, no grade, no radar, no components, no check-in
-  // form. The suppression decision and the note text are the
-  // server's (statusMode); this branch only renders them.
-  if (statusMode.suppressed && statusMode.active) {
-    const activePeriod = statusMode.active;
-    return (
-      <section className="readiness-panel status-mode-active" id="readiness-basis" aria-label="状态期说明">
-        <p className="section-kicker">身体准备度 · {dateLabel(readiness.date)}</p>
-        <h2 className="status-mode-active-title"><span aria-hidden="true">{STATUS_MODE_SYMBOLS[activePeriod.mode]}</span> 状态期 · {activePeriod.mode}</h2>
-        <p className="status-mode-active-note">{statusMode.note}</p>
-        <p className="status-mode-active-sub">状态期内不显示训练等级与今日结论；状态日期不进入基线，趋势与逐日记录带状态标记，结论按缺口处理。在下方「状态模式」里可以修改或删除这段状态期。</p>
-      </section>
-    );
-  }
   const handleFoldToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
     const next = event.currentTarget.open;
     setInternalOpen(next);
@@ -4686,6 +4759,21 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
     mutationFn: () => api.saveMorningCheckin({ date: readiness.date, feeling, tags }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
   });
+  // H4.4: inside a status period the panel shows ONLY the status
+  // note — no ring, no grade, no radar, no components, no check-in
+  // form. The suppression decision and the note text are the
+  // server's (statusMode); this branch only renders them.
+  if (statusMode.suppressed && statusMode.active) {
+    const activePeriod = statusMode.active;
+    return (
+      <section className="readiness-panel status-mode-active" id="readiness-basis" aria-label="状态期说明">
+        <p className="section-kicker">身体准备度 · {dateLabel(readiness.date)}</p>
+        <h2 className="status-mode-active-title"><span aria-hidden="true">{STATUS_MODE_SYMBOLS[activePeriod.mode]}</span> 状态期 · {activePeriod.mode}</h2>
+        <p className="status-mode-active-note">{statusMode.note}</p>
+        <p className="status-mode-active-sub">状态期内不显示训练等级与今日结论；状态日期不进入基线，趋势与逐日记录带状态标记，结论按缺口处理。在下方「状态模式」里可以修改或删除这段状态期。</p>
+      </section>
+    );
+  }
   const scoreStyle = { "--readiness-score": (readiness.score ?? 0) * 10 } as CSSProperties;
   const foldSummaryText = `${readiness.status} · ${readiness.score ?? "—"}/10 · 置信度${readiness.confidence}${readiness.sleepDebtHours !== null ? ` · 睡眠债 ${readiness.sleepDebtHours.toFixed(1)} 小时` : ""}`;
   return (
@@ -4726,7 +4814,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
 
       <form className="morning-checkin" onSubmit={(event) => { event.preventDefault(); saveFeeling.mutate(); }}>
         <div><label htmlFor="morning-feeling">今天感觉</label><output htmlFor="morning-feeling">{feeling}/10</output></div>
-        <input id="morning-feeling" aria-label="今天感觉 1 到 10" type="range" min="1" max="10" step="1" value={feeling} onChange={(event) => setFeeling(Number(event.target.value))} />
+        <input {...FIELDS.saveMorningCheckin.feeling} id="morning-feeling" aria-label="今天感觉 1 到 10" type="range" value={feeling} onChange={(event) => setFeeling(Number(event.target.value))} />
         <fieldset className="behavior-tags">
           <legend>当天行为（可选，可多选，也可一个都不选）</legend>
           <div className="behavior-tag-options">
@@ -4795,6 +4883,96 @@ function freshnessSymbol(freshness: DataStatus["health"]["freshness"]): string {
   if (freshness === "fresh" || freshness === "today") return "✓";
   if (freshness === "stale") return "▲";
   return "—";
+}
+
+function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; displayUnit: string; marks?: StatusMarkMap }) {
+  const queryClient = useQueryClient();
+  const [diag, setDiag] = useState<{ verdict: string; checks: Array<{ key: string; label: string; ok: boolean; detail: string }> } | null>(null);
+  const diagnose = useMutation({
+    mutationFn: () => api.getSyncDiagnostics({}),
+    onSuccess: (result) => {
+      setDiag({ verdict: result.verdict, checks: result.checks });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+  if (!dataStatus) return null;
+  const rows = [dataStatus.health, dataStatus.strength];
+  return (
+    <section className="data-status-panel" id="data-status-panel" aria-labelledby="data-status-title">
+      <div className="section-heading">
+        <div><p className="section-kicker">数据一体 · 状态</p><h2 id="data-status-title">数据状态</h2></div>
+        <span className={`status-chip ${dataStatus.overall === "ok" ? "status-ok" : dataStatus.overall === "empty" ? "status-missing" : "status-watch"}`}>{dataStatus.overallLabel}</span>
+      </div>
+      <div className="data-status-rows">
+        {rows.map((row) => (
+          <div className="data-status-row" key={row.source}>
+            <div className="data-status-source">
+              <strong>{row.label}</strong>
+              <span>{row.detail}</span>
+              <dl className="refresh-state-times">
+                <div><dt>数据日期</dt><dd>{row.dataDate ?? "暂无"}</dd></div>
+                <div><dt>最后成功同步</dt><dd>{row.refresh.lastSuccessAt ? updatedLabel(row.refresh.lastSuccessAt) : "未记录"}</dd></div>
+                <div><dt>本次尝试</dt><dd>{row.refresh.lastAttemptAt ? updatedLabel(row.refresh.lastAttemptAt) : "未记录"}</dd></div>
+                <div><dt>快照版本</dt><dd>{row.updatedAt ? `${updatedLabel(row.updatedAt)} · ${ageLabel(row.ageMinutes)}` : "暂无"}</dd></div>
+              </dl>
+              {row.staleNote ? <span className="refresh-stale-note">{row.staleNote}</span> : null}
+              {row.refresh.error ? <span className="refresh-error-note" role="status">✕ {row.refresh.error}</span> : row.refresh.result ? <span role="status">✓ {row.refresh.result}</span> : null}
+              {row.refresh.taskId ? <small className="refresh-task-id">任务 {row.refresh.taskId.slice(0, 8)}</small> : null}
+            </div>
+            <div className="data-status-meta">
+              <span className={`status-chip ${row.refresh.status === "success" ? "status-ok" : row.refresh.status === "error" || row.refresh.status === "running" ? "status-watch" : "status-missing"}`}><span aria-hidden="true">{refreshStatusSymbol(row.refresh.status)}</span> {refreshStatusLabel(row.refresh.status)}</span>
+              <small><span aria-hidden="true">{freshnessSymbol(row.freshness)}</span> 数据{freshnessLabel(row.freshness)}</small>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="data-status-actions">
+        <button className="sync-button" type="button" aria-label="检查数据状态" onClick={() => diagnose.mutate()} disabled={diagnose.isPending}>{diagnose.isPending ? "检查中…" : "一键体检"}</button>
+      </div>
+      {diag ? (
+        <div className="diagnostics-box" role="status">
+          <p><strong>{diag.verdict}</strong></p>
+          <ul>{diag.checks.map((check) => <li key={check.key}><span aria-hidden="true">{check.ok ? "✓" : "!"}</span><div><strong>{check.label}</strong><small>{check.detail}</small></div></li>)}</ul>
+        </div>
+      ) : null}
+      {dataStatus.recentLogs.length ? (
+        <details className="sync-log-details">
+          <summary>同步台账 · 最近 {dataStatus.recentLogs.length} 条</summary>
+          <div className="sync-log-list">
+            {dataStatus.recentLogs.map((log) => (
+              <div className="sync-log-row" key={log.id}>
+                <span className={`status-chip ${log.status === "saved" ? "status-ok" : log.status === "failed" ? "status-watch" : "status-missing"}`}>{log.status === "saved" ? "已保存" : log.status === "failed" ? "失败" : "体检"}</span>
+                <div><strong>{log.source === "health" ? "Apple 健康" : log.source === "strength" ? "训练记录" : "系统"}</strong><small>{log.note}</small></div>
+                <time>{updatedLabel(log.createdAt)}</time>
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : <p className="empty-inline">暂无同步记录。</p>}
+      {unifiedTimeline.length ? (
+        <div className="unified-timeline" aria-label="统一时间线">
+          <h3>统一时间线 · 最近 {Math.min(unifiedTimeline.length, 7)} 天</h3>
+          <p className="unified-note">仅汇总有记录的时长，缺失不按0</p>
+          <div className="unified-list">
+            {unifiedTimeline.slice(0, 7).map((day) => {
+              const mark = marks?.get(day.date);
+              return (
+              <div className="unified-row" key={day.date}>
+                <span className="unified-date">{dateLabel(day.date)}</span>
+                <div className="unified-main">
+                  <strong>{day.steps === null ? "步数 —" : `${numberLabel(day.steps)} 步`}{day.sleepHours !== null ? ` · 睡 ${day.sleepHours.toFixed(1)}h` : ""}</strong>
+                  <small>{day.hasStrength ? `力量 ${day.strengthSessions} 次 · ${volumeLabel(day.strengthVolume)} ${displayUnit} · ${day.strengthRoutines.map((r) => ROUTINE_LABELS[r as StrengthWorkout["routine"]] ?? r).join("、")}` : "当天没有力量训练"}{unifiedWorkoutText(day) ? ` · ${unifiedWorkoutText(day)}` : ""}{unifiedHkLabel(day) ? ` · ${unifiedHkLabel(day)}` : ""}{day.restingHr !== null ? ` · 静息 ${day.restingHr.toFixed(0)} bpm` : ""}{day.hrvMs !== null ? ` · HRV ${day.hrvMs.toFixed(0)} ms` : ""}</small>
+                  {mark ? <small className="unified-status-mark"><span aria-hidden="true">{mark.symbol}</span> 状态期 · {mark.mode}（只作记录）</small> : null}
+                </div>
+                <span className={`unified-badge ${day.hasHealth && day.hasStrength ? "both" : ""}`}>{day.hasHealth && day.hasStrength ? "两边都有" : day.hasStrength ? "只有力量" : "只有健康"}</span>
+              </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 // H4.4 状态模式 management panel: the owner's own status periods
@@ -4909,78 +5087,6 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
   );
 }
 
-function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; displayUnit: string; marks?: StatusMarkMap }) {
-  const queryClient = useQueryClient();
-  const [diag, setDiag] = useState<{ verdict: string; checks: Array<{ key: string; label: string; ok: boolean; detail: string }> } | null>(null);
-  const diagnose = useMutation({
-    mutationFn: () => api.getSyncDiagnostics({}),
-    onSuccess: (result) => {
-      setDiag({ verdict: result.verdict, checks: result.checks });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    },
-  });
-  if (!dataStatus) return null;
-  const rows = [dataStatus.health, dataStatus.strength];
-  return (
-    <section className="data-status-panel" id="data-status-panel" aria-labelledby="data-status-title">
-      <div className="section-heading">
-        <div><p className="section-kicker">数据一体 · 状态</p><h2 id="data-status-title">数据状态</h2></div>
-        <span className={`status-chip ${dataStatus.overall === "ok" ? "status-ok" : dataStatus.overall === "empty" ? "status-missing" : "status-watch"}`}>{dataStatus.overallLabel}</span>
-      </div>
-      <div className="data-status-rows">
-        {rows.map((row) => (
-          <div className="data-status-row" key={row.source}>
-            <div><strong>{row.label}</strong><span>{row.detail}</span></div>
-            <div className="data-status-meta"><span className={`status-chip ${row.freshness === "fresh" || row.freshness === "today" ? "status-ok" : row.freshness === "stale" ? "status-watch" : "status-missing"}`}><span aria-hidden="true">{freshnessSymbol(row.freshness)}</span> {freshnessLabel(row.freshness)}</span><small>{row.updatedAt ? `${updatedLabel(row.updatedAt)} · ${ageLabel(row.ageMinutes)}` : "尚未同步"}</small></div>
-          </div>
-        ))}
-      </div>
-      <div className="data-status-actions">
-        <button className="sync-button" type="button" aria-label="检查数据状态" onClick={() => diagnose.mutate()} disabled={diagnose.isPending}>{diagnose.isPending ? "检查中…" : "一键体检"}</button>
-      </div>
-      {diag ? (
-        <div className="diagnostics-box" role="status">
-          <p><strong>{diag.verdict}</strong></p>
-          <ul>{diag.checks.map((check) => <li key={check.key}><span aria-hidden="true">{check.ok ? "✓" : "!"}</span><div><strong>{check.label}</strong><small>{check.detail}</small></div></li>)}</ul>
-        </div>
-      ) : null}
-      {dataStatus.recentLogs.length ? (
-        <details className="sync-log-details">
-          <summary>同步台账 · 最近 {dataStatus.recentLogs.length} 条</summary>
-          <div className="sync-log-list">
-            {dataStatus.recentLogs.map((log) => (
-              <div className="sync-log-row" key={log.id}>
-                <span className={`status-chip ${log.status === "saved" ? "status-ok" : log.status === "failed" ? "status-watch" : "status-missing"}`}>{log.status === "saved" ? "已保存" : log.status === "failed" ? "失败" : "体检"}</span>
-                <div><strong>{log.source === "health" ? "Apple 健康" : log.source === "strength" ? "训练记录" : "系统"}</strong><small>{log.note}</small></div>
-                <time>{updatedLabel(log.createdAt)}</time>
-              </div>
-            ))}
-          </div>
-        </details>
-      ) : <p className="empty-inline">暂无同步记录。</p>}
-      {unifiedTimeline.length ? (
-        <div className="unified-timeline" aria-label="统一时间线">
-          <h3>统一时间线 · 最近 {Math.min(unifiedTimeline.length, 7)} 天</h3>
-          <p className="unified-note">仅汇总有记录的时长，缺失不按0</p>
-          <div className="unified-list">
-            {unifiedTimeline.slice(0, 7).map((day) => (
-              <div className="unified-row" key={day.date}>
-                <span className="unified-date">{dateLabel(day.date)}</span>
-                <div className="unified-main">
-                  <strong>{day.steps === null ? "步数 —" : `${numberLabel(day.steps)} 步`}{day.sleepHours !== null ? ` · 睡 ${day.sleepHours.toFixed(1)}h` : ""}</strong>
-                  <small>{day.hasStrength ? `力量 ${day.strengthSessions} 次 · ${volumeLabel(day.strengthVolume)} ${displayUnit} · ${day.strengthRoutines.map((r) => ROUTINE_LABELS[r as StrengthWorkout["routine"]] ?? r).join("、")}` : "当天没有力量训练"}{unifiedWorkoutText(day) ? ` · ${unifiedWorkoutText(day)}` : ""}{unifiedHkLabel(day) ? ` · ${unifiedHkLabel(day)}` : ""}{day.restingHr !== null ? ` · 静息 ${day.restingHr.toFixed(0)} bpm` : ""}{day.hrvMs !== null ? ` · HRV ${day.hrvMs.toFixed(0)} ms` : ""}</small>
-                  {marks?.get(day.date) ? <small className="unified-status-mark"><span aria-hidden="true">{marks.get(day.date)?.symbol}</span> 状态期 · {marks.get(day.date)?.mode}（只作记录）</small> : null}
-                </div>
-                <span className={`unified-badge ${day.hasHealth && day.hasStrength ? "both" : ""}`}>{day.hasHealth && day.hasStrength ? "两边都有" : day.hasStrength ? "只有力量" : "只有健康"}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
 // H2.1 今日训练建议 card: renders ONLY the server's readinessAdvice
 // (getDashboard) — the tier mapping, the trigger basis, and the
 // missing-signal naming are all computed by the pure server module;
@@ -5012,7 +5118,7 @@ function ReadinessAdviceCard({ advice }: { advice: ReadinessAdvice }) {
   );
 }
 
-function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, behaviorImpact, statusMode, onSyncHealth, onSyncStrength, strengthSyncing, syncing, dataStatus, syncAttempt, onGoToWeekReview, onGoToDataStatus }: { snapshot: Snapshot; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; behaviorImpact: BehaviorImpact; statusMode: StatusModeData; onSyncHealth: () => void; onSyncStrength: () => void; strengthSyncing: boolean; syncing: boolean; dataStatus: DataStatus | null; syncAttempt: SyncAttemptState | null; onGoToWeekReview?: () => void; onGoToDataStatus?: () => void }) {
+function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, behaviorImpact, statusMode, onSyncHealth, onSyncStrength, healthSyncing, strengthSyncing, dataStatus, onGoToWeekReview, onGoToDataStatus }: { snapshot: Snapshot; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; behaviorImpact: BehaviorImpact; statusMode: StatusModeData; onSyncHealth: () => void; onSyncStrength: () => void; healthSyncing: boolean; strengthSyncing: boolean; dataStatus: DataStatus | null; onGoToWeekReview?: () => void; onGoToDataStatus?: () => void }) {
   const [readinessOpen, setReadinessOpen] = useState(false);
   const openReadinessBasis = () => {
     setReadinessOpen(true);
@@ -5042,7 +5148,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
     .slice(0, 5).length;
   return (
     <div className="today-view">
-      <WhoopHero snapshot={snapshot} readiness={readiness} statusMode={statusMode} dataStatus={dataStatus} onSyncHealth={onSyncHealth} onSyncStrength={onSyncStrength} syncing={syncing} syncAttempt={syncAttempt} onViewReadiness={openReadinessBasis} onViewWeekReview={onGoToWeekReview} onViewDataStatus={onGoToDataStatus} />
+      <WhoopHero snapshot={snapshot} readiness={readiness} statusMode={statusMode} dataStatus={dataStatus} onSyncHealth={onSyncHealth} onSyncStrength={onSyncStrength} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} onViewReadiness={openReadinessBasis} onViewWeekReview={onGoToWeekReview} onViewDataStatus={onGoToDataStatus} />
       {missing ? <div className="missing-note"><span aria-hidden="true" />{snapshot.dataDate} {missing}无记录 · {snapshot.coverageIncomplete ? "还没同步完" : "当天没戴表"}</div> : null}
       <WeekLoadBlock snapshot={snapshot} readiness={readiness} readinessHistory={readinessHistory} statusMode={statusMode} />
       {readiness ? <ReadinessPanel readiness={readiness} behaviorImpact={behaviorImpact} statusMode={statusMode} compact open={readinessOpen} onOpenChange={setReadinessOpen} /> : null}
@@ -5377,71 +5483,134 @@ function SleepTrainingPanel({ sleepTraining }: { sleepTraining: SleepTraining })
   );
 }
 
-function monthMetricValue(metric: MonthReviewMetric): string {
-  if (metric.monthMean === null) return "—";
-  return `${metric.monthMean.toFixed(metric.digits)} ${metric.unit}`;
+// H4.5 月度回顾与长期基线漂移： renders ONLY the server-computed
+// result (getDashboard.monthReview, from the pure server module) —
+// the client never recomputes a month mean, a baseline, or an
+// offset. Each metric row pairs its direction symbol with a word
+// AND the signed offset number (color-vision rule); unjudgeable
+// rows say 无法判断 and show no offset. The panel states plainly
+// that a single month is noisy: offsets and directions only, no
+// trend verdict, no medical judgement.
+function monthMetricValue(value: number | null, metric: MonthReviewMetric): string {
+  if (value === null) return "—";
+  return metric.key === "steps" ? Math.round(value).toLocaleString("zh-CN") : value.toFixed(metric.digits);
 }
 
 function monthOffsetText(metric: MonthReviewMetric): string {
-  if (metric.offset === null || metric.direction === null) return "无法判断";
-  const sign = metric.offset > 0 ? "+" : "";
-  return `${metric.direction.symbol} ${metric.direction.word} ${sign}${metric.offset.toFixed(metric.digits)} ${metric.unit}`;
+  if (metric.offset === null) return "";
+  if (metric.key === "sleep") return `${metric.offset > 0 ? "+" : ""}${Math.round(metric.offset * 60)} 分钟`;
+  const text = metric.key === "steps" ? Math.round(metric.offset).toLocaleString("zh-CN") : metric.offset.toFixed(metric.digits);
+  return `${metric.offset > 0 ? "+" : ""}${text} ${metric.unit}`;
 }
 
-// H4.5 月度回顾与长期基线漂移: render-only — every number comes
-// from getDashboard.monthReview (server/src/month-review.ts). The
-// panel shows offset FACTS with a threshold direction only: a single
-// month is noisy, so it never emits a trend verdict （上升／变好／
-// 变差）, never a score, and never a medical judgement.
 function MonthReviewPanel({ monthReview }: { monthReview: MonthReview }) {
-  if (!monthReview) return null;
+  if (!monthReview) {
+    return (
+      <section className="month-review-panel" aria-labelledby="month-review-title">
+        <div className="history-intro"><p className="section-kicker">月度回顾 · 长期基线</p><h2 id="month-review-title">月度回顾与长期基线漂移</h2></div>
+        <p className="empty-inline">健康数据同步后，这里会显示上一个完整自然月的月均值与长期基线的偏移。</p>
+      </section>
+    );
+  }
   return (
     <section className="month-review-panel" aria-labelledby="month-review-title">
-      <div className="section-heading"><div><p className="section-kicker">月度回顾</p><h2 id="month-review-title">月度回顾与长期基线漂移</h2></div><span className="month-review-note">{monthReview.monthLabel}</span></div>
-      <p className="month-review-disclaimer">单月数据有噪声：只呈现偏移事实与方向，不下「上升／变好」一类趋势结论，不作医疗判断。</p>
+      <div className="history-intro">
+        <p className="section-kicker">月度回顾 · 长期基线</p>
+        <h2 id="month-review-title">月度回顾与长期基线漂移</h2>
+        <p>回顾月份：{monthReview.monthLabel}（{dateLabel(monthReview.monthStart)}–{dateLabel(monthReview.monthEnd)}，共 {monthReview.monthDays} 天）· 偏移 = 月均值 − 长期基线</p>
+      </div>
+      {monthReview.statusExcludedDates.length ? (
+        <p className="month-review-note"><span aria-hidden="true">●</span> 回顾月内有 {monthReview.statusExcludedDates.length} 天处于状态期（{monthReview.statusExcludedDates.map((date) => dateLabel(date)).join("、")}），已按缺口排除：不计入月均值，也不计入基线。</p>
+      ) : null}
       <div className="month-review-rows">
-        {monthReview.metrics.map((metric) => (
+        {monthReview.metrics.map((metric: MonthReviewMetric) => (
           <div className="month-review-row" key={metric.key}>
-            <div className="month-review-row-head"><span>{metric.label}</span><span>{monthMetricValue(metric)}</span></div>
-            <p>
-              {metric.judgeable ? (
-                <>长期基线 {metric.baseline === null ? "—" : `${metric.baseline.toFixed(metric.digits)} ${metric.unit}`}（{metric.baselineDays} 天）· 偏移 {monthOffsetText(metric)}</>
+            <div className="month-review-row-head">
+              <span>{metric.label}</span>
+              {metric.judgeable && metric.direction ? (
+                <strong>{metric.direction.symbol} {metric.direction.word} · 偏移 {monthOffsetText(metric)}</strong>
               ) : (
-                <>无法判断{metric.baselineSufficient ? "" : "（基线不足）"} · 本月有效 {metric.validDays} 天（需 ≥{monthReview.minValidDays} 天）</>
+                <strong>— 无法判断</strong>
               )}
-            </p>
+            </div>
+            <p>月均值 {monthMetricValue(metric.monthMean, metric)} {metric.unit}（有效 {metric.validDays}/{monthReview.monthDays} 天）· 长期基线 {metric.baselineSufficient ? `${monthMetricValue(metric.baseline, metric)} ${metric.unit}` : "基线不足"}（基线基于 {metric.baselineDays} {metric.key === "sleep" ? "晚" : "天"}）</p>
+            {!metric.judgeable ? (
+              <p>{!metric.baselineSufficient
+                ? `长期基线有效天数不足（需 ${metric.key === "sleep" ? "≥ 8 晚" : "≥ 14 天"}），暂不判断偏移。`
+                : metric.validDays < monthReview.minValidDays
+                  ? `回顾月有效天数不足（${metric.validDays} 天，需 ≥ ${monthReview.minValidDays} 天），暂不判断偏移。`
+                  : "数据不足，暂不判断偏移。"}</p>
+            ) : null}
             {metric.missingDates.length ? (
-              <p className="month-review-note">缺失 {metric.missingDates.length} 天：{metric.missingDates.slice(0, 6).join("、")}{metric.missingDates.length > 6 ? "…" : ""}</p>
+              <p>缺失日期（不按 0 计）：{metric.missingDates.map((date) => dateLabel(date)).join("、")}。{metric.key === "sleep" ? "睡眠历史仅保留近 14 晚，更早的夜晚不在快照内，按缺失处理。" : ""}</p>
             ) : null}
           </div>
         ))}
       </div>
-      {monthReview.statusExcludedDates.length ? (
-        <p className="month-review-note">状态期（生病／受伤／旅行）{monthReview.statusExcludedDates.length} 天已剔除，不计入月均值与基线。</p>
-      ) : null}
-      <details className="month-review-method">
-        <summary className="month-review-method-summary">基线口径与覆盖说明</summary>
-        <p>回顾窗：{monthReview.monthLabel}（{monthReview.monthStart}–{monthReview.monthEnd}，{monthReview.monthDays} 天），锚定 {monthReview.anchorDate}。只回顾上一个完整自然月，本月不计入。</p>
-        <p>长期基线：HRV／静息心率／步数取回顾月末前 ≤28 天有效日中位数（≥14 天）；睡眠取最近 ≤14 晚实际睡眠均值（≥8 晚）。状态期与当天 partial 不进入基线。</p>
-        <p>月均值只计回顾窗内有效日：状态期剔除、当天 partial 与数据日期之后的行不计，缺失日期逐日列出、不按 0 填充。</p>
-        <p>方向阈值与周复盘共用：HRV ±10%、静息心率 ±3 bpm、睡眠 ±30 分钟、步数 ±20%；达阈值标偏高／偏低，未达标只给数字并标与基线接近。</p>
+      <p className="month-review-disclaimer">单月数据噪声较大：本面板只呈现上月均值相对长期基线的偏移事实与方向，不下「上升／变好」一类趋势结论，也不是医疗判断。方向始终以符号＋文字＋数字呈现，不只靠颜色区分。</p>
+      <details>
+        <summary className="month-review-method-summary" aria-label="展开月度回顾的基线口径与覆盖说明">基线口径与覆盖说明</summary>
+        <p className="month-review-method">回顾窗：上一个完整自然月（{monthReview.monthLabel}，{dateLabel(monthReview.monthStart)}–{dateLabel(monthReview.monthEnd)}）。月均值只计回顾窗内的有效日：有完整记录且不在状态期内的日期；当天未结束的部分数据不计入（沿用每日明细的完整日口径），状态期日期经状态模式剔除。各指标的有效天数独立计数；缺失日期不按 0 填充，逐日列在各指标行内。长期基线（截至回顾月末计算）：HRV、静息心率取近 ≤28 天有效日的中位数（稳健统计，至少 14 个有效日，不足则基线不足）；步数取近 ≤28 天完整日步数的中位数（至少 14 个有效日）；睡眠沿用睡眠债的既有口径——最近 ≤14 晚实际睡眠（核心＋深睡＋REM）的均值，至少 8 晚。状态期日期同样不进入任何基线窗口。方向阈值与周复盘共用：HRV ±10%、静息心率 ±3 bpm、睡眠 ±30 分钟、步数 ±20%（相对基线）；达到阈值才标「偏高／偏低」，未达到只标「与基线接近」并照常给出偏移数字。基线不足或回顾月有效天数少于 {monthReview.minValidDays} 天时标「无法判断」，不编造偏移。</p>
       </details>
     </section>
   );
 }
 
-function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, statusMode, monthReview }: { snapshot: Snapshot; acwr: Acwr; behaviorImpact: BehaviorImpact; sleepDebt: SleepDebt; sleepTraining: SleepTraining; statusMode: StatusModeData; monthReview: MonthReview }) {
-  const history = useMemo(() => snapshot.historyDaily.slice(-30).map((row) => ({ ...row, label: dateLabel(row.date) })), [snapshot.historyDaily]);
+// H2.3: the 趋势 view's daily series all follow one 7 / 30-day
+// window switch (default 7). Both windows arrive precomputed from
+// the server (getDashboard.trendRanges) — series, baselines,
+// missing segments, training days, and deviation marks — and this
+// view only renders the selected one. When the server field is
+// absent (an older snapshot payload), the section falls back to the
+// snapshot's own 7-day trends exactly as before.
+function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, monthReview, statusMode, trendRanges }: { snapshot: Snapshot; acwr: Acwr; behaviorImpact: BehaviorImpact; sleepDebt: SleepDebt; sleepTraining: SleepTraining; monthReview: MonthReview; statusMode: StatusModeData; trendRanges: TrendRanges }) {
+  const [windowDays, setWindowDays] = useState<7 | 30>(7);
   const marks = statusMarkMap(statusMode);
-  const trendHasStatusDay = snapshot.trends.some((point) => marks.has(point.date));
+  const activeWindow = trendRanges?.windows.find((win) => win.days === windowDays) ?? null;
+  const dense = windowDays === 30;
+  const history = useMemo(() => {
+    const rows = snapshot.historyDaily.slice(-30);
+    const ranged = activeWindow ? rows.filter((row) => row.date >= activeWindow.windowStart && row.date <= activeWindow.windowEnd) : rows;
+    return ranged.map((row) => ({ ...row, label: dateLabel(row.date) }));
+  }, [snapshot.historyDaily, activeWindow]);
+  const trendHasStatusDay = activeWindow
+    ? activeWindow.metrics[0]?.points.some((point) => marks.has(point.date)) ?? false
+    : snapshot.trends.some((point) => marks.has(point.date));
+  const seriesFor = (key: TrendMetricKey) => activeWindow?.metrics.find((metric) => metric.key === key) ?? null;
+  const stepsSeries = seriesFor("steps");
+  const restingSeries = seriesFor("restingHr");
+  const hrvSeries = seriesFor("hrv");
+  const sleepSeries = seriesFor("sleep");
   return (
     <div className="trends-view">
       <section className="trends" aria-labelledby="trends-title">
-        <div className="section-heading"><div><p className="section-kicker">近7天</p><h2 id="trends-title">短期趋势</h2></div><span className="trend-range">{dateLabel(snapshot.trends[0]?.date ?? snapshot.dataDate)}–{dateLabel(snapshot.trends[snapshot.trends.length - 1]?.date ?? snapshot.dataDate)}</span></div>
-        <MetricBars title="步数" unit="步" points={snapshot.trends} getValue={(point) => point.stepCount} baseline={snapshot.steps.baseline} formatValue={(value) => Math.round(value).toLocaleString("zh-CN")} marks={marks} />
-        <MetricBars title="静息心率" unit="bpm" points={snapshot.trends} getValue={(point) => point.restingHrBpm} baseline={snapshot.restingHr.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
-        <MetricBars title="HRV" unit="ms" points={snapshot.trends} getValue={(point) => point.hrvMs} baseline={snapshot.hrv.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
-        {trendHasStatusDay ? <p className="trend-status-note">带符号 + 状态名的日期为状态期：数值只作记录，不进入基线与趋势结论。</p> : null}
+        <div className="section-heading"><div><p className="section-kicker">近{windowDays}天</p><h2 id="trends-title">短期趋势</h2></div><span className="trend-range">{activeWindow ? `${dateLabel(activeWindow.windowStart)}–${dateLabel(activeWindow.windowEnd)}` : `${dateLabel(snapshot.trends[0]?.date ?? snapshot.dataDate)}–${dateLabel(snapshot.trends[snapshot.trends.length - 1]?.date ?? snapshot.dataDate)}`}</span></div>
+        <div className="trend-window-bar trend-wide">
+          <div className="trend-window-switch" role="group" aria-label="趋势窗口切换，7 天或 30 天">
+            {([7, 30] as const).map((days) => (
+              <button key={days} type="button" className={windowDays === days ? "selected" : ""} aria-pressed={windowDays === days} onClick={() => setWindowDays(days)}>近 {days} 天</button>
+            ))}
+          </div>
+          {activeWindow?.historyNote ? <span className="trend-history-note">{activeWindow.historyNote}（窗口 {activeWindow.days} 天，实际覆盖 {activeWindow.observedDays} 天）</span> : null}
+        </div>
+        {trendHasStatusDay ? <p className="trend-status-note trend-wide">带符号 + 状态名的日期为状态期：数值只作记录，不进入基线与趋势结论。</p> : null}
+        {activeWindow && stepsSeries && restingSeries && hrvSeries && sleepSeries ? (
+          <>
+            <MetricBars title="步数" unit="步" points={stepsSeries.points} getValue={(point) => point.value} baseline={stepsSeries.baseline} formatValue={trendFormatValue(stepsSeries.digits)} marks={marks} annotations={trendAnnotationMap(activeWindow, "steps")} dense={dense} />
+            <MetricBars title="静息心率" unit="bpm" points={restingSeries.points} getValue={(point) => point.value} baseline={restingSeries.baseline} formatValue={trendFormatValue(restingSeries.digits)} marks={marks} annotations={trendAnnotationMap(activeWindow, "restingHr")} dense={dense} />
+            <MetricBars title="HRV" unit="ms" points={hrvSeries.points} getValue={(point) => point.value} baseline={hrvSeries.baseline} formatValue={trendFormatValue(hrvSeries.digits)} marks={marks} annotations={trendAnnotationMap(activeWindow, "hrv")} dense={dense} />
+            <MetricBars title="睡眠" unit="小时" points={sleepSeries.points} getValue={(point) => point.value} baseline={sleepSeries.baseline} formatValue={trendFormatValue(sleepSeries.digits)} marks={marks} annotations={trendAnnotationMap(activeWindow, "sleep")} dense={dense} />
+            <MetricBars title="readiness" unit="分" points={activeWindow.readiness} getValue={(point) => point.value} baseline={null} formatValue={(value) => value.toFixed(1)} marks={marks} annotations={trendAnnotationMap(activeWindow, null)} dense={dense} />
+            <TrendMarksSummary win={activeWindow} />
+            <TrendLegend />
+          </>
+        ) : (
+          <>
+            <MetricBars title="步数" unit="步" points={snapshot.trends} getValue={(point) => point.stepCount} baseline={snapshot.steps.baseline} formatValue={(value) => Math.round(value).toLocaleString("zh-CN")} marks={marks} />
+            <MetricBars title="静息心率" unit="bpm" points={snapshot.trends} getValue={(point) => point.restingHrBpm} baseline={snapshot.restingHr.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
+            <MetricBars title="HRV" unit="ms" points={snapshot.trends} getValue={(point) => point.hrvMs} baseline={snapshot.hrv.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
+          </>
+        )}
       </section>
 
       <section className="strength-trend-section" aria-labelledby="strength-trend-title">
@@ -5465,12 +5634,12 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
 
       {history.length ? (
         <details className="history-charts trends-daily-fold">
-          <summary className="trends-daily-summary" aria-label={`展开每日明细，近30天，共 ${history.length} 天数据`}>
-            <span>每日明细（近30天）</span>
-            <span>近30天 · {history.length} 天数据</span>
+          <summary className="trends-daily-summary" aria-label={`展开每日明细，近${windowDays}天，共 ${history.length} 天数据`}>
+            <span>每日明细（近{windowDays}天）</span>
+            <span>近{windowDays}天 · {history.length} 天数据</span>
             <span>展开</span>
           </summary>
-          <div className="history-intro"><p className="section-kicker">近30天</p><h2 id="history-charts-title">每日明细</h2><p>缺失值保留为空白，不按 0 计算。</p></div>
+          <div className="history-intro"><p className="section-kicker">近{windowDays}天</p><h2 id="history-charts-title">每日明细</h2><p>缺失值保留为空白，不按 0 计算。</p></div>
           <div className="chart-grid">
             <ChartPanel eyebrow="步数 · 左轴（步）" title="日活动量">
               <ResponsiveContainer width="100%" height="100%"><AreaChart data={history} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><CartesianGrid stroke="var(--grid)" vertical={false} /><XAxis dataKey="label" interval="preserveStartEnd" tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><YAxis domain={[0, "auto"]} width={46} tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><Tooltip contentStyle={tooltipStyle} /><Area type="monotone" dataKey="steps" name="步数" unit=" 步" stroke="var(--accent)" fill="var(--accent-fade)" strokeWidth={2.25} connectNulls={false} /></AreaChart></ResponsiveContainer>
@@ -5489,7 +5658,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
             </ChartPanel>
           </div>
         </details>
-      ) : <p className="empty-inline">完成一次同步后，这里会显示近30天每日趋势。</p>}
+      ) : <p className="empty-inline">完成一次同步后，这里会显示每日趋势。</p>}
     </div>
   );
 }
@@ -5640,7 +5809,7 @@ function allWorkoutsList(historyWorkouts: HistoryWorkout[]): HistoryWorkout[] {
   });
 }
 
-function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, currentFocusKey, onReturnToFocus, onViewCurrentFocus, onClearFocusRange, dataStatus, focusFeedback, focusReadFailed, onViewTraining }: {
+function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, currentFocusKey, onReturnToFocus, onViewCurrentFocus, onClearFocusRange, dataStatus, focusFeedback, focusReadFailed, onViewTraining, statusMode }: {
   snapshot: Snapshot;
   unifiedTimeline?: UnifiedDay[];
   focusRange?: { start: string; end: string } | null;
@@ -5655,9 +5824,9 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
   onViewTraining?: (range: { start: string; end: string }) => void;
   statusMode?: StatusModeData;
 }) {
+  const marks = statusMode ? statusMarkMap(statusMode) : undefined;
   const [showAllUnified, setShowAllUnified] = useState(false);
   const [workoutFilter, setWorkoutFilter] = useState<"all" | "swim">("all");
-  const marks = statusMode ? statusMarkMap(statusMode) : undefined;
   const strengths = [...snapshot.strengthTraining.workouts].sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   const allWorkouts = allWorkoutsList(snapshot.historyWorkouts);
   const swimWorkoutCount = snapshot.historyWorkouts.filter((workout) => isSwimWorkout(workout.type)).length;
@@ -5840,13 +6009,16 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
           <div className="section-heading"><div><p className="section-kicker">一体时间线</p><h2 id="unified-history-title">每天合在一起看</h2></div><span className="record-count">{unifiedTimeline.length} 天</span></div>
           <p className="unified-note">仅汇总有记录的时长，缺失不按0</p>
           <div className="unified-list">
-            {(showAllUnified ? unifiedTimeline : unifiedTimeline.slice(0, 7)).map((day) => (
+            {(showAllUnified ? unifiedTimeline : unifiedTimeline.slice(0, 7)).map((day) => {
+              const mark = marks?.get(day.date);
+              return (
               <div className="unified-row" key={day.date}>
                 <span className="unified-date">{dateLabel(day.date)}</span>
-                <div className="unified-main"><strong>{day.steps === null ? "步数 —" : `${numberLabel(day.steps)} 步`}{day.sleepHours !== null ? ` · 睡 ${day.sleepHours.toFixed(1)}h` : ""}</strong><small>{day.hasStrength ? `力量 ${day.strengthSessions} 次 · ${volumeLabel(day.strengthVolume)} ${snapshot.strengthTraining.displayUnit}` : "没有力量训练"}{unifiedWorkoutText(day) ? ` · ${unifiedWorkoutText(day)}` : ""}{unifiedHkLabel(day) ? ` · ${unifiedHkLabel(day)}` : ""}</small></div>
+                <div className="unified-main"><strong>{day.steps === null ? "步数 —" : `${numberLabel(day.steps)} 步`}{day.sleepHours !== null ? ` · 睡 ${day.sleepHours.toFixed(1)}h` : ""}</strong><small>{day.hasStrength ? `力量 ${day.strengthSessions} 次 · ${volumeLabel(day.strengthVolume)} ${snapshot.strengthTraining.displayUnit}` : "没有力量训练"}{unifiedWorkoutText(day) ? ` · ${unifiedWorkoutText(day)}` : ""}{unifiedHkLabel(day) ? ` · ${unifiedHkLabel(day)}` : ""}</small>{mark ? <small className="unified-status-mark"><span aria-hidden="true">{mark.symbol}</span> 状态期 · {mark.mode}（只作记录）</small> : null}</div>
                 <span className={`unified-badge ${day.hasHealth && day.hasStrength ? "both" : ""}`}>{day.hasHealth && day.hasStrength ? "两边都有" : day.hasStrength ? "只有力量" : "只有健康"}</span>
               </div>
-            ))}
+              );
+            })}
           </div>
           {!showAllUnified && unifiedTimeline.length > 7 ? (
             <button type="button" className="history-show-all-btn" aria-label="查看全部时间线" onClick={() => setShowAllUnified(true)}>查看全部（共 {unifiedTimeline.length} 天）</button>
@@ -6616,8 +6788,8 @@ function RewardsPanel() {
                     <div className="game-item" key={reward.id}>
                       {editing ? (
                         <div className="reward-edit">
-                          <label>奖励名称<input aria-label={`编辑奖励名称（当前 ${reward.name}）`} type="text" maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-                          <label>所需金币<input aria-label={`编辑奖励所需金币（当前 ${reward.price}）`} type="number" min={1} step={1} inputMode="numeric" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} /></label>
+                          <label>奖励名称<input aria-label={`编辑奖励名称（当前 ${reward.name}）`} {...FIELDS.saveReward.name} type="text" value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
+                          <label>所需金币<input aria-label={`编辑奖励所需金币（当前 ${reward.price}）`} {...FIELDS.saveReward.price} inputMode="numeric" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} /></label>
                           <div className="reward-actions">
                             <button type="button" className="game-btn" aria-label={`保存奖励 ${reward.name} 的修改`} disabled={saveReward.isPending} onClick={() => submitEdit(reward)}>保存</button>
                             <button type="button" className="game-btn game-btn-ghost" aria-label="取消编辑奖励" disabled={saveReward.isPending} onClick={() => setEditingId(null)}>取消</button>
@@ -6651,8 +6823,8 @@ function RewardsPanel() {
                 )}
               </div>
               <form className="reward-form" onSubmit={(event) => { event.preventDefault(); submitNew(); }}>
-                <label>新奖励名称<input aria-label="新奖励名称" type="text" maxLength={60} placeholder="例如：一顿大餐" value={newName} onChange={(event) => setNewName(event.target.value)} /></label>
-                <label>所需金币<input aria-label="新奖励所需金币" type="number" min={1} step={1} inputMode="numeric" placeholder="例如：500" value={newPrice} onChange={(event) => setNewPrice(event.target.value)} /></label>
+                <label>新奖励名称<input aria-label="新奖励名称" {...FIELDS.saveReward.name} type="text" placeholder="例如：一顿大餐" value={newName} onChange={(event) => setNewName(event.target.value)} /></label>
+                <label>所需金币<input aria-label="新奖励所需金币" {...FIELDS.saveReward.price} inputMode="numeric" placeholder="例如：500" value={newPrice} onChange={(event) => setNewPrice(event.target.value)} /></label>
                 <button type="submit" className="game-btn" aria-label="添加奖励" disabled={saveReward.isPending}>添加奖励</button>
               </form>
             </>
@@ -6948,7 +7120,7 @@ function GameView() {
   );
 }
 
-function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, statusMode, monthReview, readiness, readinessAdvice, readinessHistory, dataStatus, unifiedTimeline, autoSyncFailureNote, focusFeedback, focusReadFailed }: { snapshot: Snapshot; acwr: Acwr; behaviorImpact: BehaviorImpact; sleepDebt: SleepDebt; sleepTraining: SleepTraining; statusMode: StatusModeData; monthReview: MonthReview; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; autoSyncFailureNote: string | null; focusFeedback: FocusFeedbackData; focusReadFailed: boolean }) {
+function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, monthReview, trendRanges, statusMode, readiness, readinessAdvice, readinessHistory, dataStatus, unifiedTimeline, focusFeedback, focusReadFailed }: { snapshot: Snapshot; acwr: Acwr; behaviorImpact: BehaviorImpact; sleepDebt: SleepDebt; sleepTraining: SleepTraining; monthReview: MonthReview; trendRanges: TrendRanges; statusMode: StatusModeData; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; focusFeedback: FocusFeedbackData; focusReadFailed: boolean }) {
   const [tab, setTab] = useState<Tab>("today");
   // H3.5 training entry: the review window the owner asked to inspect
   // from the week-review focus card. Set when they tap 查看这段训练
@@ -7025,148 +7197,43 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, s
     });
     return focusFeedbackKey(review.reviewWindow.start, review.reviewWindow.end, snapshot.updatedAt);
   }, [snapshot, statusMode.marks]);
-  const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
+  const [syncRequestError, setSyncRequestError] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  // H-FRESH-001 · PHASE-1: the manual-sync attempt machine. Each
-  // manual sync opens a new attempt whose baselines are the two
-  // sources' updatedAt values as this dashboard currently shows
-  // them; dispatch results, per-task endings and the dashboard
-  // read-back then advance each source independently (see the
-  // machine above). The App shell's background auto-sync runs on its
-  // own polling instance with no attempt, so its outcomes can never
-  // clear or overwrite a manual attempt's presentation — and vice
-  // versa, its failure note still arrives via autoSyncFailureNote.
-  const [syncAttempt, setSyncAttempt] = useState<SyncAttemptState | null>(null);
-  const dataStatusRef = useRef(dataStatus);
-  useEffect(() => { dataStatusRef.current = dataStatus; }, [dataStatus]);
-  // H-FRESH-001 PHASE-1 follow-up: dashboard reads are sequenced in
-  // arrival order (the ref only ever moves when a NEW dataStatus
-  // object lands). The task-end callback records the sequence current
-  // at that moment and explicitly initiates a fresh dashboard read;
-  // the first arrival sequenced strictly after it is that
-  // post-task-end read's own return and is offered to the machine
-  // with its sequence attached (see applySyncReadback's sequence
-  // path). The cache stamp alone is no longer treated as the task's
-  // end.
-  const dashboardReadSeqRef = useRef(0);
-  const lastDataStatusRef = useRef(dataStatus);
-  const polling = useTaskPolling((results, taskMeta) => {
-    let needsPostTaskRead = false;
-    setSyncAttempt((prev) => {
-      let next = prev;
-      for (const result of results) {
-        const meta = taskMeta[result.taskId];
-        if (!meta) continue;
-        const failed = result.status === "failed" || (result.status === "completed" && !result.contractSatisfied);
-        if (!failed) needsPostTaskRead = true;
-        next = applySyncTaskEnd(next, meta.attemptId, meta.source, { status: result.status, contractSatisfied: result.contractSatisfied }, dataStatusRef.current?.generatedAt ?? null, dashboardReadSeqRef.current);
-      }
-      return next;
-    });
-    // Explicitly initiate the post-task-end read for this attempt:
-    // cancelRefetch makes it a genuinely new read started after the
-    // task end, not a pre-end read that happens to return late. Its
-    // return is recognised by sequence in the read-back effect
-    // below. A failed source needs no such read — it is already
-    // terminal — and the read is a plain dashboard query refetch:
-    // no permissions change, the background sync is untouched.
-    if (needsPostTaskRead) {
-      void queryClient.refetchQueries({ queryKey: ["dashboard"] }, { cancelRefetch: true });
-    }
-  });
-  // Read-back confirmation: every dashboard data arrival is offered
-  // to the machine with its arrival sequence; it only adjudicates
-  // sources sitting in "unconfirmed", and only against a read proven
-  // to postdate that source's task end (the strict stamp path or the
-  // post-task-end sequence path inside applySyncReadback).
-  useEffect(() => {
-    if (!dataStatus) return;
-    if (lastDataStatusRef.current !== dataStatus) {
-      lastDataStatusRef.current = dataStatus;
-      dashboardReadSeqRef.current += 1;
-    }
-    const arrivalSeq = dashboardReadSeqRef.current;
-    setSyncAttempt((prev) => {
-      if (!prev) return prev;
-      let next = prev;
-      for (const source of ["health", "strength"] as const) {
-        const applied = applySyncReadback(next, prev.attemptId, source, { ok: true, updatedAt: dataStatus[source].updatedAt, stamp: dataStatus.generatedAt, seq: arrivalSeq });
-        if (applied) next = applied;
-      }
-      return next;
-    });
-  }, [dataStatus]);
+  // L1/H0.4: mutations only ask the server to claim/reuse an attempt.
+  // Running, success, error, timeout, and polling all come back through
+  // getDashboard's durable per-source state; this component keeps no
+  // attempt clock and never guesses that a task finished.
+  const onRefreshSuccess = (result: ApiResponse<typeof api, "refreshHealthData">) => {
+    setSyncRequestError(result.forbidden ? result.message : null);
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+  const onRefreshError = () => {
+    setSyncRequestError("同步请求没有送达，请再试一次；页面保留上次成功数据。");
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
   const refresh = useMutation({
-    mutationFn: (_attemptId: string) => api.refreshHealthData({}),
-    onSuccess: (result, attemptId) => {
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      setLastSyncMessage(result.message);
-      // Per-source dispatch honesty: refreshHealthData reports one
-      // accepted flag for the pair, but the task ids tell the truth
-      // per source — taskId is the health task unless health failed
-      // to spawn (then it aliases the strength task), and a null
-      // strengthTaskId means the strength spawn failed outright.
-      const healthDispatched = result.accepted && result.taskId !== null && result.taskId !== result.strengthTaskId;
-      const strengthDispatched = result.accepted && result.strengthTaskId !== null;
-      setSyncAttempt((prev) => {
-        let next = applySyncDispatchResult(prev, attemptId, "health", { accepted: healthDispatched });
-        next = applySyncDispatchResult(next, attemptId, "strength", { accepted: strengthDispatched });
-        return next;
-      });
-      if (result.accepted) polling.startPolling([result.taskId, result.strengthTaskId], {
-        ...(result.taskId ? { [result.taskId]: { attemptId, source: "health" as const } } : {}),
-        ...(result.strengthTaskId ? { [result.strengthTaskId]: { attemptId, source: "strength" as const } } : {}),
-      });
-    },
-    onError: (_error, attemptId) => {
-      setSyncAttempt((prev) => {
-        let next = applySyncDispatchResult(prev, attemptId, "health", { threw: true });
-        next = applySyncDispatchResult(next, attemptId, "strength", { threw: true });
-        return next;
-      });
-    },
+    mutationFn: () => api.refreshHealthData({}),
+    onSuccess: onRefreshSuccess,
+    onError: onRefreshError,
+  });
+  const healthRefresh = useMutation({
+    mutationFn: () => api.refreshHealth({}),
+    onSuccess: onRefreshSuccess,
+    onError: onRefreshError,
   });
   const strengthRefresh = useMutation({
-    mutationFn: (_attemptId: string) => api.refreshStrengthTraining({}),
-    onSuccess: (result, attemptId) => {
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      setLastSyncMessage(result.message);
-      setSyncAttempt((prev) => applySyncDispatchResult(prev, attemptId, "strength", { accepted: result.accepted }));
-      if (result.accepted) polling.startPolling([result.strengthTaskId], result.strengthTaskId ? { [result.strengthTaskId]: { attemptId, source: "strength" as const } } : undefined);
-    },
-    onError: (_error, attemptId) => {
-      setSyncAttempt((prev) => applySyncDispatchResult(prev, attemptId, "strength", { threw: true }));
-    },
+    mutationFn: () => api.refreshStrengthTraining({}),
+    onSuccess: onRefreshSuccess,
+    onError: onRefreshError,
   });
-  const startFullSync = () => {
-    const attemptId = newRewardRequestId();
-    setSyncAttempt((prev) => beginSyncAttempt(prev, attemptId, {
-      health: dataStatus?.health.updatedAt ?? null,
-      strength: dataStatus?.strength.updatedAt ?? null,
-    }, ["health", "strength"]));
-    refresh.mutate(attemptId);
-  };
-  const startStrengthSync = () => {
-    const attemptId = newRewardRequestId();
-    setSyncAttempt((prev) => beginSyncAttempt(prev, attemptId, {
-      health: dataStatus?.health.updatedAt ?? null,
-      strength: dataStatus?.strength.updatedAt ?? null,
-    }, ["strength"]));
-    strengthRefresh.mutate(attemptId);
-  };
-
-  const isSyncing = refresh.isPending || strengthRefresh.isPending || polling.syncing;
-  // The open-triggered background strength sync is polled by the App shell,
-  // not by this component; its failure note arrives as a prop so a failed
-  // background sync is visible even when the dashboard already has data
-  // (previously that note only rendered in the empty state, so a failed
-  // auto-sync with existing data disappeared silently).
-  const syncMessage = polling.failureNote ?? autoSyncFailureNote ?? (polling.syncing ? "同步进行中，完成后会自动更新" : lastSyncMessage);
+  const healthSyncing = refresh.isPending || healthRefresh.isPending || dataStatus?.health.refresh.status === "running";
+  const strengthSyncing = refresh.isPending || strengthRefresh.isPending || dataStatus?.strength.refresh.status === "running";
+  const fullSyncDisabled = refresh.isPending || (dataStatus?.health.refresh.status === "running" && dataStatus?.strength.refresh.status === "running");
   return (
     <>
       <header className="page-meta">
-        <div><p>{fullDateLabel(snapshot.dataDate)} · 最近完整日</p><span>更新于 {updatedLabel(snapshot.updatedAt)} · Apple 健康</span></div>
-        <button className="sync-button" type="button" aria-label="同步 Apple 健康和训练记录" onClick={startFullSync} disabled={isSyncing}>{isSyncing ? "同步中…" : snapshot.coverageIncomplete ? "待补全 · 全部同步" : "全部同步"}</button>
+        <div><p>{fullDateLabel(snapshot.dataDate)} · 最近完整日</p><span>{dataStatus ? `Apple 健康 · ${persistentRefreshLine(dataStatus.health)}` : `快照版本 ${updatedLabel(snapshot.updatedAt)} · Apple 健康`}</span></div>
+        <button className="sync-button" type="button" aria-label="同步 Apple 健康和训练记录" onClick={() => refresh.mutate()} disabled={fullSyncDisabled}>{fullSyncDisabled ? "同步中…" : snapshot.coverageIncomplete ? "待补全 · 全部同步" : "全部同步"}</button>
       </header>
       <nav className="view-tabs" aria-label="健康看板视图">
         <button type="button" className={tab === "today" ? "selected" : ""} aria-current={tab === "today" ? "page" : undefined} onClick={() => setTab("today")}>今日</button>
@@ -7175,8 +7242,8 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, s
         <button type="button" className={tab === "game" ? "selected" : ""} aria-current={tab === "game" ? "page" : undefined} onClick={() => setTab("game")}>角色</button>
         <button type="button" className={tab === "season" ? "selected" : ""} aria-current={tab === "season" ? "page" : undefined} onClick={() => setTab("season")}>季节专项</button>
       </nav>
-      {tab === "today" ? <TodayView snapshot={snapshot} readiness={readiness} readinessAdvice={readinessAdvice} readinessHistory={readinessHistory} behaviorImpact={behaviorImpact} statusMode={statusMode} onSyncHealth={startFullSync} onSyncStrength={startStrengthSync} strengthSyncing={isSyncing} syncing={isSyncing} dataStatus={dataStatus} syncAttempt={syncAttempt} onGoToWeekReview={() => goToHistoryPanel("week-review-panel")} onGoToDataStatus={() => goToHistoryPanel("data-status-panel")} /> : tab === "trends" ? <TrendsView snapshot={snapshot} acwr={acwr} behaviorImpact={behaviorImpact} sleepDebt={sleepDebt} sleepTraining={sleepTraining} statusMode={statusMode} monthReview={monthReview} /> : tab === "game" ? <GameView /> : tab === "season" ? <SeasonSwimView snapshot={snapshot} /> : <HistoryView snapshot={snapshot} unifiedTimeline={unifiedTimeline} focusRange={historyFocusRange} focusContext={historyFocusContext} currentFocusKey={currentFocusKey} onReturnToFocus={backToFocus} onViewCurrentFocus={() => goToHistoryPanel("week-review-panel")} onClearFocusRange={clearHistoryFocusRange} dataStatus={dataStatus} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={viewTrainingRange} statusMode={statusMode} />}
-      {syncMessage ? <p className="refresh-note" role="status">{syncMessage}</p> : null}
+      {tab === "today" ? <TodayView snapshot={snapshot} readiness={readiness} readinessAdvice={readinessAdvice} readinessHistory={readinessHistory} behaviorImpact={behaviorImpact} statusMode={statusMode} onSyncHealth={() => healthRefresh.mutate()} onSyncStrength={() => strengthRefresh.mutate()} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} dataStatus={dataStatus} onGoToWeekReview={() => goToHistoryPanel("week-review-panel")} onGoToDataStatus={() => goToHistoryPanel("data-status-panel")} /> : tab === "trends" ? <TrendsView snapshot={snapshot} acwr={acwr} behaviorImpact={behaviorImpact} sleepDebt={sleepDebt} sleepTraining={sleepTraining} monthReview={monthReview} statusMode={statusMode} trendRanges={trendRanges} /> : tab === "game" ? <GameView /> : tab === "season" ? <SeasonSwimView snapshot={snapshot} /> : <HistoryView snapshot={snapshot} unifiedTimeline={unifiedTimeline} focusRange={historyFocusRange} focusContext={historyFocusContext} currentFocusKey={currentFocusKey} onReturnToFocus={backToFocus} onViewCurrentFocus={() => goToHistoryPanel("week-review-panel")} onClearFocusRange={clearHistoryFocusRange} dataStatus={dataStatus} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={viewTrainingRange} statusMode={statusMode} />}
+      {syncRequestError ? <p className="refresh-note" role="alert">{syncRequestError}</p> : null}
     </>
   );
 }
@@ -7219,50 +7286,47 @@ function StrengthOnlyView({ strength, healthState, dataStatus, unifiedTimeline, 
 }
 
 export function App() {
-  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => api.getDashboard({}) });
+  const dashboard = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => api.getDashboard({}),
+    // L1/H0.4: durable server state is the polling authority. A running
+    // source refetches every four seconds; the first terminal response
+    // stops polling immediately. There is no client completion timer.
+    refetchInterval: (query) => refreshPollingInterval(query.state.data?.dataStatus),
+  });
   const queryClient = useQueryClient();
-  const polling = useTaskPolling();
-  // getDashboard kicks off a background strength sync on every open (the
-  // stored snapshot is shown first); it returns the task id and we poll it
-  // here so the fresh numbers land in this same session. This shell owns
-  // that poll, so its failure note is passed into Dashboard below — with
-  // existing data on screen the failure must still be visible, not dropped.
-  const autoSyncStartedRef = useRef<string | null>(null);
-  const autoSyncTaskId = dashboard.data?.strengthSyncTaskId ?? null;
-  useEffect(() => {
-    if (autoSyncTaskId && autoSyncStartedRef.current !== autoSyncTaskId) {
-      autoSyncStartedRef.current = autoSyncTaskId;
-      polling.startPolling([autoSyncTaskId]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSyncTaskId]);
+  const [syncRequestError, setSyncRequestError] = useState<string | null>(null);
+  const onRefreshSuccess = (result: ApiResponse<typeof api, "refreshHealth">) => {
+    setSyncRequestError(result.forbidden ? result.message : null);
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+  const onRefreshError = () => {
+    setSyncRequestError("同步请求没有送达，请再试一次；页面保留已存数据。");
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
   const firstSync = useMutation({
-    mutationFn: () => api.refreshHealthData({}),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      if (result.accepted) polling.startPolling([result.taskId, result.strengthTaskId]);
-    },
+    mutationFn: () => api.refreshHealth({}),
+    onSuccess: onRefreshSuccess,
+    onError: onRefreshError,
   });
   const strengthRefresh = useMutation({
     mutationFn: () => api.refreshStrengthTraining({}),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      if (result.accepted) polling.startPolling([result.strengthTaskId]);
-    },
+    onSuccess: onRefreshSuccess,
+    onError: onRefreshError,
   });
 
-  const firstSyncing = firstSync.isPending || polling.syncing;
-  const strengthSyncing = strengthRefresh.isPending || polling.syncing;
+  const firstSyncing = firstSync.isPending || dashboard.data?.dataStatus?.health.refresh.status === "running";
+  const strengthSyncing = strengthRefresh.isPending || dashboard.data?.dataStatus?.strength.refresh.status === "running";
   // Empty-state shell tab: even before the first health sync, the 角色
   // tab stays visible and reachable next to the 总览 empty state, the
   // same independent tab the main dashboard nav carries.
   const [emptyView, setEmptyView] = useState<"health" | "game">("health");
   return (
     <div className="app-shell"><SafeAreaTopScrim backgroundColor="var(--bg)" /><main>
-      {dashboard.isPending ? <div className="loading" role="status"><span /><p>正在读取健康数据…</p></div> : dashboard.isError ? <div className="empty-state" role="alert"><h1>暂时无法读取数据</h1><p>请稍后重新打开看板。</p></div> : dashboard.data.forbidden ? <div className="empty-state"><h1>健康数据仅所有者可查看</h1><p>此看板包含所有者的个人健康记录，当前访问身份无权查看。</p></div> : dashboard.data.snapshot ? <Dashboard snapshot={dashboard.data.snapshot} acwr={dashboard.data.acwr} behaviorImpact={dashboard.data.behaviorImpact} sleepDebt={dashboard.data.sleepDebt} sleepTraining={dashboard.data.sleepTraining} statusMode={dashboard.data.statusMode} monthReview={dashboard.data.monthReview} readiness={dashboard.data.readiness} readinessAdvice={dashboard.data.readinessAdvice} readinessHistory={dashboard.data.readinessHistory} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} autoSyncFailureNote={polling.failureNote} focusFeedback={dashboard.data.focusFeedback} focusReadFailed={dashboard.data.focusFeedback.readFailed} /> : dashboard.data.strength ? (
+      {dashboard.isPending ? <div className="loading" role="status"><span /><p>正在读取健康数据…</p></div> : dashboard.isError ? <div className="empty-state" role="alert"><h1>暂时无法读取数据</h1><p>请稍后重新打开看板。</p></div> : dashboard.data.forbidden ? <div className="empty-state"><h1>健康数据仅所有者可查看</h1><p>此看板包含所有者的个人健康记录，当前访问身份无权查看。</p></div> : dashboard.data.snapshot ? <Dashboard snapshot={dashboard.data.snapshot} acwr={dashboard.data.acwr} behaviorImpact={dashboard.data.behaviorImpact} sleepDebt={dashboard.data.sleepDebt} sleepTraining={dashboard.data.sleepTraining} monthReview={dashboard.data.monthReview} trendRanges={dashboard.data.trendRanges} statusMode={dashboard.data.statusMode} readiness={dashboard.data.readiness} readinessAdvice={dashboard.data.readinessAdvice} readinessHistory={dashboard.data.readinessHistory} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} focusFeedback={dashboard.data.focusFeedback} focusReadFailed={dashboard.data.focusFeedback.readFailed} /> : dashboard.data.strength ? (
         <>
           <StrengthOnlyView strength={dashboard.data.strength} healthState={dashboard.data.healthState} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} onSyncHealth={() => firstSync.mutate()} healthSyncing={firstSyncing} onSyncStrength={() => strengthRefresh.mutate()} strengthSyncing={strengthSyncing} />
-          {polling.failureNote ? <p className="refresh-note" role="status">{polling.failureNote}</p> : firstSync.data ? <p className="refresh-note" role="status">{polling.syncing ? `${firstSync.data.message}，完成后会自动更新` : firstSync.data.message}</p> : null}
+          {syncRequestError ? <p className="refresh-note" role="alert">{syncRequestError}</p> : null}
         </>
       ) : (
         <>
@@ -7276,7 +7340,7 @@ export function App() {
                 <h1>还没有健康数据</h1>
                 <p>尚未同步过 Apple 健康。点击下方按钮，从 HealthKit 同步最近的完整日数据后，这里会显示步数、心率、HRV 与睡眠。</p>
                 <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={() => firstSync.mutate()} disabled={firstSyncing}>{firstSyncing ? "同步中…" : "同步 Apple 健康"}</button>
-                {polling.failureNote ? <p role="status">{polling.failureNote}</p> : firstSync.data ? <p role="status">{polling.syncing ? `${firstSync.data.message}，完成后会自动更新` : firstSync.data.message}</p> : null}
+                {syncRequestError ? <p role="alert">{syncRequestError}</p> : null}
               </div>
               {dashboard.data.dataStatus ? <DataStatusPanel dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} displayUnit="lb" /> : null}
             </>

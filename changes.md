@@ -9967,3 +9967,13 @@
 - 进度面板核对：「Life 进度」（slug life）经 artifact.status 确认存在且无构建在跑；本轮前仓库无任何新变化（HEAD 与 22:55 轮次一致，plans.md md5 未变），面板内容与仓库现状一致、本轮无新增可呈现事实，依规则跳过不改。指针滞后问题沿此前多轮留待主代理裁决，本轮不重建面板。面板刷新本身按规则不单独向用户汇报。
 - 提交身份复核：本地 git 配置仍为 Xiangyu Sun <derekdomo@outlook.com>，remote/SSH 配置未动。本轮未动 cron；修改文件：本文件。
 - plans.md：本轮未改动。sync-state.json：muse_life 一节 last_seen_sha 将更新为本轮签到提交 HEAD。
+
+## 2026-12-10 00:55 PST plans-sync（muse_life）：L1.1–L1.5 space-4 切片 + H0.4
+
+- 任务与队列：基线 `fa7b1a229b99662d9f4cd99130c694a56c28635b`，pull 后 0 新提交、无新 PM 评审；独立复核存量后按 P0 取 space-4 统一逐源刷新状态，不沿用“队列为空”结论。muse_incubator 未碰。
+- 改了什么：健康看板（space-4）Apple 健康与训练记录各有独立持久刷新状态（idle/running/success/error、taskId、lastAttemptAt、lastSuccessAt、结果/错误）；重复点击复用运行中任务，10 分钟未回传可安全重试，旧 callback 晚到不覆盖较新数据，callback 幂等；部分成功按源显示并保留各源最后成功值；页面分开显示数据日期、最后成功同步、本次尝试时间，超过 24 小时提示过期，状态用符号+文字不只靠颜色；完成后停止轮询，超时为可重试错误。历史快照未删除、回填或伪造同步记录；readiness/负荷公式与口径、快照版本仲裁、L0.1 已批准例外与 owner 门禁不变。
+- 涉及文件：health-dashboard/DATA-PLAN.md（保留仓库独有游泳章节，仅合并 L1/H0.4 章节）、client/src/App.tsx、client/src/theme.css、drizzle/0020_add_per_source_refresh_state.sql、drizzle/meta/_journal.json、server/src/actions.ts、server/src/refresh-state.ts、server/src/schema.ts、validate-refresh-state.mjs、space.json、bun.lock，以及与线上代码对齐的既有验证器（month-review/muscle-status/readiness-advice/sleep-debt/sleep-training-correlation/week-focus-feedback/week-review）。未提交 app.db、.env、密钥或真实健康/训练数据；新增/改动内容经密钥、令牌、邮箱、本机路径、UUID、环境变量赋值等模式扫描为零命中（journal 时间戳与验证器中 app.db 字样除外）。
+- 验证证据：构建方在 artifact 环境 `bun validate-refresh-state.mjs` 37 passed/0 failed（真实 Actions+迁移+内存 SQLite，仅伪造 daemon 与 viewer，覆盖六情形及超时、双击、旧 callback、三时钟、权限），`node validate-sync-readback.mjs` 33/33，client/server tsc 均 exit 0，构建审计 pass。仓库侧实跑：sync-readback 33/33，acwr 31、behavior-impact 27、game-settlement 150、month-review 38、muscle-status 70、readiness-advice 38、sleep-debt 35、sleep-regularity 25、sleep-training-correlation 30、status-mode 38、swim-partial 30、trend-ranges 34 均 0 failed。仓库缺 node_modules，`bun validate-refresh-state.mjs` 与 rewards 因缺 drizzle-orm 未能在仓库环境执行，不冒称仓库侧通过。既有漂移不变：week-focus-feedback 195/1 failed、week-review 93/10 failed。
+- 局限：审计无 owner viewer，登录后布局未视觉验证，用户本人打开为准；合成验证未运行真实 HealthKit/space-6 agent；新任务若省略 refreshAttemptId 只能经旧快照守卫保存、状态显式变为未确认可重试；并发 claim 输家可能短暂看到 taskId=null 但不会启动第二任务。L1.1–L1.5 其他 app 外部源未全量审计，故不整项勾选；H0.4 仅标实现方交付，非 PM 验收。
+- 顺延：H0.1/H0.2/AUDIT-07 逐字段 coverage、H1.1–H1.8 readiness 公式大包、H-FRESH-001 延迟对比等，因本轮同 app 高复杂度构建顺延至后续轮次；需用户拍板/所有权在他人条目不动。
+- 回滚：恢复编辑前代码并移除 refresh-state.ts/validate-refresh-state.mjs 后重建，加法 refresh_state 表可未使用保留；只有另行批准且备份后才受控 drop 表并移除 0020 journal；绝不删除或改写快照、同步台账或真实数据。

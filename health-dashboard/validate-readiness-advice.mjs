@@ -48,7 +48,7 @@ check('source: getDashboard response carries the additive readinessAdvice field'
   && serverSrc.includes('const readinessAdvice = buildReadinessAdvice({'));
 check('source: all three getDashboard paths carry readinessAdvice (null for non-owner, null for no-snapshot, derived on success)',
   (serverSrc.match(/readinessAdvice: null/g) ?? []).length === 2
-  && serverSrc.includes('readinessHistory, readiness, readinessAdvice,'));
+  && serverSrc.includes('readiness, readinessAdvice, statusMode'));
 check('source: no schema or readiness-formula change rides along (schema file has no advice table; tierFor untouched)',
   !schemaSrc.includes('readiness_advice') && !schemaSrc.includes('readinessAdvice')
   && serverSrc.includes('function tierFor(score: number)'));
