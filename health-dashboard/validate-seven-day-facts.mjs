@@ -66,12 +66,16 @@ check('source: copy states raw facts, not a readiness/recovery score',
   && !/评分/.test(sevenFactsComponentSrc));
 check('source: day detail honestly reports the missing per-day source/timestamp fields',
   clientSrc.includes('Apple 健康 · 快照更新于') && clientSrc.includes('来源 · 更新'));
-check('source: coverage-incomplete note is rendered from the facts result, no new sync path',
-  clientSrc.includes('来源覆盖不完整，缺口如实标注。') && clientSrc.includes('facts.coverageIncomplete'));
+// Revised by H0.1/H0.2 (2026-12-10): the strip warning reads the
+// SELECTED metric's own fieldCoverage, never the global boolean.
+check('source: coverage note is rendered from the selected metric field coverage, no new sync path',
+  clientSrc.includes('窗口还没同步完，缺口如实标注。')
+  && clientSrc.includes('覆盖未确认（旧快照无逐字段状态），缺口如实标注。')
+  && clientSrc.includes('snapshot.fieldCoverage?.[metricField].status'));
 check('source: no sleep metric is offered anywhere in the facts function',
   !/totalHours|sleep/i.test(extractFunction(clientSrc, 'sevenDayFacts')));
 check('source: caller passes the LA today computed by laTodayDateString',
-  clientSrc.includes('sevenDayFacts(snapshot.historyDaily, snapshot.dataDate, snapshot.coverageIncomplete, metricKey, laTodayDateString())'));
+  clientSrc.includes('sevenDayFacts(snapshot.historyDaily, snapshot.dataDate, metricStatus === "partial" || metricStatus === "unavailable", metricKey, laTodayDateString())'));
 check('source: sevenDayFacts takes an explicit todayLa parameter and never reads the clock itself',
   /function sevenDayFacts\([\s\S]*?todayLa: string/.test(clientSrc)
   && !/new Date\(\)|Date\.now/.test(extractFunction(clientSrc, 'sevenDayFacts')));

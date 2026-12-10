@@ -64,6 +64,30 @@ type StatusMarkMap = Map<string, { mode: StatusPeriodView["mode"]; symbol: strin
 const STATUS_MODE_SYMBOLS: Record<StatusPeriodView["mode"], string> = { "生病": "✚", "受伤": "✖", "旅行": "✈" };
 const STATUS_MODE_OPTIONS: Array<StatusPeriodView["mode"]> = ["生病", "受伤", "旅行"];
 
+// H0.1/H0.2/AUDIT-07 per-field coverage (client mirror of the server's
+// fieldMissingLabel / fieldCoverageGated): a single field's missing
+// wording reads ONLY that field's own query verdict — partial ->
+// 还没同步完， missing (complete query, no record that day) ->
+// 当天没戴表， unavailable -> 来源不可用， legacy snapshot without
+// per-field state (or complete-but-absent) -> 覆盖未确认， never a
+// guess from the global boolean. The derived coverageIncomplete
+// boolean remains in use ONLY for genuinely multi-field aggregate
+// suppression (weekly review / load conclusion / sync chip), never
+// for a single-field judgement. Status is always text (plus symbol
+// where rendered), never color alone.
+type FieldCoverageKey = keyof NonNullable<Snapshot["fieldCoverage"]>;
+type FieldMissingLabel = "还没同步完" | "当天没戴表" | "来源不可用" | "覆盖未确认";
+const FIELD_COVERAGE_LABELS: Record<FieldCoverageKey, string> = {
+  steps: "步数", restingHr: "静息心率", hrv: "HRV", sleep: "睡眠", respiratoryRate: "呼吸频率", workouts: "运动",
+};
+function fieldMissingLabel(snapshot: Snapshot, key: FieldCoverageKey): FieldMissingLabel {
+  const status = snapshot.fieldCoverage?.[key].status ?? null;
+  if (status === "partial") return "还没同步完";
+  if (status === "missing") return "当天没戴表";
+  if (status === "unavailable") return "来源不可用";
+  return "覆盖未确认";
+}
+
 function statusMarkMap(statusMode: StatusModeData): StatusMarkMap {
   return new Map(statusMode.marks.map((mark) => [mark.date, { mode: mark.mode, symbol: mark.symbol }]));
 }
@@ -1605,7 +1629,11 @@ function weekLoad(snapshot: Snapshot, readiness: Readiness | null): WeekLoad {
   const current = windowFacts(currentDates, "本周");
   const previous = windowFacts(previousDates, "上周同期");
 
-  // Coverage downgrade (H-LOAD-001 / H-SYNC-DIVERGE-001): every concrete
+  // Coverage downgrade (H-LOAD-001 / H-SYNC-DIVERGE-001; H0.1 note:
+  // this comparison spans daily rows, exercise minutes, and workout
+  // sessions together, so it is a genuinely MULTI-field aggregate and
+  // may keep reading the server-derived coverageIncomplete summary —
+  // that boolean is never a single-field judgement): every concrete
   // check above passed, yet the source still reports incomplete coverage
   // somewhere unlocatable. The comparison is downgraded — no percentage,
   // no verdict — with the reason stated plainly, instead of claiming the
@@ -2306,7 +2334,7 @@ interface SleepRegularityResult {
   requiredSamples: number;
   sufficient: boolean;
   status: "ok" | "insufficient" | "empty";
-  missingLabel: "还没同步完" | "当天没戴表" | null;
+  missingLabel: "还没同步完" | "当天没戴表" | "来源不可用" | "覆盖未确认" | null;
   onsetSdMinutes: number | null;
   midpointSdMinutes: number | null;
   onsetMeanClockMinutes: number | null;
@@ -2366,14 +2394,16 @@ interface SleepRegularityResult {
 // is 样本不足： the SD fields stay null so no surface can present a
 // number the sample cannot support; 7–13 usable nights still compute
 // but are flagged partial with the reason. With no usable night at
-// all, missingLabel follows the dashboard's existing missing-data
-// caliber — 还没同步完 when the source coverage is incomplete,
-// 当天没戴表 otherwise. Self-contained (no outside helper is
+// all, missingLabel is the caller-supplied SLEEP field's own coverage
+// label (H0.2: 还没同步完 / 当天没戴表 / 来源不可用 / 覆盖未确认 from
+// fieldCoverage.sleep alone — another query's gap never relabels
+// sleep; no label supplied reads 覆盖未确认， never a guess).
+// Self-contained (no outside helper is
 // referenced) so a repo-side validator can extract it by name and
 // recompute it standalone over synthetic fixtures.
 function sleepRegularity(
   historySleeps: Array<Pick<Snapshot["historySleeps"][number], "date" | "start" | "end">>,
-  coverageIncomplete?: boolean,
+  sleepMissingLabel?: "还没同步完" | "当天没戴表" | "来源不可用" | "覆盖未确认",
   anchorDate?: string | null,
 ): SleepRegularityResult {
   const REQUIRED = 7;
@@ -2422,7 +2452,7 @@ function sleepRegularity(
     requiredSamples: REQUIRED,
     sufficient: false,
     status: "empty",
-    missingLabel: coverageIncomplete ? "还没同步完" : "当天没戴表",
+    missingLabel: sleepMissingLabel ?? "覆盖未确认",
     onsetSdMinutes: null,
     midpointSdMinutes: null,
     onsetMeanClockMinutes: null,
@@ -2541,7 +2571,11 @@ function sleepRegularity(
 // every stored value exactly as recorded.
 //
 // H3.1 source / coverage honesty: callers may pass the snapshot's
-// global coverageIncomplete flag plus the strength-training dates (a
+// derived coverageIncomplete aggregate (H0.1: true iff some field is
+// partial/unavailable — this review suppresses conclusions across
+// MANY fields at once, which is exactly the multi-field aggregate use
+// that boolean is kept for; single-field wording elsewhere reads
+// fieldCoverage instead) plus the strength-training dates (a
 // separate source from HealthKit, never merged into the HealthKit
 // session count). Only an explicit coverageIncomplete === false may be
 // described as 覆盖完整 or earn 置信度较高. true (source coverage
@@ -3187,14 +3221,24 @@ function heroSourceStatus(snapshot: Snapshot, readiness: Readiness | null, dataS
   };
   const healthLine = sourceLine(dataStatus?.health);
   const strengthLine = sourceLine(dataStatus?.strength);
-  // A fresh update timestamp does not mean the health data is complete:
-  // the hero flags the gap with a short chip ("覆盖不完整") so it is not
-  // misread as whole; the per-date gaps are named in the panels below.
-  // The flag is also set when only this morning's partial day is still
-  // arriving, so the chip never claims a sync is in progress.
-  const coverageLine = snapshot.coverageIncomplete
-    ? "覆盖不完整"
-    : null;
+  // A fresh update timestamp does not mean the health data is complete.
+  // H0.1/H0.2: the chip names each gapped field with its OWN verdict in
+  // text （步数还没同步完 / 睡眠来源不可用） instead of one global
+  // "覆盖不完整" — a complete query's missing day is not a coverage
+  // gap and never appears here, and this morning's partial day never
+  // enters any field's verdict. A legacy snapshot without per-field
+  // state keeps the old aggregate chip, labelled unconfirmed per field.
+  const fieldLabels: Record<string, string> = { steps: "步数", restingHr: "静息心率", hrv: "HRV", sleep: "睡眠", respiratoryRate: "呼吸频率", workouts: "运动" };
+  const gappedFields = snapshot.fieldCoverage
+    ? Object.entries(snapshot.fieldCoverage)
+      .filter(([, entry]) => entry.status === "partial" || entry.status === "unavailable")
+      .map(([key, entry]) => `${fieldLabels[key] ?? key}${entry.status === "partial" ? "还没同步完" : "来源不可用"}`)
+    : [];
+  const coverageLine = snapshot.fieldCoverage
+    ? (gappedFields.length ? `○ ${gappedFields.join(" · ")}` : null)
+    : snapshot.coverageIncomplete
+      ? "○ 覆盖不完整（逐字段未确认）"
+      : null;
   const healthStale = dataStatus === null || dataStatus.health.freshness === "missing" || dataStatus.health.freshness === "stale";
   const strengthStale = dataStatus !== null && (dataStatus.strength.freshness === "missing" || dataStatus.strength.freshness === "stale");
   const action: HeroSourceStatus["action"] = readiness === null || healthStale
@@ -3208,18 +3252,25 @@ function heroSourceStatus(snapshot: Snapshot, readiness: Readiness | null, dataS
 // H-UI-002 layer 3: the hero's one-line conclusion for today. With a
 // readiness score the conclusion is exactly that score's status +
 // summary — nothing reworded, nothing added. Without one it says so
-// plainly and names the missing inputs (with the same 还没同步完 /
-// 当天没戴表 distinction the missing-note uses) instead of inventing
+// plainly and names the missing inputs (each with its OWN field's
+// H0.2 coverage label, as the missing-note uses) instead of inventing
 // a verdict. Self-contained so repo validators can extract it by name
 // and run it standalone.
 export function todayConclusion(readiness: Readiness | null, snapshot: Snapshot): { title: string; text: string } {
   if (readiness !== null) return { title: readiness.status, text: readiness.summary };
-  const missing = [snapshot.restingHr.value === null ? "静息心率" : null, snapshot.hrv.value === null ? "HRV" : null]
+  // H0.2, inlined to stay self-contained: each missing input carries
+  // its own field's label; a legacy snapshot reads 覆盖未确认.
+  const labelFor = (key: "restingHr" | "hrv"): string => {
+    const status = snapshot.fieldCoverage?.[key].status ?? null;
+    return status === "partial" ? "还没同步完" : status === "missing" ? "当天没戴表" : status === "unavailable" ? "来源不可用" : "覆盖未确认";
+  };
+  const missing = [
+    snapshot.restingHr.value === null ? `静息心率无记录（${labelFor("restingHr")}）` : null,
+    snapshot.hrv.value === null ? `HRV 无记录（${labelFor("hrv")}）` : null,
+  ]
     .filter((item): item is string => item !== null)
     .join("、");
-  const missingText = missing
-    ? `${snapshot.dataDate} ${missing}无记录（${snapshot.coverageIncomplete ? "还没同步完" : "当天没戴表"}），`
-    : "";
+  const missingText = missing ? `${snapshot.dataDate} ${missing}，` : "";
   return { title: "数据不足", text: `${missingText}至少需要两项具备历史基线的信号才能评分。` };
 }
 
@@ -3426,7 +3477,24 @@ function WeekLoadBlock({ snapshot, readiness, readinessHistory, statusMode }: {
 function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMode: StatusModeData }) {
   const [metricKey, setMetricKey] = useState<SevenDayMetricKey>("exerciseMinutes");
   const [openDate, setOpenDate] = useState<string | null>(null);
-  const facts = sevenDayFacts(snapshot.historyDaily, snapshot.dataDate, snapshot.coverageIncomplete, metricKey, laTodayDateString());
+  // H0.2: the strip's coverage warning reads the SELECTED metric's own
+  // field only. 运动分钟 has no per-field entry in the six-field
+  // contract, so it claims no coverage verdict at all (gaps stay gaps);
+  // a legacy snapshot's tracked fields read 覆盖未确认 instead of the
+  // old global flag's guess. sevenDayFacts keeps its boolean parameter
+  // as "this metric's window is partial/unavailable".
+  const metricField: FieldCoverageKey | null = metricKey === "steps" ? "steps" : metricKey === "hrvMs" ? "hrv" : metricKey === "restingHr" ? "restingHr" : null;
+  const metricStatus = metricField ? snapshot.fieldCoverage?.[metricField].status ?? null : null;
+  const facts = sevenDayFacts(snapshot.historyDaily, snapshot.dataDate, metricStatus === "partial" || metricStatus === "unavailable", metricKey, laTodayDateString());
+  const coverageNote = metricField === null
+    ? null
+    : metricStatus === "partial"
+      ? `○ ${FIELD_COVERAGE_LABELS[metricField]}窗口还没同步完，缺口如实标注。`
+      : metricStatus === "unavailable"
+        ? `○ ${FIELD_COVERAGE_LABELS[metricField]}来源不可用，缺口如实标注。`
+        : metricStatus === null && facts.days.some((day) => day.value === null && !day.conflict)
+          ? `○ ${FIELD_COVERAGE_LABELS[metricField]}覆盖未确认（旧快照无逐字段状态），缺口如实标注。`
+          : null;
   const swimByDate = swimInfoByDate(snapshot.historyDaily, snapshot.historyWorkouts);
   const marks = statusMarkMap(statusMode);
   const openCell = openDate === null ? undefined : facts.days.find((day) => day.date === openDate);
@@ -3451,7 +3519,7 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
         ))}
       </div>
       {facts.boundaryNote ? <p className="seven-facts-warn">{facts.boundaryNote}</p> : null}
-      {facts.coverageIncomplete ? <p className="seven-facts-warn">来源覆盖不完整，缺口如实标注。</p> : null}
+      {coverageNote ? <p className="seven-facts-warn">{coverageNote}</p> : null}
       {facts.days.length ? (
         <div className="seven-facts-grid">
           {facts.days.map((day) => {
@@ -3511,14 +3579,14 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
 // 开始时刻（代理） everywhere: it is the record's start time standing
 // in for sleep onset, not a measured falling-asleep moment. Under 7
 // usable nights no SD number is shown at all; with no usable night
-// the panel follows the existing missing-data caliber （还没同步完 /
-// 当天没戴表） from the derivation itself.
+// the panel follows the sleep field's own coverage label （还没同步完 /
+// 当天没戴表 / 来源不可用 / 覆盖未确认， H0.2) from the derivation itself.
 function SleepRegularityPanel({ snapshot }: { snapshot: Snapshot }) {
   const [expanded, setExpanded] = useState(false);
   // H-SLEEP-REG-001: the window anchors on the snapshot's dataDate
   // (the LA wake-day this dashboard shows), never on the last sleep
   // record — old records outside the window cannot fill it.
-  const result = sleepRegularity(snapshot.historySleeps, snapshot.coverageIncomplete, snapshot.dataDate);
+  const result = sleepRegularity(snapshot.historySleeps, fieldMissingLabel(snapshot, "sleep"), snapshot.dataDate);
   // The newest record anywhere in the snapshot, named only to label
   // the gap when it falls outside the current window — it is never
   // substituted for the recent window or its statistics.
@@ -3541,7 +3609,7 @@ function SleepRegularityPanel({ snapshot }: { snapshot: Snapshot }) {
     ? `中点 SD ${sdLabel(result.midpointSdMinutes)} · 开始 SD ${sdLabel(result.onsetSdMinutes)}${result.partial ? " · partial" : ""}`
     : result.status === "insufficient"
       ? "样本不足，暂不显示标准差"
-      : result.missingLabel ?? "当天没戴表";
+      : result.missingLabel ?? "覆盖未确认";
   return (
     <div className="sleep-reg" aria-label="睡眠规律性参考指标">
       <button
@@ -3580,7 +3648,7 @@ function SleepRegularityPanel({ snapshot }: { snapshot: Snapshot }) {
           ) : result.status === "insufficient" ? (
             <p className="sleep-reg-warn"><span aria-hidden="true">○</span> 样本不足：目前可用 {result.sampleCount} 晚（至少需要 {result.requiredSamples} 晚才计算标准差），暂不显示标准差数值。</p>
           ) : (
-            <p className="sleep-reg-warn"><span aria-hidden="true">—</span> 暂无可用睡眠记录 · {result.missingLabel ?? "当天没戴表"}，同步到睡眠记录后自动计算。</p>
+            <p className="sleep-reg-warn"><span aria-hidden="true">—</span> 暂无可用睡眠记录 · {result.missingLabel ?? "覆盖未确认"}，同步到睡眠记录后自动计算。</p>
           )}
           {outOfWindowLatest && result.windowStart && result.windowEnd ? (
             <p className="sleep-reg-note">窗口外最近一条睡眠记录在 {outOfWindowLatest}，早于本窗口（{result.windowStart} – {result.windowEnd}，以快照日期为锚），不计入本窗口：本窗口仍为 {result.sampleCount}/{result.windowDays} 晚，上面的数字不拿旧窗口顶替。</p>
@@ -5124,7 +5192,11 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
     setReadinessOpen(true);
     window.setTimeout(() => document.getElementById("readiness-basis")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
-  const missing = [snapshot.restingHr.value === null ? "静息心率" : null, snapshot.hrv.value === null ? "HRV" : null].filter(Boolean).join("、");
+  // H0.2: each missing field named with its own coverage label.
+  const missing = [
+    snapshot.restingHr.value === null ? `静息心率无记录 · ${fieldMissingLabel(snapshot, "restingHr")}` : null,
+    snapshot.hrv.value === null ? `HRV 无记录 · ${fieldMissingLabel(snapshot, "hrv")}` : null,
+  ].filter(Boolean).join("；");
   const stepsBaselineIncomplete = snapshot.steps.baseline === null || snapshot.steps.usualMin === null || snapshot.steps.usualMax === null || snapshot.steps.status === "数据缺失";
   const stepStatus: Status = snapshot.steps.value === null ? "数据缺失" : stepsBaselineIncomplete ? "基线不足" : snapshot.steps.status;
   const sleepHours = actualSleepHours(snapshot.sleep);
@@ -5149,7 +5221,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
   return (
     <div className="today-view">
       <WhoopHero snapshot={snapshot} readiness={readiness} statusMode={statusMode} dataStatus={dataStatus} onSyncHealth={onSyncHealth} onSyncStrength={onSyncStrength} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} onViewReadiness={openReadinessBasis} onViewWeekReview={onGoToWeekReview} onViewDataStatus={onGoToDataStatus} />
-      {missing ? <div className="missing-note"><span aria-hidden="true" />{snapshot.dataDate} {missing}无记录 · {snapshot.coverageIncomplete ? "还没同步完" : "当天没戴表"}</div> : null}
+      {missing ? <div className="missing-note"><span aria-hidden="true" />{snapshot.dataDate} {missing}</div> : null}
       <WeekLoadBlock snapshot={snapshot} readiness={readiness} readinessHistory={readinessHistory} statusMode={statusMode} />
       {readiness ? <ReadinessPanel readiness={readiness} behaviorImpact={behaviorImpact} statusMode={statusMode} compact open={readinessOpen} onOpenChange={setReadinessOpen} /> : null}
       {readinessAdvice ? <ReadinessAdviceCard advice={readinessAdvice} /> : null}
@@ -6711,6 +6783,9 @@ function RewardsPanel() {
           {data.healthState !== "ok" ? (
             <p className="game-note">健康数据{data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}{data.healthDataDate ? `（来源日期 ${fullDateLabel(data.healthDataDate)}）` : ""}：奖励清单与历史回执照常可看{balanceVerified ? "，已入账的真实金币仍可兑换" : ""}。</p>
           ) : data.coverageIncomplete ? (
+            // H0.1: derived multi-field aggregate — some field is still
+            // partial/unavailable, so unsettled preview XP may exist;
+            // which field is gapped is named on the health surfaces.
             <p className="game-note">今日健康数据尚未完整{data.healthDataDate ? `（来源日期 ${fullDateLabel(data.healthDataDate)}）` : ""}：清单与回执照常可看；当天未结算的预览经验不是可消费金币，余额只含已入账金币。</p>
           ) : null}
           <p className="game-note">余额只计算已结算入账的金币；当天未结算的预览经验不在可兑换余额内。兑换只记个人回执，不代购、不下单，不动任何真实账户。</p>
@@ -7233,6 +7308,7 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, m
     <>
       <header className="page-meta">
         <div><p>{fullDateLabel(snapshot.dataDate)} · 最近完整日</p><span>{dataStatus ? `Apple 健康 · ${persistentRefreshLine(dataStatus.health)}` : `快照版本 ${updatedLabel(snapshot.updatedAt)} · Apple 健康`}</span></div>
+        {/* H0.1: coverageIncomplete here is the derived multi-field aggregate (any field partial/unavailable) driving a whole-sync affordance, not a single-field judgement. */}
         <button className="sync-button" type="button" aria-label="同步 Apple 健康和训练记录" onClick={() => refresh.mutate()} disabled={fullSyncDisabled}>{fullSyncDisabled ? "同步中…" : snapshot.coverageIncomplete ? "待补全 · 全部同步" : "全部同步"}</button>
       </header>
       <nav className="view-tabs" aria-label="健康看板视图">

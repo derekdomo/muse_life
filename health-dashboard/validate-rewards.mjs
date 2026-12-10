@@ -301,7 +301,7 @@ async function buildHarness() {
   const constNames = [
     'statusSchema', 'trendPointSchema', 'dailySchema', 'swimLapSchema', 'swimDetailSchema', 'workoutSchema', 'sleepHistorySchema',
     'strengthSetSchema', 'strengthExerciseSchema', 'strengthWorkoutSchema', 'strengthWeekSchema',
-    'strengthTrainingSchema', 'snapshotSchema', 'EMPTY_STRENGTH',
+    'strengthTrainingSchema', 'fieldCoverageEntrySchema', 'fieldCoverageSchema', 'snapshotSchema', 'EMPTY_STRENGTH',
     'GAME_RULE_VERSION', 'GAME_XP_PER_LEVEL', 'GAME_POINTS_PER_LEVEL',
     'GAME_QUEST_TARGET_STEPS', 'GAME_QUEST_REWARD_XP', 'GAME_STRENGTH_SESSION_XP',
     'GAME_ATTR_XP_PCT_PER_POINT', 'GAME_ATTR_DOMAIN_CAP_PCT',
@@ -310,7 +310,7 @@ async function buildHarness() {
   ];
   const fnNames = [
     'isOwner', 'laTodayString', 'shiftDate', 'clamp', 'round', 'totalSleepHours', 'timeInBedHours',
-    'normalizeSleepSnapshot', 'normalizeStoredSnapshot', 'normalizeStoredStrength',
+    'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'fieldCoverageStatus', 'fieldCoverageGated', 'normalizeStoredSnapshot', 'normalizeStoredStrength',
     'loadHealthSnapshot', 'loadStrengthSnapshot', 'effectiveStrength',
     'defaultGameProfile', 'parseGameProfile', 'loadGameStateRow', 'saveGameProfile',
     'allocatedPoints', 'unspentPoints', 'attrBonusPct', 'equippedDefs', 'equipBonusPct', 'boostedXp',

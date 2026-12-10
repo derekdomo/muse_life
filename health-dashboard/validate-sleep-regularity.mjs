@@ -79,11 +79,16 @@ const clockNear = (a, b, tol) => {
 // ------------------------------------------------------------ (1) n sizes
 {
   const r0 = sleepRegularity([]);
-  check('n=0: empty, SDs null, missing caliber 当天没戴表',
+  // H0.2: the label is the sleep field's own coverage verdict supplied
+  // by the caller; no label (legacy snapshot) reads 覆盖未确认, never
+  // a guessed 当天没戴表/还没同步完.
+  check('n=0: empty, SDs null, no coverage label -> 覆盖未确认',
     r0.status === 'empty' && r0.sampleCount === 0 && r0.onsetSdMinutes === null && r0.midpointSdMinutes === null
-    && r0.missingLabel === '当天没戴表' && r0.windowStart === null && r0.windowEnd === null);
-  check('n=0 with incomplete coverage: missing caliber 还没同步完',
-    sleepRegularity([], true).missingLabel === '还没同步完');
+    && r0.missingLabel === '覆盖未确认' && r0.windowStart === null && r0.windowEnd === null);
+  check('n=0 with sleep partial label: 还没同步完; missing label: 当天没戴表; unavailable: 来源不可用',
+    sleepRegularity([], '还没同步完').missingLabel === '还没同步完'
+    && sleepRegularity([], '当天没戴表').missingLabel === '当天没戴表'
+    && sleepRegularity([], '来源不可用').missingLabel === '来源不可用');
   const r1 = sleepRegularity(nightsBack(1, '23:00', '07:00'));
   check('n=1: insufficient, SDs and means null, window anchored on the record',
     r1.status === 'insufficient' && r1.sampleCount === 1 && r1.onsetSdMinutes === null && r1.midpointSdMinutes === null

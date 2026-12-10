@@ -191,11 +191,43 @@ const strengthTrainingSchema = z.object({
   note: z.string().min(1),
 });
 
+// H0.1/H0.2/AUDIT-07 per-field coverage (additive snapshot JSON, no
+// table migration): each of the six health fields records ONLY its own
+// query's coverage verdict — status, one short Chinese reason, and the
+// date the verdict is about. No health values, UUIDs, device ids, or
+// upstream raw JSON ever enter this object. Coverage is a query-window
+// signal: "partial" means that field's window was not proven complete,
+// it does not locate the gap on a specific day. Optional as a whole so
+// snapshots saved before this field existed keep parsing; a legacy
+// snapshot's per-field state stays UNKNOWN (never guessed from the old
+// global boolean) until the next real sync writes it.
+const fieldCoverageEntrySchema = z.object({
+  status: z.enum(["complete", "partial", "missing", "unavailable"]),
+  reason: z.string().min(1).max(120),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+const fieldCoverageSchema = z.object({
+  steps: fieldCoverageEntrySchema,
+  restingHr: fieldCoverageEntrySchema,
+  hrv: fieldCoverageEntrySchema,
+  sleep: fieldCoverageEntrySchema,
+  respiratoryRate: fieldCoverageEntrySchema,
+  workouts: fieldCoverageEntrySchema,
+});
+
 const snapshotSchema = z.object({
   dataDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   updatedAt: z.string().datetime(),
   timezone: z.string().min(1),
+  // Compatibility aggregate ONLY (H0.1): when fieldCoverage exists the
+  // server derives this boolean (true iff some field is partial or
+  // unavailable; missing is NOT incomplete) for legacy consumers and
+  // genuinely multi-field aggregate suppression (weekly review /
+  // conclusion gates). No single-field judgement may read it. Legacy
+  // snapshots without fieldCoverage keep their stored boolean verbatim.
   coverageIncomplete: z.boolean(),
+  fieldCoverage: fieldCoverageSchema.optional(),
   steps: z.object({
     value: z.number().nonnegative().nullable(),
     baseline: z.number().nonnegative().nullable(),
@@ -299,7 +331,7 @@ const readinessComponentSchema = z.object({
   raw: z.string().min(1),
   baseline: z.string().min(1),
   detail: z.string().min(1),
-  missingLabel: z.enum(["还没同步完", "当天没戴表"]).nullable(),
+  missingLabel: z.enum(["还没同步完", "当天没戴表", "来源不可用", "覆盖未确认"]).nullable(),
 });
 
 const radarDimensionSchema = z.object({
@@ -331,6 +363,62 @@ const readinessSchema = z.object({
 });
 
 type Readiness = z.infer<typeof readinessSchema>;
+
+type FieldCoverage = z.infer<typeof fieldCoverageSchema>;
+type FieldCoverageKey = keyof FieldCoverage;
+type FieldCoverageStatus = FieldCoverage[FieldCoverageKey]["status"];
+type FieldMissingLabel = "还没同步完" | "当天没戴表" | "来源不可用" | "覆盖未确认";
+
+// H0.1 derived aggregate: the compatibility coverageIncomplete boolean
+// is true exactly when some field's own window is partial or its source
+// is unavailable. A "missing" field came from a COMPLETE query (the day
+// simply has no record), so missing never makes the snapshot
+// incomplete. Multi-field aggregate use only — never a single-field
+// judgement.
+function derivedCoverageIncomplete(fieldCoverage: FieldCoverage): boolean {
+  return Object.values(fieldCoverage).some((entry) => entry.status === "partial" || entry.status === "unavailable");
+}
+
+// H0.1 normalization, applied on BOTH save and read: with per-field
+// coverage present the aggregate boolean is always the server-derived
+// value (whatever the producer sent is overwritten); a legacy snapshot
+// without fieldCoverage keeps its stored boolean and gains no invented
+// per-field state.
+function normalizeCoverageSnapshot(snapshot: Snapshot): Snapshot {
+  if (!snapshot.fieldCoverage) return snapshot;
+  return { ...snapshot, coverageIncomplete: derivedCoverageIncomplete(snapshot.fieldCoverage) };
+}
+
+// H0.2: one field's own coverage status, or null when the snapshot
+// predates per-field coverage (unknown — never inferred from the
+// global boolean or from another field's query).
+function fieldCoverageStatus(snapshot: Snapshot, key: FieldCoverageKey): FieldCoverageStatus | null {
+  return snapshot.fieldCoverage?.[key].status ?? null;
+}
+
+// H0.2 missing-data label for ONE field, read from that field alone:
+// partial -> 还没同步完， missing (complete query, no record that day)
+// -> 当天没戴表， unavailable -> 来源不可用. Unknown (legacy snapshot)
+// and the contradictory complete-but-absent case both read 覆盖未确认
+// — neither may masquerade as 还没同步完 or 当天没戴表.
+function fieldMissingLabel(snapshot: Snapshot, key: FieldCoverageKey): FieldMissingLabel {
+  const status = fieldCoverageStatus(snapshot, key);
+  if (status === "partial") return "还没同步完";
+  if (status === "missing") return "当天没戴表";
+  if (status === "unavailable") return "来源不可用";
+  return "覆盖未确认";
+}
+
+// H0.1 settlement gate for ONE field: partial/unavailable keep that
+// field's categories preview-only; complete AND missing both came from
+// a complete query window, so stored rows may settle. A legacy snapshot
+// without per-field state falls back to the old global boolean's
+// conservative behaviour.
+function fieldCoverageGated(snapshot: Snapshot, key: FieldCoverageKey): boolean {
+  const status = fieldCoverageStatus(snapshot, key);
+  if (status === null) return snapshot.coverageIncomplete;
+  return status === "partial" || status === "unavailable";
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -496,7 +584,12 @@ function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFe
   // inputs lose those days (their rows stay stored and stay visible
   // as facts on every other surface).
   const historyBeforeDate = excludeStatusDates(snapshot.historyDaily.filter((row) => row.date < snapshot.dataDate).slice(-14), statusPeriods);
-  const missingLabel: "还没同步完" | "当天没戴表" = snapshot.coverageIncomplete ? "还没同步完" : "当天没戴表";
+  // H0.2: each component's missing label reads its OWN field's
+  // coverage — another query's incompleteness can no longer relabel
+  // it, and a legacy snapshot reads 覆盖未确认 instead of guessing.
+  const hrvMissingLabel = fieldMissingLabel(snapshot, "hrv");
+  const restingMissingLabel = fieldMissingLabel(snapshot, "restingHr");
+  const respiratoryMissingLabel = fieldMissingLabel(snapshot, "respiratoryRate");
 
   const restingHistory = historyBeforeDate.flatMap((row) => row.restingHr === null ? [] : [row.restingHr]);
   const restingStats = stats(restingHistory);
@@ -585,15 +678,15 @@ function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFe
       key: "hrv", label: "HRV", weight: 32.5, zScore: hrvZ,
       raw: hrvValue === null ? "无记录" : `${hrvValue.toFixed(1)} ms`,
       baseline: hrvStats ? `14 日 ln 均值 ${Math.exp(hrvStats.mean).toFixed(1)} ms ± ${hrvStats.sd.toFixed(2)} ln(ms)` : `历史读数 ${hrvHistory.length}/8`,
-      detail: hrvZ === null ? (hrvValue === null ? missingLabel : "历史读数不足，暂不纳入") : `ln(HRV) z ${signed(hrvZ)}`,
-      missingLabel: hrvValue === null ? missingLabel : null,
+      detail: hrvZ === null ? (hrvValue === null ? hrvMissingLabel : "历史读数不足，暂不纳入") : `ln(HRV) z ${signed(hrvZ)}`,
+      missingLabel: hrvValue === null ? hrvMissingLabel : null,
     },
     {
       key: "restingHr", label: "静息心率", weight: 25, zScore: restingZ,
       raw: restingValue === null ? "无记录" : `${restingValue.toFixed(1)} bpm`,
       baseline: restingStats ? `14 日 ${restingStats.mean.toFixed(1)} ± ${restingStats.sd.toFixed(1)} bpm` : `历史读数 ${restingHistory.length}/8`,
-      detail: restingZ === null ? (restingValue === null ? missingLabel : "历史读数不足，暂不纳入") : `方向校正后 z ${signed(restingZ)}`,
-      missingLabel: restingValue === null ? missingLabel : null,
+      detail: restingZ === null ? (restingValue === null ? restingMissingLabel : "历史读数不足，暂不纳入") : `方向校正后 z ${signed(restingZ)}`,
+      missingLabel: restingValue === null ? restingMissingLabel : null,
     },
     {
       key: "lastSleep", label: "昨晚睡眠", weight: 10, zScore: lastSleepZ,
@@ -620,8 +713,8 @@ function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFe
       key: "respiratoryRate", label: "呼吸频率", weight: 5, zScore: respiratoryZ,
       raw: respiratoryValue === null ? "无记录" : `${respiratoryValue.toFixed(1)} 次/分`,
       baseline: respiratoryStats ? `14 日 ${respiratoryStats.mean.toFixed(1)} ± ${respiratoryStats.sd.toFixed(1)}` : `历史读数 ${respiratoryHistory.length}/8`,
-      detail: respiratoryZ === null ? (respiratoryValue === null ? missingLabel : "历史读数不足，暂不纳入") : respiratoryRawZ && respiratoryRawZ > 0 ? `升高 z ${signed(respiratoryRawZ)}，单向扣分` : "未升高，不加分也不扣分",
-      missingLabel: respiratoryValue === null ? missingLabel : null,
+      detail: respiratoryZ === null ? (respiratoryValue === null ? respiratoryMissingLabel : "历史读数不足，暂不纳入") : respiratoryRawZ && respiratoryRawZ > 0 ? `升高 z ${signed(respiratoryRawZ)}，单向扣分` : "未升高，不加分也不扣分",
+      missingLabel: respiratoryValue === null ? respiratoryMissingLabel : null,
     },
   ];
 
@@ -702,7 +795,7 @@ function normalizeStoredSnapshot(value: unknown): Snapshot | null {
     historySleeps: rawSleeps.map((row) => row && typeof row === "object" && !Array.isArray(row) ? { awakenings: null, efficiency: null, ...row } : row),
   };
   const parsed = snapshotSchema.safeParse(candidate);
-  return parsed.success ? normalizeSleepSnapshot(parsed.data) : null;
+  return parsed.success ? normalizeCoverageSnapshot(normalizeSleepSnapshot(parsed.data)) : null;
 }
 
 function normalizeStoredStrength(value: unknown): StrengthTraining | null {
@@ -799,7 +892,7 @@ type PersistOutcome = "applied" | "duplicate" | "conflict" | "ignored";
 async function persistSnapshot(ctx: Ctx, snapshot: Snapshot): Promise<PersistOutcome> {
   const db = ctx.db<typeof schema>();
   const now = new Date();
-  const normalized = normalizeSleepSnapshot(snapshot);
+  const normalized = normalizeCoverageSnapshot(normalizeSleepSnapshot(snapshot));
   const sourceUpdatedAt = new Date(normalized.updatedAt);
   const payload = JSON.stringify(normalized);
   const written = await db.insert(schema.healthSnapshot).values({ id: 1, payload, sourceUpdatedAt, createdAt: now, updatedAt: now })
@@ -2376,19 +2469,24 @@ function buildGamePlan(health: Snapshot | null, strength: StrengthTraining | nul
   if (health) {
     const dataDate = health.dataDate;
     const readinessDate = health.morningReference?.date ?? shiftDate(dataDate, 1);
-    // Completeness gate (CWEB-SETTLE-001): with coverage incomplete, the
-    // completeness of any single day is unproven — a date on or before
-    // dataDate may still be a partial read — so health-sourced
-    // categories stay preview-only until a snapshot reports complete
-    // coverage; source revisions after that correct booked rows through
-    // the revision path instead of leaving partial values frozen.
-    const incomplete = health.coverageIncomplete;
+    // Completeness gate (CWEB-SETTLE-001, per-field since H0.1): while
+    // a field's OWN query window is partial/unavailable, the
+    // completeness of any single day of THAT field is unproven — a date
+    // on or before dataDate may still be a partial read — so its
+    // categories stay preview-only until that field reports a complete
+    // window; another field's gap no longer freezes it. Source
+    // revisions after that correct booked rows through the revision
+    // path instead of leaving partial values frozen. Legacy snapshots
+    // without per-field state keep the old global boolean's
+    // conservative gate for both fields (see fieldCoverageGated).
+    const stepsIncomplete = fieldCoverageGated(health, "steps");
+    const sleepIncomplete = fieldCoverageGated(health, "sleep");
     const sleepDates = new Set(health.historySleeps.map((row) => row.date));
     for (const row of health.historyDaily) {
       if (row.date <= dataDate) {
         if (row.steps === null) {
           previews.push({ localDate: row.date, category: "steps", xp: null, state: "missing", note: "当日步数缺失，未发放经验" });
-        } else if (incomplete) {
+        } else if (stepsIncomplete) {
           previews.push({ localDate: row.date, category: "steps", xp: boostedXp(stepsXpFor(row.steps), "steps", profile), state: "preview", note: "数据尚未完整，暂为预览，完整后自动结算" });
           if (row.steps >= GAME_QUEST_TARGET_STEPS) {
             previews.push({ localDate: row.date, category: "quest_steps", xp: boostedXp(GAME_QUEST_REWARD_XP, "quest_steps", profile), state: "preview", note: "数据尚未完整，暂为预览；该日已达标，奖励将在数据完整后入账" });
@@ -2405,9 +2503,9 @@ function buildGamePlan(health: Snapshot | null, strength: StrengthTraining | nul
           previews.push({ localDate: row.date, category: "sleep", xp: null, state: "missing", note: "当日无主睡眠记录，未发放经验" });
         }
       } else if (row.date === todayLA && row.steps !== null) {
-        previews.push({ localDate: row.date, category: "steps", xp: boostedXp(stepsXpFor(row.steps), "steps", profile), state: "preview", note: incomplete ? "数据尚未完整，暂为预览，完整后自动结算" : "今日数据尚未完整，暂为预览，完整后自动结算" });
+        previews.push({ localDate: row.date, category: "steps", xp: boostedXp(stepsXpFor(row.steps), "steps", profile), state: "preview", note: stepsIncomplete ? "数据尚未完整，暂为预览，完整后自动结算" : "今日数据尚未完整，暂为预览，完整后自动结算" });
         if (row.steps >= GAME_QUEST_TARGET_STEPS) {
-          previews.push({ localDate: row.date, category: "quest_steps", xp: boostedXp(GAME_QUEST_REWARD_XP, "quest_steps", profile), state: "preview", note: incomplete ? "数据尚未完整，暂为预览；今日已达标，奖励将在数据完整后入账" : "今日已达标，奖励将在该日数据完整后入账" });
+          previews.push({ localDate: row.date, category: "quest_steps", xp: boostedXp(GAME_QUEST_REWARD_XP, "quest_steps", profile), state: "preview", note: stepsIncomplete ? "数据尚未完整，暂为预览；今日已达标，奖励将在数据完整后入账" : "今日已达标，奖励将在该日数据完整后入账" });
         }
       }
     }
@@ -2431,7 +2529,7 @@ function buildGamePlan(health: Snapshot | null, strength: StrengthTraining | nul
         continue;
       }
       const baseXp = sleepXpFor(totalSleepHours(main, main.totalHours));
-      if (incomplete) {
+      if (sleepIncomplete) {
         previews.push({ localDate: date, category: "sleep", xp: boostedXp(baseXp, "sleep", profile), state: "preview", note: "数据尚未完整，暂为预览，同步完整后结算" });
       } else {
         candidates.push(domainCandidate(date, "sleep", baseXp, date, health.updatedAt));
@@ -2813,7 +2911,7 @@ async function settleGame(ctx: Ctx, health: Snapshot | null, strength: StrengthT
 // task, and getDashboard re-syncs on open (see maybeAutoSyncStrength).
 const STRENGTH_SYNC_PROMPT = `Synchronize the user's strength-training summary from their existing web artifact named 训练记录 (slug space-6). Treat that artifact as the only source for strength sets; do not infer workouts from Apple Health. Use its published getDashboard action with recent_limit 20. Include the active workout, if any, plus every returned recent completed workout. For each workout preserve the source id as a string, routine, unit, start and completion instants, status, all sets grouped by exercise, and completed flags. Routine contract: routine has exactly five possible values — push, pull, legs, home_posture, home_snowboard — and you must preserve each workout's routine value verbatim from the source. Never rewrite home_posture or home_snowboard as push, pull, or legs, and never omit or filter out a workout because of its routine value; every returned workout belongs in the payload with its original routine. Compute completedSets and totalVolume from completed sets only; a set contributes weight × reps only when both are present. Compute durationMinutes from timestamps when completion exists; for an active workout use the current instant. Use America/Los_Angeles to derive the workout date and Monday-based week starts. Choose the most recent workout's unit as displayUnit (default lb when there are no workouts); convert mixed-unit volume exactly when aggregating weekly totals (1 lb = 0.45359237 kg) so every weeklyTrend volume is in displayUnit. Include up to the latest eight Monday-based weeks, ascending, with zero-volume intervening weeks retained. The getDashboard response also returns week_summaries: whole-week summaries that the source computes server-side over its full data for the current week and the previous week, each with week_start, sessions, measured_completed_sets, unmeasured_completed_sets, volume_lb, and volume_kg. For a weeklyTrend week whose weekStart matches a week_summaries entry's week_start, take sessions, measuredCompletedSets, and unmeasuredCompletedSets directly from that entry, compute volume by converting volume_lb and volume_kg into displayUnit and adding them (1 lb = 0.45359237 kg), and set coverageComplete: true. For weeks not covered by week_summaries, do not set coverageComplete, and never infer whole-week sessions or set counts from the truncated workouts list (capped at 20) — those counts may simply be omitted. If the getDashboard response has no week_summaries at all (an older source), set coverageComplete on no week and leave measuredCompletedSets and unmeasuredCompletedSets empty; never present sample counts as whole-week coverage. Version contract: BEFORE you call getDashboard on 训练记录, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. If the source is read successfully and contains no workouts, return empty workouts and weeklyTrend and explain in note that completed or active sets from 训练记录 will appear after synchronization. A response with forbidden: true counts as a failed read, not as an empty source. If the source cannot be read, do not replace the last successful strength snapshot with an empty one. Do not create plausible workouts or sets. Call the expected save action exactly once only after a successful source read.`;
 
-const HEALTH_SYNC_PROMPT = `Refresh the user's Apple HealthKit dashboard with real data. Use America/Los_Angeles as the health calendar timezone and determine the latest complete calendar day (normally yesterday). Every health-cli command must include --provider healthkit. Query daily metrics for the 30 completed days ending on the latest complete day with fields body_mass_average,step_count,active_energy_burned_kcal,resting_hr_average_bpm,heart_rate_variability_ms,respiratory_rate_average,hr_average_bpm,hr_max_bpm,apple_exercise_time_sum,distance_swimming_sum,distance_walking_running_meters,flights_climbed_sum,basal_energy_burned_kcal. Query the current partial day separately for the morning reference. Query workout sessions over the same 30-day window with fields id,start_datetime,end_datetime,timezone,workout_type,distance_meters,hr_average_bpm,hr_max_bpm,energy_burned_kcal,active_duration_sec,swimming_stroke_count,lap_count,lap_length_meters,segments. Set every historyWorkouts.maxHr from hr_max_bpm (null when the source omits it). For swimming workouts (workout_type swimming) also build swimDetail from the workout record itself: totalStrokes = swimming_stroke_count, lapCount = lap_count, lapLengthMeters = lap_length_meters (each null when the source omits it), and segments = the per-lap detail parsed from the record's segments JSON string: keep ONLY entries whose segment_type is "lap" (the aggregate entries whose segment_type is "segment" overlap whole laps and must never be included — they would double-count distance and strokes), sorted by segment_index, each mapped to { durationSeconds: active_duration_secs, strokes: swimming_stroke_count (null when absent), averageHr: hr_average_bpm (null when absent) }. Preserve the source's per-lap values verbatim — do not round, do not fill a missing lap value from neighbouring laps or from the session totals, and when the segments string is absent or unparseable set segments to null rather than reconstructing laps from totals. For non-swimming workouts set swimDetail to null. Query sleep sessions covering the latest 15 calendar days and retain the latest 14 sessions. For every sleep session, preserve coreHours, deepHours, remHours, and awakeMinutes. Calculate actual sleep duration strictly as core + deep + REM; awake time is never part of actual sleep. Set every historySleeps.totalHours and the main sleep.inBedHours display value to that actual-sleep sum. Calculate sleep efficiency as actual sleep duration divided by time in bed, where time in bed is end_datetime minus start_datetime; do not use a sleep-stage duration as the denominator. Build trends from the final seven completed daily rows. Build the main daily snapshot from the latest completed metrics day. Define the readiness date from the current partial day's local date. For the main sleep and every one of its fields (bedtime, wakeTime, inBedHours, coreHours, deepHours, remHours, awakeMinutes, efficiency, quality, awakenings), select the completed sleep session whose end_datetime local date equals that readiness date; only if that morning's session has not ended or has not synced may you fall back to the most recent earlier completed sleep session. Set each historySleeps.date to the local calendar date of end_datetime. Preserve absent fields as null and set coverageIncomplete=true if any relevant query reports coverage.complete=false. For display-only step baseline/range fields, use exactly this rule: consider only complete days with step data; when there are at least 14 such completed days, compute the mean and standard deviation of step_count over the prior 14 completed days and set baseline = mean (when all 14 days are zero, baseline = 0 — that is a valid baseline, not missing data), usualMin = max(0, mean − standard deviation) (clamped at 0), and usualMax = mean + standard deviation (when all 14 days are zero, usualMax = 0); when fewer than 14 completed days are available or step data is absent, set baseline, usualMin, and usualMax all to null — never substitute any fixed or typical value. For display-only resting-HR and HRV baseline/range fields, derive mean and mean ± standard deviation from the prior 14 completed days when available; the server independently computes readiness from raw history. Status must be one of 正常, 偏低, 偏高, 数据缺失; missing is based on absent fields, not inferred as an anomaly. Include respiratoryRate on the main day and respiratoryRate on every historyDaily row, preserving absent values as null. Convert walking distance to km, workout duration seconds to minutes, and sleep stages to hours; display bedtime/wake as HH:mm. historyDaily must map the source fields to steps, activeKcal, exerciseMinutes, restingHr, hrvMs, respiratoryRate, weightKg, swimMeters, hrMax. hrMax is the day's hr_max_bpm (the highest heart rate observed that day); preserve it as null when the field is absent — never substitute an average or an estimate, because the load score takes the maximum hrMax over the stored window as HRmax. For historySleeps preserve awakenings and efficiency when present, otherwise null. historyWorkouts and historySleeps must contain only source-backed values, sorted ascending by date. Version contract: BEFORE you run any health-cli query, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt in ISO 8601 — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. Cap historyDaily at 35, historyWorkouts at 100, and historySleeps at 14. The workout note must refer only to Apple Watch workout sessions. Set strengthTraining to its empty default with updatedAt null; the save action preserves the separately synchronized training-record data. Call the expected save action exactly once with the completed HealthKit snapshot.`;
+const HEALTH_SYNC_PROMPT = `Refresh the user's Apple HealthKit dashboard with real data. Use America/Los_Angeles as the health calendar timezone and determine the latest complete calendar day (normally yesterday). Every health-cli command must include --provider healthkit. Query daily metrics for the 30 completed days ending on the latest complete day with fields body_mass_average,step_count,active_energy_burned_kcal,resting_hr_average_bpm,heart_rate_variability_ms,respiratory_rate_average,hr_average_bpm,hr_max_bpm,apple_exercise_time_sum,distance_swimming_sum,distance_walking_running_meters,flights_climbed_sum,basal_energy_burned_kcal. Query the current partial day separately for the morning reference. Query workout sessions over the same 30-day window with fields id,start_datetime,end_datetime,timezone,workout_type,distance_meters,hr_average_bpm,hr_max_bpm,energy_burned_kcal,active_duration_sec,swimming_stroke_count,lap_count,lap_length_meters,segments. Set every historyWorkouts.maxHr from hr_max_bpm (null when the source omits it). For swimming workouts (workout_type swimming) also build swimDetail from the workout record itself: totalStrokes = swimming_stroke_count, lapCount = lap_count, lapLengthMeters = lap_length_meters (each null when the source omits it), and segments = the per-lap detail parsed from the record's segments JSON string: keep ONLY entries whose segment_type is "lap" (the aggregate entries whose segment_type is "segment" overlap whole laps and must never be included — they would double-count distance and strokes), sorted by segment_index, each mapped to { durationSeconds: active_duration_secs, strokes: swimming_stroke_count (null when absent), averageHr: hr_average_bpm (null when absent) }. Preserve the source's per-lap values verbatim — do not round, do not fill a missing lap value from neighbouring laps or from the session totals, and when the segments string is absent or unparseable set segments to null rather than reconstructing laps from totals. For non-swimming workouts set swimDetail to null. Query sleep sessions covering the latest 15 calendar days and retain the latest 14 sessions. For every sleep session, preserve coreHours, deepHours, remHours, and awakeMinutes. Calculate actual sleep duration strictly as core + deep + REM; awake time is never part of actual sleep. Set every historySleeps.totalHours and the main sleep.inBedHours display value to that actual-sleep sum. Calculate sleep efficiency as actual sleep duration divided by time in bed, where time in bed is end_datetime minus start_datetime; do not use a sleep-stage duration as the denominator. Build trends from the final seven completed daily rows. Build the main daily snapshot from the latest completed metrics day. Define the readiness date from the current partial day's local date. For the main sleep and every one of its fields (bedtime, wakeTime, inBedHours, coreHours, deepHours, remHours, awakeMinutes, efficiency, quality, awakenings), select the completed sleep session whose end_datetime local date equals that readiness date; only if that morning's session has not ended or has not synced may you fall back to the most recent earlier completed sleep session. Set each historySleeps.date to the local calendar date of end_datetime. Preserve absent fields as null. Per-field coverage contract (H0.1/H0.2): fill fieldCoverage with exactly the six keys steps, restingHr, hrv, sleep, respiratoryRate, workouts; each entry is { status: "complete" | "partial" | "missing" | "unavailable", reason: one short Chinese sentence, date: "YYYY-MM-DD" } and carries NO health values, UUIDs, device ids, or raw upstream JSON. Judge every field ONLY from its own query — another query's coverage.complete=false must never change a field's status. steps, restingHr, hrv, and respiratoryRate are judged ONLY from the 30-completed-days daily metrics query, with target date = dataDate and date = dataDate; the current partial day (morning reference) query being incomplete must NEVER affect these four fields or any completed-day field, because the current day is partial by definition. workouts is judged ONLY from the workout sessions query over the window ending on dataDate, with date = dataDate; a complete workout query with 0 workouts is "complete" (a real zero), never "missing". sleep is judged ONLY from the sleep sessions query, with target date = the readiness date (the session ending that morning) and date = that readiness date; a complete sleep query with no session ending on the readiness date is "missing" even when an earlier session exists as the display fallback. Per-field rule: if the source explicitly reports that field or category unavailable, status is "unavailable" (never use "unavailable" for mere absence); otherwise, if that field's own query reports coverage.complete=false, status is "partial"; otherwise the query is complete, so a field absent on its target date is "missing" (workouts excepted as above) and a field present on its target date is "complete". Each reason is one concise Chinese sentence stating the basis (for example which query was incomplete, or that the target date has no record in a complete query); never invent unsynced dates or other details the source did not give. Do NOT compute coverageIncomplete from whether any query was incomplete: set coverageIncomplete=false as a placeholder — the server derives and overwrites it from fieldCoverage (true only when some field is partial or unavailable; missing is not incomplete). For display-only step baseline/range fields, use exactly this rule: consider only complete days with step data; when there are at least 14 such completed days, compute the mean and standard deviation of step_count over the prior 14 completed days and set baseline = mean (when all 14 days are zero, baseline = 0 — that is a valid baseline, not missing data), usualMin = max(0, mean − standard deviation) (clamped at 0), and usualMax = mean + standard deviation (when all 14 days are zero, usualMax = 0); when fewer than 14 completed days are available or step data is absent, set baseline, usualMin, and usualMax all to null — never substitute any fixed or typical value. For display-only resting-HR and HRV baseline/range fields, derive mean and mean ± standard deviation from the prior 14 completed days when available; the server independently computes readiness from raw history. Status must be one of 正常, 偏低, 偏高, 数据缺失; missing is based on absent fields, not inferred as an anomaly. Include respiratoryRate on the main day and respiratoryRate on every historyDaily row, preserving absent values as null. Convert walking distance to km, workout duration seconds to minutes, and sleep stages to hours; display bedtime/wake as HH:mm. historyDaily must map the source fields to steps, activeKcal, exerciseMinutes, restingHr, hrvMs, respiratoryRate, weightKg, swimMeters, hrMax. hrMax is the day's hr_max_bpm (the highest heart rate observed that day); preserve it as null when the field is absent — never substitute an average or an estimate, because the load score takes the maximum hrMax over the stored window as HRmax. For historySleeps preserve awakenings and efficiency when present, otherwise null. historyWorkouts and historySleeps must contain only source-backed values, sorted ascending by date. Version contract: BEFORE you run any health-cli query, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt in ISO 8601 — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. Cap historyDaily at 35, historyWorkouts at 100, and historySleeps at 14. The workout note must refer only to Apple Watch workout sessions. Set strengthTraining to its empty default with updatedAt null; the save action preserves the separately synchronized training-record data. Call the expected save action exactly once with the completed HealthKit snapshot.`;
 
 function refreshAttemptContract(attemptId: string): string {
   return ` Refresh attempt contract: this task is one recorded refresh attempt. In the expected save action payload, include refreshAttemptId exactly as "${attemptId}". Do not omit it, invent another value, or reuse an attempt id from any earlier task. The server uses it to settle only this source's current attempt and to ignore late callbacks from older attempts.`;

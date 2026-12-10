@@ -128,6 +128,10 @@ const CONST_NAMES = [
 ];
 const FN_NAMES = [
   'timeInBedHours', 'totalSleepHours', 'shiftDate', 'sleepStartOrderKey',
+  // H0.1: buildGamePlan's per-field settlement gate (legacy snapshots
+  // in these fixtures carry no fieldCoverage, so the gate falls back
+  // to the old global boolean exactly as before).
+  'fieldCoverageStatus', 'fieldCoverageGated',
   'selectMainSleep', 'stepsXpFor', 'sleepXpFor', 'attrBonusPct', 'equippedDefs',
   'equipBonusPct', 'boostedXp', 'planLedgerAction', 'buildGamePlan',
   'defaultGameProfile', 'parseGameProfile', 'compareSourceVersions',
@@ -713,10 +717,9 @@ function reconcileBoundary(state, bookedRows, { failSave = false } = {}) {
 
 // ------------------------------------------------------------ mutation sensitivity
 {
-  const noGate = buildFns(serverSrc.replace(
-    'const incomplete = health.coverageIncomplete;',
-    'const incomplete = false;',
-  ));
+  const noGate = buildFns(serverSrc
+    .replace('const stepsIncomplete = fieldCoverageGated(health, "steps");', 'const stepsIncomplete = false;')
+    .replace('const sleepIncomplete = fieldCoverageGated(health, "sleep");', 'const sleepIncomplete = false;'));
   const partial = makeHealth({ coverageIncomplete: true, daily: [{ date: DAY, steps: 2000 }] });
   check('mutation: removing the completeness gate makes the partial snapshot produce candidates',
     buildGamePlan(partial, null, TODAY, makeProfile()).candidates.length === 0
@@ -839,6 +842,10 @@ async function buildHandlerHarness() {
   const constNames = [...CONST_NAMES, 'GAME_XP_PER_LEVEL', 'GAME_POINTS_PER_LEVEL', 'GAME_DAILY_TASKS', 'PROFILE_CAS_ATTEMPTS'];
   const fnNames = [
     'timeInBedHours', 'totalSleepHours', 'shiftDate', 'sleepStartOrderKey',
+  // H0.1: buildGamePlan's per-field settlement gate (legacy snapshots
+  // in these fixtures carry no fieldCoverage, so the gate falls back
+  // to the old global boolean exactly as before).
+  'fieldCoverageStatus', 'fieldCoverageGated',
     'selectMainSleep', 'stepsXpFor', 'sleepXpFor', 'attrBonusPct', 'equippedDefs',
     'equipBonusPct', 'boostedXp', 'compareSourceVersions', 'sourceVersionSqlBefore',
     'planLedgerAction', 'buildGamePlan', 'defaultGameProfile', 'parseGameProfile',
