@@ -90,6 +90,19 @@ main { width: min(100%, 1080px); margin: 0 auto; padding: 16px 16px calc(34px + 
 .readiness-copy .sleep-debt { color: var(--text); font-size: 11px; }
 .readiness-copy .sleep-debt strong { color: var(--amber); }
 .readiness-radar { width: 132px; height: 142px; }
+/* H1.8 honest-gap radar: missing dimensions are dashed axes with an
+   不可用 word label; available ones carry numbers. Meaning never rides
+   on colour alone. */
+.readiness-reference { grid-column: 1 / -1; margin: 0; color: var(--dim); font-size: 11px; font-weight: 700; line-height: 1.5; }
+.readiness-radar-svg { width: 100%; height: 100%; }
+.radar-grid { fill: none; stroke: var(--grid); stroke-width: 1; }
+.radar-axis { stroke: var(--grid); stroke-width: 1; }
+.radar-axis-missing { stroke-dasharray: 3 3; }
+.radar-fill { fill: var(--accent); fill-opacity: .18; stroke: none; }
+.radar-segment { stroke: var(--accent); stroke-width: 2; }
+.radar-dot { fill: var(--accent); }
+.radar-label { fill: var(--dim); font-size: 10px; font-weight: 700; }
+.radar-label-missing { fill: var(--amber); font-weight: 800; }
 .morning-checkin { min-width: 0; padding-top: 9px; }
 .morning-checkin > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .morning-checkin label { font-size: 13px; font-weight: 800; }

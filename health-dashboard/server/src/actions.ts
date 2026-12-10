@@ -283,7 +283,21 @@ const snapshotSchema = z.object({
   trends: z.array(trendPointSchema).min(1).max(7),
   historyDaily: z.array(dailySchema).max(35),
   historyWorkouts: z.array(workoutSchema).max(100),
-  historySleeps: z.array(sleepHistorySchema).max(14),
+  // H1.7 (necessary revision of the H0.6 cap VALUE only): the readiness
+  // sleep baseline needs at least 14 valid nights inside a 28-calendar-day
+  // window ending the day BEFORE the readiness morning, plus the current
+  // night itself, so the stored cap rises from 14 to 35 main sleep days.
+  // H0.6 ordering, one-main-sleep-per-wake-up-date, and deterministic
+  // dedupe are unchanged; older snapshots with fewer rows still parse.
+  historySleeps: z.array(sleepHistorySchema).max(35),
+  // H1.3 additive, server-derived in normalizeSleepSnapshot on both save
+  // and read (whatever a producer sends is overwritten): the wake-up date
+  // of the sleep session the main `sleep` display actually came from, or
+  // null when no stored session backs it. Optional so snapshots saved
+  // before this field existed still parse — normalization then fills it
+  // from the stored rows, never from a guess. A fallback earlier night is
+  // therefore always labelled with its real date, never as 昨晚.
+  sleepSessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
@@ -330,6 +344,12 @@ const readinessComponentSchema = z.object({
   contribution: z.number().nullable(),
   raw: z.string().min(1),
   baseline: z.string().min(1),
+  // H1.6: the exact measurement date or window this component's value
+  // belongs to (the previous completed day for HRV / resting HR /
+  // respiratory rate, the readiness morning for last night's sleep, the
+  // real night/day span for the bank and the training load). A component
+  // never presents a previous-day signal as a "today" signal.
+  measuredWindow: z.string().min(1),
   detail: z.string().min(1),
   missingLabel: z.enum(["还没同步完", "当天没戴表", "来源不可用", "覆盖未确认"]).nullable(),
 });
@@ -337,7 +357,11 @@ const readinessComponentSchema = z.object({
 const radarDimensionSchema = z.object({
   key: z.enum(["sleep", "recovery", "movement", "cardio", "vitals"]),
   label: z.string().min(1),
-  score: z.number().min(0).max(10),
+  // H1.8 additive relaxation: null when no component behind the
+  // dimension is available. A missing dimension is a gap / unavailable
+  // state in the client — never a neutral 5, never connected into a
+  // fabricated shape.
+  score: z.number().min(0).max(10).nullable(),
 });
 
 const readinessSchema = z.object({
@@ -353,6 +377,23 @@ const readinessSchema = z.object({
   status: z.enum(["恢复", "量力而行", "准备就绪", "全力以赴", "数据不足", "状态期"]),
   summary: z.string().min(1),
   availableWeight: z.number().min(0).max(100),
+  // H1.2: available component weight as a percentage of ALL component
+  // weights (the weights sum to 97.5, so this is not the raw sum). Shown
+  // on the page and in the scoring detail; the definite-grade gate reads
+  // this percentage (>= 60%).
+  availableWeightPercent: z.number().min(0).max(100),
+  // H1.6: what this readiness honestly is. HRV / resting HR / respiratory
+  // rate come from the previous completed day, so whenever one of them is
+  // included the whole result is labelled 基于上一完整日的恢复参考 with
+  // that date — never dressed up as a same-morning measurement.
+  referenceLabel: z.string().min(1),
+  // H1.2: every definite-grade gate that failed, named (empty when a
+  // definite grade was produced). The summary carries the same facts.
+  gateFailures: z.array(z.string()),
+  // H1.8: the confidence basis in words — available weight, core
+  // signals, per-field coverage, and data freshness — never a bare
+  // signal count.
+  confidenceBasis: z.string().min(1),
   confidence: z.enum(["高", "中", "低"]),
   signalCount: z.number().int().nonnegative(),
   sleepDebtHours: z.number().nullable(),
@@ -518,7 +559,7 @@ function normalizeStrengthSeries(strength: StrengthTraining): StrengthTraining {
 // only the main sleep per wake-up date via the existing
 // selectMainSleep caliber (longest time in bed, ties to the earlier
 // start; a date whose rows all carry unparseable clock times keeps
-// its last row rather than vanishing, 14), historyWorkouts by
+// its last row rather than vanishing, 35 since H1.7), historyWorkouts by
 // (date, id) deduplicated by id (last wins, same-day sessions stay,
 // 100), trends by date (last wins, 7). Trends left empty by the
 // completed-day filter are rebuilt from the last 7 completed
@@ -575,7 +616,7 @@ function normalizeHistorySeries(snapshot: Snapshot): Snapshot {
       return main ? [main] : [];
     })
     .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-14);
+    .slice(-35);
 
   return {
     ...snapshot,
@@ -632,6 +673,10 @@ function normalizeSleepSnapshot(snapshot: Snapshot): Snapshot {
     ...bounded,
     sleep: { ...mainFromHistory, inBedHours: mainTotal, efficiency: mainEfficiency },
     historySleeps,
+    // H1.3: the real wake-up date behind the main sleep display. When the
+    // readiness morning has no session this is the earlier fallback
+    // night's date, and every surface must label it as such.
+    sleepSessionDate: selectedSleep?.date ?? null,
   };
 }
 
@@ -663,11 +708,83 @@ function laTodayString(now: Date = new Date()): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function stats(values: number[]): { mean: number; sd: number } | null {
-  if (values.length < 8) return null;
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
-  return { mean, sd: Math.max(Math.sqrt(variance), 0.01) };
+// H1.7 robust readiness baselines. Every baseline window is at most the
+// 28 calendar days BEFORE the record being scored (daily metrics: the 28
+// days before the scored completed day; sleep: the 28 days before the
+// readiness morning), so the current value never enters its own baseline
+// (H1.1). A baseline exists only with at least 14 valid days/nights in
+// that window after status-period exclusion. The centre is the median and
+// the scale is the MAD converted to a normal-consistent sigma
+// (1.4826 x median absolute deviation), so a few extreme days cannot
+// inflate the scale the way a standard deviation would and mask a real
+// anomaly. A zero (or near-zero) MAD — a very regular series — falls back
+// to a fixed deterministic per-metric floor passed by the caller (ln HRV
+// 0.05, resting HR 1 bpm, sleep 0.25 h, bedtime 15 min, exercise 5 min,
+// respiratory rate 0.5/min), never to the current value; z-scores stay
+// clamped to +-2.5 exactly as before.
+const READINESS_BASELINE_WINDOW_DAYS = 28;
+const READINESS_BASELINE_MIN_DAYS = 14;
+
+function medianOf(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] ?? 0 : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
+function robustStats(values: number[], scaleFloor: number): { center: number; scale: number; count: number } | null {
+  if (values.length < READINESS_BASELINE_MIN_DAYS) return null;
+  const center = medianOf(values);
+  const mad = medianOf(values.map((value) => Math.abs(value - center)));
+  return { center, scale: Math.max(1.4826 * mad, scaleFloor), count: values.length };
+}
+
+// H1.2 definite-grade gate, pure and deterministic: at least two signals,
+// available weight at least 60% of all component weights, and at least one
+// core signal (HRV / resting HR) with a valid z. Every failed gate is
+// named; an empty result is the only path to a definite grade, so neither
+// the advice nor the archive can ever treat a below-gate day as graded
+// (score and objectiveScore both stay null).
+function readinessGateFailures(signalCount: number, availableWeightPercent: number, coreCount: number): string[] {
+  const failures: string[] = [];
+  if (signalCount < 2) failures.push(`可用信号 ${signalCount} 项（至少 2 项）`);
+  if (availableWeightPercent < 60) failures.push(`可用权重 ${availableWeightPercent.toFixed(1)}%（至少 60%）`);
+  if (coreCount < 1) failures.push("HRV 与静息心率均无有效 z（至少一项核心信号）");
+  return failures;
+}
+
+// H1.8 confidence from four facts together, never a bare signal count:
+// available weight percentage, core signals (HRV / resting HR with a valid
+// z), the per-field coverage of the fields behind the available
+// components, and data freshness (age of the snapshot's read-start
+// updatedAt at scoring time). Deterministic caliber: 高 needs >= 85%
+// available weight, both core signals, and this morning's sleep session;
+// 中 needs >= 60% and at least one core signal; anything else is 低. Caps
+// then apply in order: a missing sleep session, a single core signal, any
+// partial/unavailable/unknown coverage behind an available component, or
+// data older than 24 hours each cap at 中; data older than 48 hours (or an
+// unparseable age) is 低 outright. The basis string states every factor in
+// words so the detail view never asks the reader to trust a bare label.
+function readinessConfidence(input: {
+  availableWeightPercent: number;
+  coreCount: number;
+  sleepPresent: boolean;
+  coverageIssues: string[];
+  coverageUnknown: boolean;
+  ageHours: number | null;
+}): { confidence: Readiness["confidence"]; basis: string } {
+  let level = input.availableWeightPercent >= 85 && input.coreCount === 2 && input.sleepPresent
+    ? 2
+    : input.availableWeightPercent >= 60 && input.coreCount >= 1 ? 1 : 0;
+  if (!input.sleepPresent) level = Math.min(level, 1);
+  if (input.coreCount < 2) level = Math.min(level, 1);
+  if (input.coverageIssues.length > 0 || input.coverageUnknown) level = Math.min(level, 1);
+  if (input.ageHours === null || input.ageHours > 48) level = 0;
+  else if (input.ageHours > 24) level = Math.min(level, 1);
+  const coverageText = input.coverageUnknown
+    ? "旧快照未确认"
+    : input.coverageIssues.length ? input.coverageIssues.join("、") : "纳入字段均完整";
+  const basis = `可用权重 ${input.availableWeightPercent.toFixed(1)}% · 核心信号 ${input.coreCount}/2（HRV、静息心率） · 来源 coverage：${coverageText} · 数据年龄 ${input.ageHours === null ? "未确认" : `${Math.round(input.ageHours)} 小时`} · 今晨睡眠${input.sleepPresent ? "有 session" : "缺失（置信度封顶非高）"}`;
+  return { confidence: level === 2 ? "高" : level === 1 ? "中" : "低", basis };
 }
 
 function scoreFromZ(zScore: number): number {
@@ -697,92 +814,113 @@ function bedtimeMinutes(value: string): number | null {
   return raw < 12 * 60 ? raw + 24 * 60 : raw;
 }
 
-function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFeeling: number | null, statusPeriods: readonly StatusPeriod[] = []): Readiness {
-  // H4.4 baseline exclusion: status-period dates never enter a
-  // baseline window. The windows are selected exactly as before and
-  // the status dates are then removed from the SELECTED rows — the
-  // formula, weights, and thresholds are untouched; only the baseline
-  // inputs lose those days (their rows stay stored and stay visible
-  // as facts on every other surface).
-  const historyBeforeDate = excludeStatusDates(snapshot.historyDaily.filter((row) => row.date < snapshot.dataDate).slice(-14), statusPeriods);
+function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFeeling: number | null, statusPeriods: readonly StatusPeriod[] = [], now: Date = new Date()): Readiness {
+  // H1.1/H1.7 baseline windows + H4.4 status exclusion: daily baselines
+  // read at most the 28 calendar days BEFORE the scored completed day
+  // (dataDate itself never enters), sleep baselines at most the 28
+  // calendar days before the readiness morning (the current night never
+  // enters sleepStats, the personal need, or the bedtime regularity), and
+  // status-period dates are removed from both windows. Weights, tier
+  // thresholds, and the conservative adjustments are the existing ones.
+  // H1.6: HRV / resting HR / respiratory rate are the previous completed
+  // day's values (dataDate) and are labelled with that date;
+  // morningReference.avgHrBpm never enters readiness and is never called
+  // a resting heart rate anywhere.
+  const historyBeforeDate = excludeStatusDates(
+    snapshot.historyDaily.filter((row) => row.date >= shiftDate(snapshot.dataDate, -READINESS_BASELINE_WINDOW_DAYS) && row.date < snapshot.dataDate),
+    statusPeriods,
+  );
   // H0.2: each component's missing label reads its OWN field's
   // coverage — another query's incompleteness can no longer relabel
   // it, and a legacy snapshot reads 覆盖未确认 instead of guessing.
   const hrvMissingLabel = fieldMissingLabel(snapshot, "hrv");
   const restingMissingLabel = fieldMissingLabel(snapshot, "restingHr");
   const respiratoryMissingLabel = fieldMissingLabel(snapshot, "respiratoryRate");
+  const sleepMissingLabel = fieldMissingLabel(snapshot, "sleep");
+  const previousDayWindow = `${snapshot.dataDate}（上一完整日）`;
 
   const restingHistory = historyBeforeDate.flatMap((row) => row.restingHr === null ? [] : [row.restingHr]);
-  const restingStats = stats(restingHistory);
+  const restingStats = robustStats(restingHistory, 1);
   const restingValue = snapshot.restingHr.value;
-  const restingZRaw = restingValue !== null && restingStats ? (restingValue - restingStats.mean) / restingStats.sd : null;
+  const restingZRaw = restingValue !== null && restingStats ? (restingValue - restingStats.center) / restingStats.scale : null;
   const restingZ = restingZRaw === null ? null : clamp(-restingZRaw, -2.5, 2.5);
 
   const hrvHistory = historyBeforeDate.flatMap((row) => row.hrvMs && row.hrvMs > 0 ? [Math.log(row.hrvMs)] : []);
-  const hrvStats = stats(hrvHistory);
+  const hrvStats = robustStats(hrvHistory, 0.05);
   const hrvValue = snapshot.hrv.value;
   const hrvZ = hrvValue !== null && hrvValue > 0 && hrvStats
-    ? clamp((Math.log(hrvValue) - hrvStats.mean) / hrvStats.sd, -2.5, 2.5)
+    ? clamp((Math.log(hrvValue) - hrvStats.center) / hrvStats.scale, -2.5, 2.5)
     : null;
 
-  const sleepHistory = snapshot.historySleeps.filter((row) => row.date <= readinessDate).slice(-14);
-  // H4.4: the sleep BASELINE (personal need, duration z, bedtime
-  // regularity) is computed over the non-status nights only. The
-  // 7-day sleep-bank below still reads the actual recent nights from
-  // sleepHistory — the bank is an accumulation of real nights, not a
-  // baseline — but it is judged against the status-free need.
-  const sleepBaselineHistory = excludeStatusDates(sleepHistory, statusPeriods);
+  // H1.3: last night's sleep is ONLY the main session that ended on the
+  // readiness morning. With no such session the component is missing —
+  // the display fallback (an earlier night, labelled with its real date
+  // via sleepSessionDate) is never scored and never called 昨晚 here.
+  const sleepsThroughMorning = snapshot.historySleeps
+    .filter((row) => row.date <= readinessDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const currentSleep = sleepsThroughMorning.find((row) => row.date === readinessDate) ?? null;
+  const sleepBaselineHistory = excludeStatusDates(
+    sleepsThroughMorning.filter((row) => row.date >= shiftDate(readinessDate, -READINESS_BASELINE_WINDOW_DAYS) && row.date < readinessDate),
+    statusPeriods,
+  );
   const sleepHours = sleepBaselineHistory.map((row) => totalSleepHours(row, row.totalHours));
-  const sleepStats = stats(sleepHours);
-  const sleepNeed = sleepStats?.mean ?? null;
-  const recentSevenSleeps = sleepHistory.slice(-7);
+  const sleepStats = robustStats(sleepHours, 0.25);
+  const sleepNeed = sleepStats?.center ?? null;
+  // The 7-day sleep bank stays the real accumulation of the latest 7
+  // recorded nights up to the readiness morning (an accumulation of real
+  // nights, not a baseline), judged against the personal need computed
+  // WITHOUT the current night; its exact night span is stated below.
+  const recentSevenSleeps = sleepsThroughMorning.slice(-7);
   const sleepDebtHours = sleepNeed === null || recentSevenSleeps.length < 7
     ? null
     : Math.max(0, recentSevenSleeps.reduce((sum, row) => sum + (sleepNeed - totalSleepHours(row, row.totalHours)), 0));
 
-  const currentBedtime = bedtimeMinutes(snapshot.sleep.bedtime);
+  const currentBedtime = currentSleep ? bedtimeMinutes(currentSleep.start) : null;
   const bedtimeHistory = sleepBaselineHistory.flatMap((row) => {
     const parsed = bedtimeMinutes(row.start);
     return parsed === null ? [] : [parsed];
   });
-  const bedtimeStats = stats(bedtimeHistory);
-  const currentSleepHours = totalSleepHours(snapshot.sleep, snapshot.sleep.inBedHours);
-  const durationZ = sleepStats ? clamp((currentSleepHours - sleepStats.mean) / sleepStats.sd, -2.5, 2.5) : null;
+  const bedtimeStats = robustStats(bedtimeHistory, 15);
+  const currentSleepHours = currentSleep ? totalSleepHours(currentSleep, currentSleep.totalHours) : null;
+  const durationZ = currentSleepHours !== null && sleepStats ? clamp((currentSleepHours - sleepStats.center) / sleepStats.scale, -2.5, 2.5) : null;
   const durationPart = durationZ === null ? null : clamp(50 + durationZ * 20, 0, 100);
   const regularityPart = currentBedtime === null || bedtimeStats === null
     ? null
-    : clamp(100 - Math.abs(currentBedtime - bedtimeStats.mean) / 1.8, 0, 100);
-  const interruptionPart = snapshot.sleep.awakenings !== null
-    ? clamp(100 - snapshot.sleep.awakenings * 18, 0, 100)
-    : snapshot.sleep.efficiency === null ? null : clamp(snapshot.sleep.efficiency, 0, 100);
+    : clamp(100 - Math.abs(currentBedtime - bedtimeStats.center) / 1.8, 0, 100);
+  const interruptionPart = currentSleep === null
+    ? null
+    : currentSleep.awakenings !== null
+      ? clamp(100 - currentSleep.awakenings * 18, 0, 100)
+      : currentSleep.efficiency === null ? null : clamp(currentSleep.efficiency, 0, 100);
   const sleepParts = [
     { value: durationPart, weight: 50 },
     { value: regularityPart, weight: 30 },
     { value: interruptionPart, weight: 20 },
   ].filter((part): part is { value: number; weight: number } => part.value !== null);
-  const sleepComposite = sleepParts.length === 3
+  const sleepComposite = currentSleep !== null && sleepParts.length === 3
     ? sleepParts.reduce((sum, part) => sum + part.value * part.weight, 0) / 100
     : null;
   const lastSleepZ = sleepComposite === null ? null : clamp((sleepComposite - 50) / 20, -2.5, 2.5);
   const sleepBankZ = sleepDebtHours === null || sleepStats === null
     ? null
-    : clamp(-sleepDebtHours / Math.max(sleepStats.sd * Math.sqrt(7), 0.5), -2.5, 0);
+    : clamp(-sleepDebtHours / Math.max(sleepStats.scale * Math.sqrt(7), 0.5), -2.5, 0);
 
   const exerciseHistory = historyBeforeDate.flatMap((row) => row.exerciseMinutes === null ? [] : [row.exerciseMinutes]);
-  const exerciseStats = stats(exerciseHistory);
+  const exerciseStats = robustStats(exerciseHistory, 5);
   const recentExercise = snapshot.historyDaily
     .filter((row) => row.date >= shiftDate(snapshot.dataDate, -6) && row.date <= snapshot.dataDate)
     .flatMap((row) => row.exerciseMinutes === null ? [] : [row.exerciseMinutes]);
   const exerciseTotal = recentExercise.reduce((sum, value) => sum + value, 0);
   const trainingZ = exerciseStats && recentExercise.length >= 5
-    ? clamp(-Math.max(0, (exerciseTotal - exerciseStats.mean * 7) / Math.max(exerciseStats.sd * Math.sqrt(7), 1)), -2.5, 0)
+    ? clamp(-Math.max(0, (exerciseTotal - exerciseStats.center * 7) / Math.max(exerciseStats.scale * Math.sqrt(7), 1)), -2.5, 0)
     : null;
 
   const respiratoryHistory = historyBeforeDate.flatMap((row) => row.respiratoryRate === null ? [] : [row.respiratoryRate]);
-  const respiratoryStats = stats(respiratoryHistory);
+  const respiratoryStats = robustStats(respiratoryHistory, 0.5);
   const respiratoryValue = snapshot.respiratoryRate.value;
   const respiratoryRawZ = respiratoryValue !== null && respiratoryStats
-    ? (respiratoryValue - respiratoryStats.mean) / respiratoryStats.sd
+    ? (respiratoryValue - respiratoryStats.center) / respiratoryStats.scale
     : null;
   const respiratoryZ = respiratoryRawZ === null ? null : clamp(-Math.max(0, respiratoryRawZ), -2.5, 0);
 
@@ -794,65 +932,115 @@ function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFe
   if (currentVolume > 0) trainingDetail += `；本周力量 ${Math.round(currentVolume).toLocaleString("zh-CN")} ${snapshot.strengthTraining.displayUnit}`;
   trainingDetail += "（不计入次日训练）";
 
+  const sleepBankWindow = recentSevenSleeps.length
+    ? `${recentSevenSleeps[0]?.date} 至 ${recentSevenSleeps.at(-1)?.date}（近 ${recentSevenSleeps.length} 晚）`
+    : "无已记录睡眠夜";
   const componentInputs: Array<Omit<Readiness["components"][number], "score" | "contribution"> & { zScore: number | null }> = [
     {
-      key: "hrv", label: "HRV", weight: 32.5, zScore: hrvZ,
+      key: "hrv", label: "HRV", weight: 32.5, zScore: hrvZ, measuredWindow: previousDayWindow,
       raw: hrvValue === null ? "无记录" : `${hrvValue.toFixed(1)} ms`,
-      baseline: hrvStats ? `14 日 ln 均值 ${Math.exp(hrvStats.mean).toFixed(1)} ms ± ${hrvStats.sd.toFixed(2)} ln(ms)` : `历史读数 ${hrvHistory.length}/8`,
-      detail: hrvZ === null ? (hrvValue === null ? hrvMissingLabel : "历史读数不足，暂不纳入") : `ln(HRV) z ${signed(hrvZ)}`,
+      baseline: hrvStats ? `28 天窗 ${hrvStats.count} 个有效日 · ln 中位数 ${Math.exp(hrvStats.center).toFixed(1)} ms · 稳健尺度 ${hrvStats.scale.toFixed(2)} ln(ms)` : `有效日 ${hrvHistory.length}/14（28 天窗）`,
+      detail: hrvZ === null ? (hrvValue === null ? hrvMissingLabel : "历史有效日不足 14，暂不纳入") : `ln(HRV) z ${signed(hrvZ)}`,
       missingLabel: hrvValue === null ? hrvMissingLabel : null,
     },
     {
-      key: "restingHr", label: "静息心率", weight: 25, zScore: restingZ,
+      key: "restingHr", label: "静息心率", weight: 25, zScore: restingZ, measuredWindow: previousDayWindow,
       raw: restingValue === null ? "无记录" : `${restingValue.toFixed(1)} bpm`,
-      baseline: restingStats ? `14 日 ${restingStats.mean.toFixed(1)} ± ${restingStats.sd.toFixed(1)} bpm` : `历史读数 ${restingHistory.length}/8`,
-      detail: restingZ === null ? (restingValue === null ? restingMissingLabel : "历史读数不足，暂不纳入") : `方向校正后 z ${signed(restingZ)}`,
+      baseline: restingStats ? `28 天窗 ${restingStats.count} 个有效日 · 中位数 ${restingStats.center.toFixed(1)} bpm · 稳健尺度 ${restingStats.scale.toFixed(1)} bpm` : `有效日 ${restingHistory.length}/14（28 天窗）`,
+      detail: restingZ === null ? (restingValue === null ? restingMissingLabel : "历史有效日不足 14，暂不纳入") : `方向校正后 z ${signed(restingZ)}`,
       missingLabel: restingValue === null ? restingMissingLabel : null,
     },
     {
       key: "lastSleep", label: "昨晚睡眠", weight: 10, zScore: lastSleepZ,
-      raw: `${currentSleepHours.toFixed(1)} 小时`,
-      baseline: sleepNeed === null ? `历史读数 ${sleepHours.length}/8` : `个人需求 ${sleepNeed.toFixed(1)} 小时`,
-      detail: sleepComposite === null ? "睡眠历史不足，暂不纳入" : `时长 ${Math.round(durationPart ?? 0)} / 规律 ${Math.round(regularityPart ?? 0)} / 中断 ${Math.round(interruptionPart ?? 0)}`,
-      missingLabel: null,
+      measuredWindow: currentSleep ? `${readinessDate} 今晨结束的睡眠` : `${readinessDate} 今晨无睡眠 session`,
+      raw: currentSleepHours === null ? "无记录" : `${currentSleepHours.toFixed(1)} 小时`,
+      baseline: sleepNeed === null || sleepStats === null ? `有效晚 ${sleepHours.length}/14（28 天窗，不含当晚）` : `28 天窗 ${sleepStats.count} 个有效晚 · 个人需求（中位数） ${sleepNeed.toFixed(1)} 小时`,
+      detail: currentSleep === null
+        ? `${sleepMissingLabel}：今晨无睡眠 session，不沿用更早一晚`
+        : sleepComposite === null ? "睡眠基线有效晚不足 14 或分项不全，暂不纳入" : `时长 ${Math.round(durationPart ?? 0)} / 规律 ${Math.round(regularityPart ?? 0)} / 中断 ${Math.round(interruptionPart ?? 0)}`,
+      missingLabel: currentSleep === null ? sleepMissingLabel : null,
     },
     {
-      key: "sleepBank", label: "7 天睡眠银行", weight: 10, zScore: sleepBankZ,
+      key: "sleepBank", label: "7 天睡眠银行", weight: 10, zScore: sleepBankZ, measuredWindow: sleepBankWindow,
       raw: sleepDebtHours === null ? "历史不足" : `${sleepDebtHours.toFixed(1)} 小时债务`,
-      baseline: sleepNeed === null ? `历史读数 ${sleepHours.length}/8` : `每日需求 ${sleepNeed.toFixed(1)} 小时`,
-      detail: sleepDebtHours === null ? "至少需要 8 晚历史及完整近 7 晚" : `近 7 晚按个人需求累计` ,
+      baseline: sleepNeed === null || sleepStats === null ? `有效晚 ${sleepHours.length}/14（28 天窗，不含当晚）` : `每日需求 ${sleepNeed.toFixed(1)} 小时（排除当晚后的中位数）`,
+      detail: sleepDebtHours === null ? "至少需要 14 个基线有效晚及完整近 7 晚" : `近 7 晚按个人需求累计（${sleepBankWindow}）`,
       missingLabel: null,
     },
     {
       key: "trainingLoad", label: "训练负荷", weight: 15, zScore: trainingZ,
+      measuredWindow: `${shiftDate(snapshot.dataDate, -6)} 至 ${snapshot.dataDate}（近 7 天）`,
       raw: `${exerciseTotal.toFixed(0)} 分钟 / 7 天`,
-      baseline: exerciseStats ? `日均 ${exerciseStats.mean.toFixed(0)} ± ${exerciseStats.sd.toFixed(0)} 分钟` : `历史读数 ${exerciseHistory.length}/8`,
+      baseline: exerciseStats ? `28 天窗 ${exerciseStats.count} 个有效日 · 日中位数 ${exerciseStats.center.toFixed(0)} 分钟 · 稳健尺度 ${exerciseStats.scale.toFixed(0)} 分钟` : `有效日 ${exerciseHistory.length}/14（28 天窗）`,
       detail: trainingZ === null ? "历史覆盖不足，暂不纳入" : trainingDetail,
       missingLabel: null,
     },
     {
-      key: "respiratoryRate", label: "呼吸频率", weight: 5, zScore: respiratoryZ,
+      key: "respiratoryRate", label: "呼吸频率", weight: 5, zScore: respiratoryZ, measuredWindow: previousDayWindow,
       raw: respiratoryValue === null ? "无记录" : `${respiratoryValue.toFixed(1)} 次/分`,
-      baseline: respiratoryStats ? `14 日 ${respiratoryStats.mean.toFixed(1)} ± ${respiratoryStats.sd.toFixed(1)}` : `历史读数 ${respiratoryHistory.length}/8`,
-      detail: respiratoryZ === null ? (respiratoryValue === null ? respiratoryMissingLabel : "历史读数不足，暂不纳入") : respiratoryRawZ && respiratoryRawZ > 0 ? `升高 z ${signed(respiratoryRawZ)}，单向扣分` : "未升高，不加分也不扣分",
+      baseline: respiratoryStats ? `28 天窗 ${respiratoryStats.count} 个有效日 · 中位数 ${respiratoryStats.center.toFixed(1)} · 稳健尺度 ${respiratoryStats.scale.toFixed(1)}` : `有效日 ${respiratoryHistory.length}/14（28 天窗）`,
+      detail: respiratoryZ === null ? (respiratoryValue === null ? respiratoryMissingLabel : "历史有效日不足 14，暂不纳入") : respiratoryRawZ && respiratoryRawZ > 0 ? `升高 z ${signed(respiratoryRawZ)}，单向扣分` : "未升高，不加分也不扣分",
       missingLabel: respiratoryValue === null ? respiratoryMissingLabel : null,
     },
   ];
 
   const available = componentInputs.filter((component): component is typeof component & { zScore: number } => component.zScore !== null);
   const availableWeight = available.reduce((sum, component) => sum + component.weight, 0);
+  const totalWeight = componentInputs.reduce((sum, component) => sum + component.weight, 0);
+  const availableWeightPercent = totalWeight > 0 ? (availableWeight / totalWeight) * 100 : 0;
+  const signalCount = available.length;
+  const coreCount = (hrvZ === null ? 0 : 1) + (restingZ === null ? 0 : 1);
+  const gateFailures = readinessGateFailures(signalCount, availableWeightPercent, coreCount);
   const weightedZ = availableWeight > 0
     ? available.reduce((sum, component) => sum + component.zScore * component.weight, 0) / availableWeight
     : null;
-  const objectiveScore = available.length >= 2 && weightedZ !== null ? round(clamp(5 + 2 * weightedZ, 0, 10)) : null;
+  // H1.2: below the gate there is no score at all — objectiveScore stays
+  // null alongside score, so the advice, the archive, and every other
+  // consumer see 数据不足, never an unqualified definite grade.
+  const objectiveScore = gateFailures.length === 0 && weightedZ !== null ? round(clamp(5 + 2 * weightedZ, 0, 10)) : null;
   const components: Readiness["components"] = componentInputs.map((component) => ({
     ...component,
     score: component.zScore === null ? null : scoreFromZ(component.zScore),
     contribution: component.zScore === null || availableWeight === 0 ? null : round(component.zScore * component.weight / availableWeight, 2),
   }));
 
-  const signalCount = available.length;
-  const confidence: Readiness["confidence"] = signalCount >= 5 ? "高" : signalCount === 4 ? "中" : "低";
+  // H1.8 confidence inputs: the per-field coverage behind the AVAILABLE
+  // components (training load has no H0.1 field of its own) and the age of
+  // the snapshot's read-start instant at scoring time.
+  const coverageFieldByComponent: Partial<Record<Readiness["components"][number]["key"], { key: FieldCoverageKey; label: string }>> = {
+    hrv: { key: "hrv", label: "HRV" },
+    restingHr: { key: "restingHr", label: "静息心率" },
+    lastSleep: { key: "sleep", label: "睡眠" },
+    sleepBank: { key: "sleep", label: "睡眠" },
+    respiratoryRate: { key: "respiratoryRate", label: "呼吸频率" },
+  };
+  const coverageIssues: string[] = [];
+  for (const component of available) {
+    const field = coverageFieldByComponent[component.key];
+    if (!field) continue;
+    const status = fieldCoverageStatus(snapshot, field.key);
+    const issue = status === "partial" ? `${field.label}还没同步完` : status === "unavailable" ? `${field.label}来源不可用` : null;
+    if (issue && !coverageIssues.includes(issue)) coverageIssues.push(issue);
+  }
+  const updatedMs = Date.parse(snapshot.updatedAt);
+  const ageHours = Number.isNaN(updatedMs) ? null : Math.max(0, (now.getTime() - updatedMs) / 3_600_000);
+  const { confidence, basis: confidenceBasis } = readinessConfidence({
+    availableWeightPercent,
+    coreCount,
+    sleepPresent: currentSleep !== null,
+    coverageIssues,
+    coverageUnknown: !snapshot.fieldCoverage,
+    ageHours,
+  });
+  // H1.6: whenever a previous-completed-day signal is included, the whole
+  // result is named for what it is, with that date.
+  const previousDaySignals = available
+    .filter((component) => component.key === "hrv" || component.key === "restingHr" || component.key === "respiratoryRate")
+    .map((component) => component.label);
+  const referenceLabel = previousDaySignals.length
+    ? `基于上一完整日（${snapshot.dataDate}）的恢复参考 · ${previousDaySignals.join("、")}为该日测量`
+    : `恢复参考 · 未纳入上一完整日（${snapshot.dataDate}）的 HRV/静息心率/呼吸频率`;
+
   const adjustments: string[] = [];
   let score = objectiveScore;
   if (score !== null && hrvZ !== null && restingZ !== null && hrvZ < -0.5 && restingZ < -0.5) {
@@ -863,14 +1051,26 @@ function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFe
     score = downgradeOneTier(score);
     adjustments.push("7 天睡眠债超过 3 小时：降一档");
   }
+  // H1.2/H1.3: without this morning's sleep session the final grade can
+  // never be 全力以赴 — the cap (7.9, the top of 准备就绪) is stated in
+  // the adjustments whether or not it bound this particular score.
+  if (score !== null && currentSleep === null) {
+    score = Math.min(score, 7.9);
+    adjustments.push("今晨无睡眠 session：置信度封顶非高，最终分数封顶 7.9（不给「全力以赴」）");
+  }
+  // H1.4: the subjective morning check-in only ever adjusts conservatively
+  // downward; it is stored against this readiness date by
+  // saveMorningCheckin (one row per date, repeat saves upsert the same row).
   if (score !== null && morningFeeling !== null && morningFeeling < score) {
     score = round(morningFeeling);
     adjustments.push(`主观晨检 ${morningFeeling}/10：仅向保守方向修正`);
   }
 
-  const radarValue = (keys: Readiness["components"][number]["key"][]): number => {
-    const values = components.filter((component) => keys.includes(component.key) && component.score !== null).map((component) => component.score ?? 5);
-    return values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : 5;
+  // H1.8: a dimension with no available component is null (a gap), never
+  // a neutral 5.
+  const radarValue = (keys: Readiness["components"][number]["key"][]): number | null => {
+    const values = components.flatMap((component) => keys.includes(component.key) && component.score !== null ? [component.score] : []);
+    return values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
   };
   const radar: Readiness["radar"] = [
     { key: "sleep", label: "睡眠", score: radarValue(["lastSleep", "sleepBank"]) },
@@ -880,13 +1080,30 @@ function calculateReadiness(snapshot: Snapshot, readinessDate: string, morningFe
     { key: "vitals", label: "生命体征", score: radarValue(["restingHr", "respiratoryRate"]) },
   ];
 
+  const shared = {
+    date: readinessDate,
+    availableWeight: round(availableWeight),
+    availableWeightPercent: round(availableWeightPercent),
+    referenceLabel,
+    gateFailures,
+    confidenceBasis,
+    confidence,
+    signalCount,
+    sleepDebtHours: sleepDebtHours === null ? null : round(sleepDebtHours),
+    morningFeeling,
+    adjustments,
+    components,
+    radar,
+  };
   if (score === null) {
-    return { date: readinessDate, score, objectiveScore, status: "数据不足", summary: "至少需要两项具备 8 个历史读数的信号。", availableWeight: round(availableWeight), confidence, signalCount, sleepDebtHours: sleepDebtHours === null ? null : round(sleepDebtHours), morningFeeling, adjustments, components, radar };
+    const missing = componentInputs.filter((component) => component.zScore === null).map((component) => component.label);
+    const summary = `数据不足：${gateFailures.join("；")}。${missing.length ? `缺 ${missing.join("、")}。` : ""}`;
+    return { ...shared, score, objectiveScore, status: "数据不足", summary };
   }
   const status = tierFor(score);
   const weakest = [...available].sort((a, b) => a.zScore - b.zScore)[0];
-  const summary = adjustments[0] ?? (weakest && weakest.zScore < -0.4 ? `${weakest.label}是今天主要的拉分项。` : "可用信号整体接近个人滚动基线。");
-  return { date: readinessDate, score, objectiveScore, status, summary, availableWeight: round(availableWeight), confidence, signalCount, sleepDebtHours: sleepDebtHours === null ? null : round(sleepDebtHours), morningFeeling, adjustments, components, radar };
+  const summary = adjustments[0] ?? (weakest && weakest.zScore < -0.4 ? `${weakest.label}是本次参考主要的拉分项。` : "可用信号整体接近个人滚动基线。");
+  return { ...shared, score, objectiveScore, status, summary };
 }
 
 
@@ -3038,7 +3255,7 @@ async function settleGame(ctx: Ctx, health: Snapshot | null, strength: StrengthT
 // task, and getDashboard re-syncs on open (see maybeAutoSyncStrength).
 const STRENGTH_SYNC_PROMPT = `Synchronize the user's strength-training summary from their existing web artifact named 训练记录 (slug space-6). Treat that artifact as the only source for strength sets; do not infer workouts from Apple Health. Use its published getDashboard action with recent_limit 20. Include the active workout, if any, plus every returned recent completed workout. For each workout preserve the source id as a string, routine, unit, start and completion instants, status, all sets grouped by exercise, and completed flags. Routine contract: routine has exactly five possible values — push, pull, legs, home_posture, home_snowboard — and you must preserve each workout's routine value verbatim from the source. Never rewrite home_posture or home_snowboard as push, pull, or legs, and never omit or filter out a workout because of its routine value; every returned workout belongs in the payload with its original routine. Compute completedSets and totalVolume from completed sets only; a set contributes weight × reps only when both are present. Compute durationMinutes from timestamps when completion exists; for an active workout use the current instant. Use America/Los_Angeles to derive the workout date and Monday-based week starts. Choose the most recent workout's unit as displayUnit (default lb when there are no workouts); convert mixed-unit volume exactly when aggregating weekly totals (1 lb = 0.45359237 kg) so every weeklyTrend volume is in displayUnit. Include up to the latest eight Monday-based weeks, ascending, with zero-volume intervening weeks retained. The getDashboard response also returns week_summaries: whole-week summaries that the source computes server-side over its full data for the current week and the previous week, each with week_start, sessions, measured_completed_sets, unmeasured_completed_sets, volume_lb, and volume_kg. For a weeklyTrend week whose weekStart matches a week_summaries entry's week_start, take sessions, measuredCompletedSets, and unmeasuredCompletedSets directly from that entry, compute volume by converting volume_lb and volume_kg into displayUnit and adding them (1 lb = 0.45359237 kg), and set coverageComplete: true. For weeks not covered by week_summaries, do not set coverageComplete, and never infer whole-week sessions or set counts from the truncated workouts list (capped at 20) — those counts may simply be omitted. If the getDashboard response has no week_summaries at all (an older source), set coverageComplete on no week and leave measuredCompletedSets and unmeasuredCompletedSets empty; never present sample counts as whole-week coverage. Version contract: BEFORE you call getDashboard on 训练记录, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. If the source is read successfully and contains no workouts, return empty workouts and weeklyTrend and explain in note that completed or active sets from 训练记录 will appear after synchronization. A response with forbidden: true counts as a failed read, not as an empty source. If the source cannot be read, do not replace the last successful strength snapshot with an empty one. Do not create plausible workouts or sets. Call the expected save action exactly once only after a successful source read.`;
 
-const HEALTH_SYNC_PROMPT = `Refresh the user's Apple HealthKit dashboard with real data. Use America/Los_Angeles as the health calendar timezone and determine the latest complete calendar day (normally yesterday). Every health-cli command must include --provider healthkit. Query daily metrics for the 30 completed days ending on the latest complete day with fields body_mass_average,step_count,active_energy_burned_kcal,resting_hr_average_bpm,heart_rate_variability_ms,respiratory_rate_average,hr_average_bpm,hr_max_bpm,apple_exercise_time_sum,distance_swimming_sum,distance_walking_running_meters,flights_climbed_sum,basal_energy_burned_kcal. Query the current partial day separately for the morning reference. Query workout sessions over the same 30-day window with fields id,start_datetime,end_datetime,timezone,workout_type,distance_meters,hr_average_bpm,hr_max_bpm,energy_burned_kcal,active_duration_sec,swimming_stroke_count,lap_count,lap_length_meters,segments. Set every historyWorkouts.maxHr from hr_max_bpm (null when the source omits it). For swimming workouts (workout_type swimming) also build swimDetail from the workout record itself: totalStrokes = swimming_stroke_count, lapCount = lap_count, lapLengthMeters = lap_length_meters (each null when the source omits it), and segments = the per-lap detail parsed from the record's segments JSON string: keep ONLY entries whose segment_type is "lap" (the aggregate entries whose segment_type is "segment" overlap whole laps and must never be included — they would double-count distance and strokes), sorted by segment_index, each mapped to { durationSeconds: active_duration_secs, strokes: swimming_stroke_count (null when absent), averageHr: hr_average_bpm (null when absent) }. Preserve the source's per-lap values verbatim — do not round, do not fill a missing lap value from neighbouring laps or from the session totals, and when the segments string is absent or unparseable set segments to null rather than reconstructing laps from totals. For non-swimming workouts set swimDetail to null. Query sleep sessions covering the latest 15 calendar days and retain the latest 14 sessions. For every sleep session, preserve coreHours, deepHours, remHours, and awakeMinutes. Calculate actual sleep duration strictly as core + deep + REM; awake time is never part of actual sleep. Set every historySleeps.totalHours and the main sleep.inBedHours display value to that actual-sleep sum. Calculate sleep efficiency as actual sleep duration divided by time in bed, where time in bed is end_datetime minus start_datetime; do not use a sleep-stage duration as the denominator. Build trends from the final seven completed daily rows. Build the main daily snapshot from the latest completed metrics day. Define the readiness date from the current partial day's local date. For the main sleep and every one of its fields (bedtime, wakeTime, inBedHours, coreHours, deepHours, remHours, awakeMinutes, efficiency, quality, awakenings), select the completed sleep session whose end_datetime local date equals that readiness date; only if that morning's session has not ended or has not synced may you fall back to the most recent earlier completed sleep session. Set each historySleeps.date to the local calendar date of end_datetime. Preserve absent fields as null. Per-field coverage contract (H0.1/H0.2): fill fieldCoverage with exactly the six keys steps, restingHr, hrv, sleep, respiratoryRate, workouts; each entry is { status: "complete" | "partial" | "missing" | "unavailable", reason: one short Chinese sentence, date: "YYYY-MM-DD" } and carries NO health values, UUIDs, device ids, or raw upstream JSON. Judge every field ONLY from its own query — another query's coverage.complete=false must never change a field's status. steps, restingHr, hrv, and respiratoryRate are judged ONLY from the 30-completed-days daily metrics query, with target date = dataDate and date = dataDate; the current partial day (morning reference) query being incomplete must NEVER affect these four fields or any completed-day field, because the current day is partial by definition. workouts is judged ONLY from the workout sessions query over the window ending on dataDate, with date = dataDate; a complete workout query with 0 workouts is "complete" (a real zero), never "missing". sleep is judged ONLY from the sleep sessions query, with target date = the readiness date (the session ending that morning) and date = that readiness date; a complete sleep query with no session ending on the readiness date is "missing" even when an earlier session exists as the display fallback. Per-field rule: if the source explicitly reports that field or category unavailable, status is "unavailable" (never use "unavailable" for mere absence); otherwise, if that field's own query reports coverage.complete=false, status is "partial"; otherwise the query is complete, so a field absent on its target date is "missing" (workouts excepted as above) and a field present on its target date is "complete". Each reason is one concise Chinese sentence stating the basis (for example which query was incomplete, or that the target date has no record in a complete query); never invent unsynced dates or other details the source did not give. Do NOT compute coverageIncomplete from whether any query was incomplete: set coverageIncomplete=false as a placeholder — the server derives and overwrites it from fieldCoverage (true only when some field is partial or unavailable; missing is not incomplete). For display-only step baseline/range fields, use exactly this rule: consider only complete days with step data; when there are at least 14 such completed days, compute the mean and standard deviation of step_count over the prior 14 completed days and set baseline = mean (when all 14 days are zero, baseline = 0 — that is a valid baseline, not missing data), usualMin = max(0, mean − standard deviation) (clamped at 0), and usualMax = mean + standard deviation (when all 14 days are zero, usualMax = 0); when fewer than 14 completed days are available or step data is absent, set baseline, usualMin, and usualMax all to null — never substitute any fixed or typical value. For display-only resting-HR and HRV baseline/range fields, derive mean and mean ± standard deviation from the prior 14 completed days when available; the server independently computes readiness from raw history. Status must be one of 正常, 偏低, 偏高, 数据缺失; missing is based on absent fields, not inferred as an anomaly. Include respiratoryRate on the main day and respiratoryRate on every historyDaily row, preserving absent values as null. Convert walking distance to km, workout duration seconds to minutes, and sleep stages to hours; display bedtime/wake as HH:mm. historyDaily must map the source fields to steps, activeKcal, exerciseMinutes, restingHr, hrvMs, respiratoryRate, weightKg, swimMeters, hrMax. hrMax is the day's hr_max_bpm (the highest heart rate observed that day); preserve it as null when the field is absent — never substitute an average or an estimate, because the load score takes the maximum hrMax over the stored window as HRmax. For historySleeps preserve awakenings and efficiency when present, otherwise null. historyWorkouts and historySleeps must contain only source-backed values, sorted ascending by date. Version contract: BEFORE you run any health-cli query, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt in ISO 8601 — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. Cap historyDaily at 35, historyWorkouts at 100, and historySleeps at 14. The workout note must refer only to Apple Watch workout sessions. Set strengthTraining to its empty default with updatedAt null; the save action preserves the separately synchronized training-record data. Call the expected save action exactly once with the completed HealthKit snapshot.`;
+const HEALTH_SYNC_PROMPT = `Refresh the user's Apple HealthKit dashboard with real data. Use America/Los_Angeles as the health calendar timezone and determine the latest complete calendar day (normally yesterday). Every health-cli command must include --provider healthkit. Query daily metrics for the 30 completed days ending on the latest complete day with fields body_mass_average,step_count,active_energy_burned_kcal,resting_hr_average_bpm,heart_rate_variability_ms,respiratory_rate_average,hr_average_bpm,hr_max_bpm,apple_exercise_time_sum,distance_swimming_sum,distance_walking_running_meters,flights_climbed_sum,basal_energy_burned_kcal. Query the current partial day separately for the morning reference. Query workout sessions over the same 30-day window with fields id,start_datetime,end_datetime,timezone,workout_type,distance_meters,hr_average_bpm,hr_max_bpm,energy_burned_kcal,active_duration_sec,swimming_stroke_count,lap_count,lap_length_meters,segments. Set every historyWorkouts.maxHr from hr_max_bpm (null when the source omits it). For swimming workouts (workout_type swimming) also build swimDetail from the workout record itself: totalStrokes = swimming_stroke_count, lapCount = lap_count, lapLengthMeters = lap_length_meters (each null when the source omits it), and segments = the per-lap detail parsed from the record's segments JSON string: keep ONLY entries whose segment_type is "lap" (the aggregate entries whose segment_type is "segment" overlap whole laps and must never be included — they would double-count distance and strokes), sorted by segment_index, each mapped to { durationSeconds: active_duration_secs, strokes: swimming_stroke_count (null when absent), averageHr: hr_average_bpm (null when absent) }. Preserve the source's per-lap values verbatim — do not round, do not fill a missing lap value from neighbouring laps or from the session totals, and when the segments string is absent or unparseable set segments to null rather than reconstructing laps from totals. For non-swimming workouts set swimDetail to null. Query sleep sessions covering the latest 40 calendar days and retain the latest 35 main sleep days (one main session per wake-up date; H1.7 needs a 28-calendar-day baseline window before the readiness morning with at least 14 valid nights, plus the current night). For every sleep session, preserve coreHours, deepHours, remHours, and awakeMinutes. Calculate actual sleep duration strictly as core + deep + REM; awake time is never part of actual sleep. Set every historySleeps.totalHours and the main sleep.inBedHours display value to that actual-sleep sum. Calculate sleep efficiency as actual sleep duration divided by time in bed, where time in bed is end_datetime minus start_datetime; do not use a sleep-stage duration as the denominator. Build trends from the final seven completed daily rows. Build the main daily snapshot from the latest completed metrics day. Define the readiness date from the current partial day's local date. For the main sleep and every one of its fields (bedtime, wakeTime, inBedHours, coreHours, deepHours, remHours, awakeMinutes, efficiency, quality, awakenings), select the completed sleep session whose end_datetime local date equals that readiness date; only if that morning's session has not ended or has not synced may you fall back to the most recent earlier completed sleep session. Set each historySleeps.date to the local calendar date of end_datetime. Preserve absent fields as null. Per-field coverage contract (H0.1/H0.2): fill fieldCoverage with exactly the six keys steps, restingHr, hrv, sleep, respiratoryRate, workouts; each entry is { status: "complete" | "partial" | "missing" | "unavailable", reason: one short Chinese sentence, date: "YYYY-MM-DD" } and carries NO health values, UUIDs, device ids, or raw upstream JSON. Judge every field ONLY from its own query — another query's coverage.complete=false must never change a field's status. steps, restingHr, hrv, and respiratoryRate are judged ONLY from the 30-completed-days daily metrics query, with target date = dataDate and date = dataDate; the current partial day (morning reference) query being incomplete must NEVER affect these four fields or any completed-day field, because the current day is partial by definition. workouts is judged ONLY from the workout sessions query over the window ending on dataDate, with date = dataDate; a complete workout query with 0 workouts is "complete" (a real zero), never "missing". sleep is judged ONLY from the sleep sessions query, with target date = the readiness date (the session ending that morning) and date = that readiness date; a complete sleep query with no session ending on the readiness date is "missing" even when an earlier session exists as the display fallback. Per-field rule: if the source explicitly reports that field or category unavailable, status is "unavailable" (never use "unavailable" for mere absence); otherwise, if that field's own query reports coverage.complete=false, status is "partial"; otherwise the query is complete, so a field absent on its target date is "missing" (workouts excepted as above) and a field present on its target date is "complete". Each reason is one concise Chinese sentence stating the basis (for example which query was incomplete, or that the target date has no record in a complete query); never invent unsynced dates or other details the source did not give. Do NOT compute coverageIncomplete from whether any query was incomplete: set coverageIncomplete=false as a placeholder — the server derives and overwrites it from fieldCoverage (true only when some field is partial or unavailable; missing is not incomplete). For display-only step baseline/range fields, use exactly this rule: consider only complete days with step data; when there are at least 14 such completed days, compute the mean and standard deviation of step_count over the prior 14 completed days and set baseline = mean (when all 14 days are zero, baseline = 0 — that is a valid baseline, not missing data), usualMin = max(0, mean − standard deviation) (clamped at 0), and usualMax = mean + standard deviation (when all 14 days are zero, usualMax = 0); when fewer than 14 completed days are available or step data is absent, set baseline, usualMin, and usualMax all to null — never substitute any fixed or typical value. For display-only resting-HR and HRV baseline/range fields, derive mean and mean ± standard deviation from the prior 14 completed days when available; the server independently computes readiness from raw history. Status must be one of 正常, 偏低, 偏高, 数据缺失; missing is based on absent fields, not inferred as an anomaly. Include respiratoryRate on the main day and respiratoryRate on every historyDaily row, preserving absent values as null. Convert walking distance to km, workout duration seconds to minutes, and sleep stages to hours; display bedtime/wake as HH:mm. historyDaily must map the source fields to steps, activeKcal, exerciseMinutes, restingHr, hrvMs, respiratoryRate, weightKg, swimMeters, hrMax. hrMax is the day's hr_max_bpm (the highest heart rate observed that day); preserve it as null when the field is absent — never substitute an average or an estimate, because the load score takes the maximum hrMax over the stored window as HRmax. For historySleeps preserve awakenings and efficiency when present, otherwise null. historyWorkouts and historySleeps must contain only source-backed values, sorted ascending by date. Version contract: BEFORE you run any health-cli query, record the current instant as readStartedAt, and set the payload's updatedAt to that readStartedAt in ISO 8601 — the moment the source read began. Never set updatedAt to the instant the task finishes or to the callback instant. Why: the save versions snapshots by read-start time and applies them with an atomic compare-and-write that rejects any version older than the one already stored, so a read that started earlier can never overwrite a newer snapshot even when it finishes later; stamping the completion time instead would disguise an old read as new data and defeat that guard. Cap historyDaily at 35, historyWorkouts at 100, and historySleeps at 35. The workout note must refer only to Apple Watch workout sessions. Set strengthTraining to its empty default with updatedAt null; the save action preserves the separately synchronized training-record data. Call the expected save action exactly once with the completed HealthKit snapshot.`;
 
 function refreshAttemptContract(attemptId: string): string {
   return ` Refresh attempt contract: this task is one recorded refresh attempt. In the expected save action payload, include refreshAttemptId exactly as "${attemptId}". Do not omit it, invent another value, or reuse an attempt id from any earlier task. The server uses it to settle only this source's current attempt and to ignore late callbacks from older attempts.`;

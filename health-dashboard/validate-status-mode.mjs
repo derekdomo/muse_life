@@ -52,8 +52,8 @@ check('source: schema + migration add the status_period table additively (new ta
 check('source: getDashboard response carries the additive statusMode field built from the loaded periods',
   serverSrc.includes('statusMode: statusModeSchema') && serverSrc.includes('buildStatusModeView(statusPeriods, readinessDate'));
 check('source: calculateReadiness excludes status dates from the daily baseline window and the sleep baseline',
-  serverSrc.includes('excludeStatusDates(snapshot.historyDaily.filter((row) => row.date < snapshot.dataDate).slice(-14), statusPeriods)')
-  && serverSrc.includes('excludeStatusDates(sleepHistory, statusPeriods)'));
+  serverSrc.includes('snapshot.historyDaily.filter((row) => row.date >= shiftDate(snapshot.dataDate, -READINESS_BASELINE_WINDOW_DAYS) && row.date < snapshot.dataDate)')
+  && serverSrc.includes('sleepsThroughMorning.filter((row) => row.date >= shiftDate(readinessDate, -READINESS_BASELINE_WINDOW_DAYS) && row.date < readinessDate)'));
 check('source: a suppressed readiness is not archived (the date stays a trend gap)',
   serverSrc.includes('if (!readinessSuppressed)') && serverSrc.includes('statusPeriodForDate(statusPeriods, readinessDate)'));
 check('source: save/delete status period actions exist behind the strict owner gate (forbidden before any write)',

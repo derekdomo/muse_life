@@ -11,10 +11,6 @@ BarChart,
 CartesianGrid,
 Line,
 LineChart,
-PolarAngleAxis,
-PolarGrid,
-Radar,
-RadarChart,
 ResponsiveContainer,
 Tooltip,
 XAxis,
@@ -419,7 +415,13 @@ function TrendLegend() {
   );
 }
 
-function SleepPanel({ sleep }: { sleep: Snapshot["sleep"] }) {
+function SleepPanel({ sleep, sessionDate, readinessDate }: { sleep: Snapshot["sleep"]; sessionDate: string | null; readinessDate: string }) {
+  // H1.3: only a session that ended on the readiness morning is 昨晚睡眠;
+  // an earlier fallback night carries its real date, and an unbacked
+  // display says its date is unconfirmed.
+  const sleepKicker = sessionDate === readinessDate
+    ? "昨晚睡眠"
+    : sessionDate ? `最近一晚睡眠 · ${sessionDate}（今晨无记录）` : "睡眠 · 日期未确认";
   const actualHours = actualSleepHours(sleep);
   const hasStages = sleep.coreHours !== null && sleep.deepHours !== null && sleep.remHours !== null;
   const timelineHours = actualHours + (sleep.awakeMinutes ?? 0) / 60;
@@ -427,7 +429,7 @@ function SleepPanel({ sleep }: { sleep: Snapshot["sleep"] }) {
   return (
     <section className="sleep-panel" id="sleep-records" aria-labelledby="sleep-title">
       <div className="section-heading">
-        <div><p className="section-kicker">昨晚睡眠</p><h2 id="sleep-title">{actualHours.toFixed(1)} 小时</h2></div>
+        <div><p className="section-kicker">{sleepKicker}</p><h2 id="sleep-title">{actualHours.toFixed(1)} 小时</h2></div>
         <span className={`status-chip ${statusClass(sleep.status)}`}><span aria-hidden="true">{statusSymbol(sleep.status)}</span> {sleep.status}</span>
       </div>
       <div className="sleep-clock"><div><span>入睡</span><strong>{sleep.bedtime}</strong></div><div className="sleep-line" aria-hidden="true" /><div><span>起床</span><strong>{sleep.wakeTime}</strong></div></div>
@@ -1314,15 +1316,17 @@ function sleepScore(snapshot: Snapshot, readiness: Readiness | null): WhoopScore
   if (!hasSleepSession(snapshot)) {
     return { pct: null, display: "—", band: "slate", bandLabel: "数据不足", detail: "昨晚睡眠未记录" };
   }
+  // H1.3: a fallback earlier night is never scored as last night; the
+  // ring says 数据不足 and names the real session date.
+  const readinessDate = readiness?.date ?? snapshot.morningReference?.date ?? shiftDateStr(snapshot.dataDate, 1);
+  if ((snapshot.sleepSessionDate ?? null) !== readinessDate) {
+    return { pct: null, display: "—", band: "slate", bandLabel: "数据不足", detail: snapshot.sleepSessionDate ? `今晨无睡眠记录 · 最近一晚 ${snapshot.sleepSessionDate}` : "今晨无睡眠记录" };
+  }
   const radarSleep = readiness?.radar.find((dimension) => dimension.key === "sleep");
   if (radarSleep) {
-    // The server fills the radar sleep dimension with a neutral default
-    // when both sleep components are missing; only trust it when at
-    // least one real sleep signal contributed.
-    const hasSleepSignal = readiness?.components.some(
-      (component) => (component.key === "lastSleep" || component.key === "sleepBank") && component.score !== null,
-    ) ?? false;
-    if (!hasSleepSignal) {
+    // H1.8: a missing radar dimension is null on the server — no neutral
+    // default exists to distrust; null simply means no sleep signal.
+    if (radarSleep.score === null) {
       return { pct: null, display: "—", band: "slate", bandLabel: "数据不足", detail: `${detail} · 睡眠信号不足` };
     }
     const pct = Math.round(radarSleep.score * 10);
@@ -2921,7 +2925,7 @@ export function weekReview(
     const baselineNote = !baselineSufficient
       ? "基线数据不足"
       : def.key === "sleep" && baselineValues.length < baselineDates.length
-        ? `睡眠历史仅保留近 14 晚，基线可用 ${baselineValues.length} 晚`
+        ? `睡眠历史仅保留近 35 晚，基线可用 ${baselineValues.length} 晚`
         : null;
     const d = diffOf(reviewMean, comparisonMean, def.digits, def.unit);
     metrics.push({
@@ -3407,7 +3411,7 @@ function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, 
           <p className="whoop-kicker">{dateLabel(readiness?.date ?? snapshot.dataDate)} · 今日状态</p>
           <h1 id="whoop-title">{conclusion.title}</h1>
         </div>
-        {readiness && !statusSuppressed ? <span className="whoop-confidence">置信度{readiness.confidence} · {readiness.signalCount} 项信号</span> : null}
+        {readiness && !statusSuppressed ? <span className="whoop-confidence">置信度{readiness.confidence} · 可用权重 {readiness.availableWeightPercent.toFixed(1)}% · {readiness.signalCount} 项信号</span> : null}
       </div>
       <p className="whoop-summary">{conclusion.text}</p>
       <div className="whoop-focus-teaser">
@@ -4801,6 +4805,57 @@ function WeekReviewPanel({ snapshot, focusFeedback, focusReadFailed, onViewTrain
   );
 }
 
+// H1.8 radar with honest gaps: a null dimension draws no point and no
+// connecting segment (adjacent segments exist only between two available
+// dimensions, and the filled shape only when all five are available), its
+// axis is dashed, and its label reads 不可用 in words — never a neutral 5,
+// never colour alone. Available dimensions carry their numeric score.
+function ReadinessRadar({ radar }: { radar: Readiness["radar"] }) {
+  const centerX = 110;
+  const centerY = 102;
+  const radius = 60;
+  const pointAt = (index: number, fraction: number) => {
+    const angle = (-90 + index * 72) * (Math.PI / 180);
+    return { x: centerX + Math.cos(angle) * radius * fraction, y: centerY + Math.sin(angle) * radius * fraction };
+  };
+  const points = radar.map((dimension, index) => dimension.score === null ? null : pointAt(index, dimension.score / 10));
+  const allAvailable = points.every((point) => point !== null);
+  const ariaLabel = `五维雷达图：${radar.map((dimension) => dimension.score === null ? `${dimension.label}不可用` : `${dimension.label} ${dimension.score.toFixed(1)} 分`).join("，")}`;
+  return (
+    <svg className="readiness-radar-svg" viewBox="0 0 220 210" role="img" aria-label={ariaLabel}>
+      {[0.25, 0.5, 0.75, 1].map((fraction) => (
+        <polygon
+          key={fraction}
+          className="radar-grid"
+          points={radar.map((_, index) => { const point = pointAt(index, fraction); return `${point.x},${point.y}`; }).join(" ")}
+        />
+      ))}
+      {radar.map((dimension, index) => {
+        const end = pointAt(index, 1);
+        return <line key={dimension.key} className={dimension.score === null ? "radar-axis radar-axis-missing" : "radar-axis"} x1={centerX} y1={centerY} x2={end.x} y2={end.y} />;
+      })}
+      {allAvailable ? (
+        <polygon className="radar-fill" points={points.map((point) => point ? `${point.x},${point.y}` : "").join(" ")} />
+      ) : null}
+      {points.map((point, index) => {
+        const next = points[(index + 1) % points.length];
+        if (!point || !next) return null;
+        return <line key={`segment-${radar[index]?.key ?? index}`} className="radar-segment" x1={point.x} y1={point.y} x2={next.x} y2={next.y} />;
+      })}
+      {points.map((point, index) => point ? <circle key={`dot-${radar[index]?.key ?? index}`} className="radar-dot" cx={point.x} cy={point.y} r={3} /> : null)}
+      {radar.map((dimension, index) => {
+        const label = pointAt(index, 1.22);
+        return (
+          <text key={`label-${dimension.key}`} className="radar-label" x={label.x} y={label.y} textAnchor="middle">
+            <tspan x={label.x}>{dimension.label}</tspan>
+            <tspan x={label.x} dy={11} className={dimension.score === null ? "radar-label-missing" : undefined}>{dimension.score === null ? "不可用" : dimension.score.toFixed(1)}</tspan>
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
 function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false, open: openProp, onOpenChange }: { readiness: Readiness; behaviorImpact: BehaviorImpact; statusMode: StatusModeData; compact?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const queryClient = useQueryClient();
   const [internalOpen, setInternalOpen] = useState(!compact);
@@ -4843,7 +4898,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
     );
   }
   const scoreStyle = { "--readiness-score": (readiness.score ?? 0) * 10 } as CSSProperties;
-  const foldSummaryText = `${readiness.status} · ${readiness.score ?? "—"}/10 · 置信度${readiness.confidence}${readiness.sleepDebtHours !== null ? ` · 睡眠债 ${readiness.sleepDebtHours.toFixed(1)} 小时` : ""}`;
+  const foldSummaryText = `${readiness.status} · ${readiness.score ?? "—"}/10 · 可用权重 ${readiness.availableWeightPercent.toFixed(1)}% · 置信度${readiness.confidence}${readiness.sleepDebtHours !== null ? ` · 睡眠债 ${readiness.sleepDebtHours.toFixed(1)} 小时` : ""}`;
   return (
     <details className="readiness-panel readiness-fold" id="readiness-basis" open={foldOpen} onToggle={handleFoldToggle}>
       <summary className="readiness-fold-summary" aria-label={foldOpen ? "收起恢复详情" : "展开恢复详情"}>
@@ -4853,7 +4908,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
       {compact ? (
         <div className="readiness-compact-head">
           <p className="section-kicker">恢复详情</p>
-          <span>{readiness.status} · {readiness.score ?? "—"}/10 · 置信度{readiness.confidence}</span>
+          <span>{readiness.status} · {readiness.score ?? "—"}/10 · 可用权重 {readiness.availableWeightPercent.toFixed(1)}% · 置信度{readiness.confidence}</span>
         </div>
       ) : null}
       {compact ? null : (
@@ -4870,14 +4925,9 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
       </div>
       )}
 
-      <div className="readiness-radar" aria-label="睡眠、恢复、运动、心肺、生命体征五维雷达图">
-        <ResponsiveContainer width="100%" height="100%">
-          <RadarChart data={readiness.radar} outerRadius="68%">
-            <PolarGrid stroke="var(--grid)" />
-            <PolarAngleAxis dataKey="label" tick={{ fill: "var(--dim)", fontSize: 10 }} />
-            <Radar dataKey="score" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.2} strokeWidth={2} />
-          </RadarChart>
-        </ResponsiveContainer>
+      <p className="readiness-reference">{readiness.referenceLabel}</p>
+      <div className="readiness-radar">
+        <ReadinessRadar radar={readiness.radar} />
       </div>
 
       <form className="morning-checkin" onSubmit={(event) => { event.preventDefault(); saveFeeling.mutate(); }}>
@@ -4917,7 +4967,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
             <div className="readiness-component" key={component.key}>
               <div><span>{component.label}</span><small>原权重 {component.weight}%</small></div>
               <strong>{component.score ?? "—"}</strong>
-              <dl><div><dt>原始值</dt><dd>{component.raw}</dd></div><div><dt>滚动基线</dt><dd>{component.baseline}</dd></div><div><dt>贡献</dt><dd>{component.contribution === null ? "未纳入" : `${component.contribution > 0 ? "+" : ""}${component.contribution.toFixed(2)} z`}</dd></div></dl>
+              <dl><div><dt>测量日期/窗口</dt><dd>{component.measuredWindow}</dd></div><div><dt>原始值</dt><dd>{component.raw}</dd></div><div><dt>滚动基线</dt><dd>{component.baseline}</dd></div><div><dt>贡献</dt><dd>{component.contribution === null ? "未纳入" : `${component.contribution > 0 ? "+" : ""}${component.contribution.toFixed(2)} z`}</dd></div></dl>
               <p>{component.missingLabel ? <span className="missing-pill">{component.missingLabel}</span> : null}{component.detail}</p>
             </div>
           ))}
@@ -4925,8 +4975,11 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
       </details>
       <details className="readiness-method">
         <summary>评分方法</summary>
-        <p>总分 = 5 + 2.0 × 加权平均 z，钳制到 0–10。HRV 32.5%（先取 ln）、静息心率 25%、昨晚睡眠 10%、7 天睡眠银行 10%、训练负荷 15%、呼吸频率 5%；呼吸只在升高时扣分。每项至少有 8 个历史读数才纳入；缺项权重按可用信号重新归一化。睡眠按时长 50 / 就寝规律 30 / 中断 20 评分。</p>
-        <p>HRV 被压制且静息心率升高，或睡眠债超过 3 小时，都会直接降一档。腕温不纳入。分数看趋势不看单日；静息心率是跨设备最准的指标。这只是健康参考，不做诊断，身体不适请及时看医生。</p>
+        <p>总分 = 5 + 2.0 × 加权平均 z，钳制到 0–10。HRV 32.5%（先取 ln）、静息心率 25%、昨晚睡眠 10%、7 天睡眠银行 10%、训练负荷 15%、呼吸频率 5%（合计 97.5，可用权重百分比按此合计计算）；呼吸只在升高时扣分。缺项权重按可用信号重新归一化。睡眠按时长 50 / 就寝规律 30 / 中断 20 评分。</p>
+        <p>基线：被评分记录之前最多 28 个日历日的滚动窗（日指标以被评分完整日之前计，睡眠以今晨之前计，当天/当晚绝不进入自己的基线），每项至少 14 个有效日/晚才成立；中心取中位数，尺度取 1.4826 × MAD（极端值不能把尺度放大到掩盖异常），零 MAD 时用固定下限，z 钳制到 ±2.5。状态期日期不进入基线。7 天睡眠银行是真实近 7 晚累计，按排除当晚后的个人需求判定，窗口见组件详情。</p>
+        <p>确定等级门槛：至少两项信号、可用权重至少 60%、HRV/静息心率至少一项有效；低于门槛只显示「数据不足」和缺什么。本次可用权重 {readiness.availableWeightPercent.toFixed(1)}%，实际可用信号：{readiness.components.filter((component) => component.score !== null).map((component) => component.label).join("、") || "无"}。{readiness.gateFailures.length ? `未满足：${readiness.gateFailures.join("；")}。` : "门槛已满足。"}</p>
+        <p>修正规则：HRV 被压制且静息心率升高，或睡眠债超过 3 小时，都会直接降一档；今晨无睡眠 session 时睡眠组件缺失、置信度封顶非高、最终不给「全力以赴」；主观晨检只能保守下调。腕温不纳入；今晨参考的平均心率不是静息心率，不进入评分。HRV、静息心率、呼吸频率是上一完整日的测量，日期见组件详情。</p>
+        <p>置信度{readiness.confidence}的依据：{readiness.confidenceBasis}。分数看趋势不看单日。这只是健康参考，不做诊断，身体不适请及时看医生。</p>
       </details>
     </details>
   );
@@ -5230,7 +5283,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
         <Kpi label="步数" value={numberLabel(snapshot.steps.value)} detail={snapshot.steps.baseline === null ? `基线数据不足 · ${snapshot.steps.distanceKm?.toFixed(2) ?? "—"} km` : `基线约 ${numberLabel(snapshot.steps.baseline)} · ${snapshot.steps.distanceKm?.toFixed(2) ?? "—"} km`} status={stepStatus} />
         <Kpi label="静息心率" value={numberLabel(snapshot.restingHr.value, 1)} unit="bpm" detail={`基线约 ${snapshot.restingHr.baseline} · 常见 ${snapshot.restingHr.usualMin}–${snapshot.restingHr.usualMax}`} status={snapshot.restingHr.status} />
         <Kpi label="HRV" value={numberLabel(snapshot.hrv.value, 1)} unit="ms" detail={`基线约 ${snapshot.hrv.baseline} · 常见 ${snapshot.hrv.usualMin}–${snapshot.hrv.usualMax}`} status={snapshot.hrv.status} />
-        <Kpi label="睡眠" value={sleepHours.toFixed(1)} unit="h" detail={`时长 ${sleepHours.toFixed(1)} 小时`} status={snapshot.sleep.status} anchorLabel="查看昨晚睡眠" anchorTargetId="sleep-records" />
+        <Kpi label="睡眠" value={sleepHours.toFixed(1)} unit="h" detail={`时长 ${sleepHours.toFixed(1)} 小时`} status={snapshot.sleep.status} anchorLabel="查看睡眠记录" anchorTargetId="sleep-records" />
         {snapshot.morningReference ? (
           <div className="morning-strip kpi-morning-row" aria-label="今晨参考">
             <div><span>今晨参考 · {dateLabel(snapshot.morningReference.date)}</span><strong>HRV {numberLabel(snapshot.morningReference.hrvMs, 1)} ms</strong></div>
@@ -5249,7 +5302,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
         <span>数据状态 · {dataStatus ? dataStatus.overallLabel : "暂无数据状态"}</span>
         <button type="button" className="sync-button" aria-label="查看数据状态" onClick={onGoToDataStatus}>查看数据状态</button>
       </section>
-      <SleepPanel sleep={snapshot.sleep} />
+      <SleepPanel sleep={snapshot.sleep} sessionDate={snapshot.sleepSessionDate ?? null} readinessDate={snapshot.morningReference?.date ?? shiftDateStr(snapshot.dataDate, 1)} />
       <section className="workout-block" aria-label="运动记录">
         <div className="workout-line"><div><span>近7天运动</span><strong>{snapshot.workouts.count7d} 次</strong></div><p>{snapshot.workouts.note}</p>{swimSummary.count > 0 ? <p className="workout-swim-line">{swimSummary.label}</p> : null}<p className="workout-swim-line">近30天游泳 {swimCount30d} 次</p></div>
         <details className="workout-recent-fold">
@@ -5614,7 +5667,7 @@ function MonthReviewPanel({ monthReview }: { monthReview: MonthReview }) {
                   : "数据不足，暂不判断偏移。"}</p>
             ) : null}
             {metric.missingDates.length ? (
-              <p>缺失日期（不按 0 计）：{metric.missingDates.map((date) => dateLabel(date)).join("、")}。{metric.key === "sleep" ? "睡眠历史仅保留近 14 晚，更早的夜晚不在快照内，按缺失处理。" : ""}</p>
+              <p>缺失日期（不按 0 计）：{metric.missingDates.map((date) => dateLabel(date)).join("、")}。{metric.key === "sleep" ? "睡眠历史仅保留近 35 晚，更早的夜晚不在快照内，按缺失处理。" : ""}</p>
             ) : null}
           </div>
         ))}

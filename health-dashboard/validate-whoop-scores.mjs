@@ -64,7 +64,9 @@ check('source: 0-21 strain formula and band labels are the TRIMP-era wording (�
   clientSrc.includes('轻负荷') && clientSrc.includes('中等负荷') && clientSrc.includes('高负荷') && clientSrc.includes('全力以赴')
   && clientSrc.includes('/ 21'));
 
-const FN_NAMES = ['numberLabel', 'actualSleepHours', 'percentBand', 'hasSleepSession', 'sleepScore', 'strainScore', 'dateLabel'];
+// H1.3: sleepScore now derives the readiness date via shiftDateStr to
+// tell tonight's session from a fallback earlier night.
+const FN_NAMES = ['numberLabel', 'actualSleepHours', 'percentBand', 'hasSleepSession', 'sleepScore', 'strainScore', 'dateLabel', 'shiftDateStr'];
 function buildFns(src) {
   const code = FN_NAMES.map((n) => extractFunction(src, n)).join('\n');
   return new Function(`${stripTypeScriptTypes(code)}\nreturn { hasSleepSession, sleepScore, strainScore };`)();
@@ -85,6 +87,9 @@ const sleepMissing = {
 function snapshot(over = {}) {
   return {
     dataDate: '2026-10-14',
+    // H1.3: the main sleep session ended the readiness morning
+    // (dataDate + 1); a fallback earlier night would carry its real date.
+    sleepSessionDate: '2026-10-15',
     sleep: sleepPresent,
     historySleeps: [],
     historyDaily: [{ date: '2026-10-14', exerciseMinutes: 60, activeKcal: 300, restingHr: 60, hrMax: 190 }],
@@ -113,10 +118,10 @@ function readiness(over = {}) {
     hasSleepSession(snapshot({ sleep: sleepMissing })) === false && hasSleepSession(snapshot()) === true);
 }
 {
-  // Sleep session exists but both sleep components are null while the
-  // radar still carries the server default 5 -> must not show 50.
-  const r = sleepScore(snapshot(), readiness());
-  check('sleep present, both components null, radar 5: 数据不足 not 50, detail notes 睡眠信号不足',
+  // Sleep session exists but both sleep components are null; H1.8 the
+  // server radar dimension is null (no neutral 5) -> must not show 50.
+  const r = sleepScore(snapshot(), readiness({ radar: [{ key: 'sleep', score: null }] }));
+  check('sleep present, both components null, radar null: 数据不足 not 50, detail notes 睡眠信号不足',
     r.pct === null && r.bandLabel === '数据不足' && r.detail.includes('睡眠信号不足'));
 }
 {

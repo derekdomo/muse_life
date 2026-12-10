@@ -291,17 +291,17 @@ check('source: sleep dedupe reuses selectMainSleep, no second main-sleep caliber
   const out = F.normalizeSleepSnapshot(snap({
     historyDaily: Array.from({ length: 40 }, (_, i) => daily(shift(DATA, i - 39))),
     trends: Array.from({ length: 10 }, (_, i) => trend(shift(DATA, i - 9))),
-    historySleeps: Array.from({ length: 20 }, (_, i) => sleep(shift(TODAY, i - 19))),
+    historySleeps: Array.from({ length: 40 }, (_, i) => sleep(shift(TODAY, i - 39))),
     historyWorkouts: Array.from({ length: 110 }, (_, i) => workout(`w-${String(i).padStart(3, '0')}`, DATA)),
     strengthTraining: strength({
       workouts: Array.from({ length: 25 }, (_, i) => strengthWorkout(`s-${String(i).padStart(2, '0')}`, shift(DATA, i - 24))),
       weeklyTrend: Array.from({ length: 10 }, (_, i) => ({ weekStart: shift('2031-03-17', (i - 9) * 7), sessions: 1, volume: 100 })),
     }),
   }));
-  check('H0.6 caps: historyDaily 35 latest, trends 7 latest, historySleeps 14 latest',
+  check('H0.6 caps: historyDaily 35 latest, trends 7 latest, historySleeps 35 latest (H1.7 revised the cap value 14 -> 35; ordering/main-sleep/dedupe unchanged)',
     out.historyDaily.length === 35 && out.historyDaily[0].date === shift(DATA, -34) && out.historyDaily[34].date === DATA
     && out.trends.length === 7 && out.trends[0].date === shift(DATA, -6)
-    && out.historySleeps.length === 14 && out.historySleeps[0].date === shift(TODAY, -13) && out.historySleeps[13].date === TODAY);
+    && out.historySleeps.length === 35 && out.historySleeps[0].date === shift(TODAY, -34) && out.historySleeps[34].date === TODAY);
   check('H0.6 caps: historyWorkouts 100 latest, strength workouts 20 latest, weeklyTrend 8 latest',
     out.historyWorkouts.length === 100 && out.historyWorkouts[0].id === 'w-010' && out.historyWorkouts[99].id === 'w-109'
     && out.strengthTraining.workouts.length === 20 && out.strengthTraining.workouts[0].id === 's-05'

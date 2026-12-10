@@ -52,8 +52,8 @@ check('source: all three getDashboard return paths carry monthReview (forbidden 
 check('source: server feeds the module main sleeps only (CWEB-SLEEP-001 selection) and H4.4 status dates',
   serverSrc.includes('const main = selectMainSleep(rows);')
   && serverSrc.includes('statusDates: statusDatesInWindow(statusPeriods, shiftDate(readinessDate, -75), readinessDate)'));
-check('source: readiness formula untouched (baseline selection caliber intact)',
-  serverSrc.includes('const historyBeforeDate = excludeStatusDates(snapshot.historyDaily.filter((row) => row.date < snapshot.dataDate).slice(-14), statusPeriods);'));
+check('source: readiness baseline is the H1.7 28-day status-excluding window (month review does not rewrite it)',
+  serverSrc.includes('snapshot.historyDaily.filter((row) => row.date >= shiftDate(snapshot.dataDate, -READINESS_BASELINE_WINDOW_DAYS) && row.date < snapshot.dataDate)'));
 check('source: client renders the month-review panel with the no-trend-verdict disclaimer and the public caliber',
   clientSrc.includes('月度回顾与长期基线漂移') && clientSrc.includes('不下「上升／变好」一类趋势结论') && clientSrc.includes('基线口径与覆盖说明'));
 check('source: client never computes a month review itself',

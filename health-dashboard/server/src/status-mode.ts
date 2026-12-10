@@ -171,7 +171,7 @@ export interface SuppressibleReadiness {
   adjustments: string[];
   signalCount: number;
   components: Array<{ score: number | null; zScore: number | null; contribution: number | null; detail: string; [key: string]: unknown }>;
-  radar: Array<{ score: number; [key: string]: unknown }>;
+  radar: Array<{ score: number | null; [key: string]: unknown }>;
 }
 
 // Suppress one computed readiness to its status note when its date
@@ -179,8 +179,9 @@ export interface SuppressibleReadiness {
 // null, the status becomes 状态期 (never a training grade), the
 // summary becomes the status note, and every component score is
 // nulled so no surface can resurrect a grade from the parts. The
-// radar falls back to the neutral 5 the readiness code itself uses
-// for "no signal". Outside a period the object is returned AS IS —
+// radar dimensions are nulled too (H1.8: a missing or suppressed
+// dimension is a gap, never a neutral 5). Outside a period the object
+// is returned AS IS —
 // the identical reference, so non-status days are provably untouched.
 export function suppressReadinessForStatus<T extends SuppressibleReadiness>(readiness: T, periods: readonly StatusPeriod[]): T {
   const period = statusPeriodForDate(periods, readiness.date);
@@ -200,7 +201,7 @@ export function suppressReadinessForStatus<T extends SuppressibleReadiness>(read
       contribution: null,
       detail: "状态期不评估",
     })),
-    radar: readiness.radar.map((dimension) => ({ ...dimension, score: 5 })),
+    radar: readiness.radar.map((dimension) => ({ ...dimension, score: null })),
   };
 }
 

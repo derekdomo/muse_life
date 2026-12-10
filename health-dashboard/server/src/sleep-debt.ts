@@ -19,9 +19,10 @@
 //   counted and listed, contributes nothing to the debt sum, is never
 //   filled with 0 hours, and is never backfilled with an older date's
 //   session. Dates after asOf never enter any computation.
-// - Personal baseline: the EXISTING long-term sleep-need caliber —
-//   the same one readiness uses (`stats()` over the most recent 14
-//   recorded nights on or before asOf): the plain mean of actual
+// - Personal baseline: this panel's EXISTING long-term sleep-need
+//   caliber (H1.7 moved the READINESS baseline to a 28-day median/MAD
+//   window; this H4.3 caliber is deliberately unchanged): the plain
+//   mean of actual
 //   sleep over the most recent ≤14 recorded nights, available only
 //   when at least SLEEP_DEBT_BASELINE_MIN_NIGHTS (8) nights exist.
 //   Fewer than 8 → baseline null and no debt/need numbers at all.

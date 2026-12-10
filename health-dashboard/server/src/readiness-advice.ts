@@ -156,7 +156,7 @@ export function buildReadinessAdvice(input: ReadinessAdviceInput | null | undefi
 
   const scored = input.components.filter((component) => component.score !== null);
   if (tier === "insufficient") {
-    reasons.push(`可用信号 ${input.signalCount} 项，未达到产生准备度分数所需的至少两项具备历史读数的信号`);
+    reasons.push(`可用信号 ${input.signalCount} 项，未达到确定等级门槛（至少两项信号、可用权重至少 60%，且 HRV/静息心率至少一项有效）`);
     for (const missing of missingSignals) {
       reasons.push(`缺失信号：${missing}`);
     }

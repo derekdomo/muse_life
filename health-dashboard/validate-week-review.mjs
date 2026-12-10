@@ -156,7 +156,7 @@ const fixture1 = {
     sleep.reviewValue === 6.5 && sleep.comparisonValue === 7.5 && sleep.baselineValue === 7.5);
   check('metrics: sleep coverage is honest about the 14-night cap (baseline n=7 of 28, note names the cap)',
     sleep.reviewN === 7 && sleep.baselineN === 7 && sleep.baselineSufficient === true
-    && sleep.baselineNote !== null && sleep.baselineNote.includes('仅保留近 14 晚') && sleep.baselineNote.includes('可用 7 晚'));
+    && sleep.baselineNote !== null && sleep.baselineNote.includes('仅保留近 35 晚') && sleep.baselineNote.includes('可用 7 晚'));
   check('metrics: sleep diff vs comparison carries symbol and wording, not color alone',
     sleep.diff === -1 && sleep.diffSymbol === '▼' && sleep.diffText === '减少 1.0 小时');
   check('insight: exactly one insight, for sleep, against the comparison window',
