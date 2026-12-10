@@ -53,3 +53,30 @@
 .tnum {
   font-variant-numeric: tabular-nums;
 }
+
+/* L2.2: keyboard focus is always visible, on every interactive
+   element. Inputs/selects carry Tailwind's outline-none plus a
+   border-color change — color alone, which fails the color-weak
+   rule — so this unlayered element+:focus-visible rule (specificity
+   0,1,1, above the single utility class) restores a real 2px ring
+   with a gap, readable on the dark background and around accent
+   buttons alike. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Segmented controls clip their children (overflow-hidden), which
+   would cut an outset ring off at the container edge — draw that
+   ring inset instead so it stays fully visible. */
+[role="group"] > button:focus-visible {
+  outline-offset: -3px;
+}

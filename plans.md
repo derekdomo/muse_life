@@ -204,7 +204,7 @@
 ### L2 — 数据可信度与可访问性（P1）
 
 - [ ] `L2.1` 结论旁能查看来源、公式/假设和缺失项；推断值与原始值使用不同标签。
-- [ ] `L2.2` 重要状态不只靠颜色表达；键盘焦点可见，dialog 打开后聚焦并限制在 dialog 内，关闭后回到触发按钮。（实现方交付登记 2026-12-10 09:55 轮：space-2 + space-6 切片已上线并回灌——space-6 动作要领 dialog 初始聚焦、Tab/Shift+Tab 实时焦点陷阱、Escape/关闭/backdrop 后恢复触发按钮，焦点环覆盖链接与 dialog 容器，选中控件补非颜色线索；space-2 无 dialog，补全局 focus-visible、rate-input 容器焦点环及选中 chip/决策下划线。见 changes.md 同日条目；其余 app 尚未以本条全量审计，本条不整项勾选。仅实现方交付，PM 结论以评审为准。）
+- [ ] `L2.2` 重要状态不只靠颜色表达；键盘焦点可见，dialog 打开后聚焦并限制在 dialog 内，关闭后回到触发按钮。（实现方交付登记 2026-12-10 09:55 轮：space-2 + space-6 切片已上线并回灌——space-6 动作要领 dialog 初始聚焦、Tab/Shift+Tab 实时焦点陷阱、Escape/关闭/backdrop 后恢复触发按钮，焦点环覆盖链接与 dialog 容器，选中控件补非颜色线索；space-2 无 dialog，补全局 focus-visible、rate-input 容器焦点环及选中 chip/决策下划线。见 changes.md 同日条目；其余 app 尚未以本条全量审计，本条不整项勾选。仅实现方交付，PM 结论以评审为准。）（实现方交付登记 2026-12-10 10:55 轮：space-4 + space-10 + space-12 切片已上线并回灌——三款均无 dialog/modal，未新造；补全局 focus-visible 焦点环、选中态下划线/内嵌环、警告 ⚠ 符号等非颜色线索，验证器分别 35/35、27/27、35/35。见 changes.md 同日条目；space-3/13/14/15 尚未以本条全量审计，本条不整项勾选。仅实现方交付，PM 结论以评审为准。）
 - [ ] `L2.3` 所有 mutation 都展示 `saving / saved / error`，失败后保留用户输入并可重试。
 - [ ] `L2.4` 空态、加载、无权限、部分数据、错误和 stale 都有独立设计，不复用模糊的通用提示。
 

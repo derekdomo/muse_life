@@ -6535,6 +6535,8 @@ function RewardsPanel() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  const [newNameError, setNewNameError] = useState<string | null>(null);
+  const [editNameError, setEditNameError] = useState<string | null>(null);
   const [stage, setStage] = useState<{ kind: "list" } | { kind: "preview"; draft: RedeemDraft } | { kind: "unconfirmed"; draft: RedeemDraft; lookupNote: string | null }>({ kind: "list" });
   const [lastReceipt, setLastReceipt] = useState<RewardReceipt | null>(null);
   const [receiptNote, setReceiptNote] = useState<string | null>(null);
@@ -6807,14 +6809,14 @@ function RewardsPanel() {
 
   const submitNew = () => {
     const price = Number(newPrice);
-    if (!newName.trim()) { setNote("先给奖励起个名字。"); return; }
+    if (!newName.trim()) { setNewNameError("先给奖励起个名字。"); return; }
     if (!Number.isInteger(price) || price < 1) { setNote("价格需要是正整数金币。"); return; }
     saveReward.mutate({ id: null, name: newName.trim(), price });
   };
 
   const submitEdit = (reward: RewardItem) => {
     const price = Number(editPrice);
-    if (!editName.trim()) { setNote("奖励名称不能为空。"); return; }
+    if (!editName.trim()) { setEditNameError("奖励名称不能为空。"); return; }
     if (!Number.isInteger(price) || price < 1) { setNote("价格需要是正整数金币。"); return; }
     saveReward.mutate({ id: reward.id, name: editName.trim(), price });
   };
@@ -6916,11 +6918,11 @@ function RewardsPanel() {
                     <div className="game-item" key={reward.id}>
                       {editing ? (
                         <div className="reward-edit">
-                          <label>奖励名称<input aria-label={`编辑奖励名称（当前 ${reward.name}）`} {...FIELDS.saveReward.name} type="text" value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
+                          <label>奖励名称<input aria-label={`编辑奖励名称（当前 ${reward.name}）`} {...FIELDS.saveReward.name} type="text" value={editName} onChange={(event) => { setEditName(event.target.value); setEditNameError(null); }} />{editNameError ? <span role="alert">{editNameError}</span> : null}</label>
                           <label>所需金币<input aria-label={`编辑奖励所需金币（当前 ${reward.price}）`} {...FIELDS.saveReward.price} inputMode="numeric" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} /></label>
                           <div className="reward-actions">
                             <button type="button" className="game-btn" aria-label={`保存奖励 ${reward.name} 的修改`} disabled={saveReward.isPending} onClick={() => submitEdit(reward)}>保存</button>
-                            <button type="button" className="game-btn game-btn-ghost" aria-label="取消编辑奖励" disabled={saveReward.isPending} onClick={() => setEditingId(null)}>取消</button>
+                            <button type="button" className="game-btn game-btn-ghost" aria-label="取消编辑奖励" disabled={saveReward.isPending} onClick={() => { setEditingId(null); setEditNameError(null); }}>取消</button>
                           </div>
                         </div>
                       ) : (
@@ -6940,7 +6942,7 @@ function RewardsPanel() {
                             {reward.id !== data.goalRewardId ? (
                               <button type="button" className="game-btn game-btn-ghost" data-goal-pick="true" aria-label={`把 ${reward.name} 设为下一奖励`} disabled={setGoal.isPending} onClick={() => setGoal.mutate(reward.id)}>设为下一奖励</button>
                             ) : null}
-                            <button type="button" className="game-btn game-btn-ghost" aria-label={`编辑奖励 ${reward.name}`} onClick={() => { setEditingId(reward.id); setEditName(reward.name); setEditPrice(String(reward.price)); }}>编辑</button>
+                            <button type="button" className="game-btn game-btn-ghost" aria-label={`编辑奖励 ${reward.name}`} onClick={() => { setEditingId(reward.id); setEditName(reward.name); setEditPrice(String(reward.price)); setEditNameError(null); }}>编辑</button>
                           </div>
                         </>
                       )}
@@ -6951,7 +6953,7 @@ function RewardsPanel() {
                 )}
               </div>
               <form className="reward-form" onSubmit={(event) => { event.preventDefault(); submitNew(); }}>
-                <label>新奖励名称<input aria-label="新奖励名称" {...FIELDS.saveReward.name} type="text" placeholder="例如：一顿大餐" value={newName} onChange={(event) => setNewName(event.target.value)} /></label>
+                <label>新奖励名称<input aria-label="新奖励名称" {...FIELDS.saveReward.name} type="text" placeholder="例如：一顿大餐" value={newName} onChange={(event) => { setNewName(event.target.value); setNewNameError(null); }} />{newNameError ? <span role="alert">{newNameError}</span> : null}</label>
                 <label>所需金币<input aria-label="新奖励所需金币" {...FIELDS.saveReward.price} inputMode="numeric" placeholder="例如：500" value={newPrice} onChange={(event) => setNewPrice(event.target.value)} /></label>
                 <button type="submit" className="game-btn" aria-label="添加奖励" disabled={saveReward.isPending}>添加奖励</button>
               </form>

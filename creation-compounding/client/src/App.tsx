@@ -987,7 +987,7 @@ export function App() {
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                className={`flex-1 rounded-lg px-3 py-2 text-sm ${tab === t.key ? "bg-[var(--surface-2)] font-semibold" : "text-[var(--dim)]"}`}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm ${tab === t.key ? "bg-[var(--surface-2)] font-semibold underline decoration-2 underline-offset-4" : "text-[var(--dim)]"}`}
               >
                 {t.label}
                 {t.key === "week" && data && data.totals.thisWeekCount > 0
@@ -1004,7 +1004,7 @@ export function App() {
             className="mt-3 rounded-[var(--radius)] border border-[var(--accent-2)] bg-[var(--surface)] p-4"
           >
             <h2 className="font-display text-base font-bold">
-              重复记录对账 · {data.reconciliation.length} 组
+              ⚠ 重复记录对账 · {data.reconciliation.length} 组
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
               下面是早期写入留下的重复记录：已全部原样保留，没有自动删除或合并，目前仍计入总数。

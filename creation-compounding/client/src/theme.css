@@ -54,3 +54,31 @@
 .tnum {
   font-variant-numeric: tabular-nums;
 }
+
+/* L2.2: visible keyboard focus on every interactive element. Unlayered
+   on purpose so it wins over Tailwind's layered utilities — in particular
+   the `outline-none` on inputs/selects, whose focus state was previously
+   only a 1px border color change. The 2px offset keeps the ring visible
+   against the dark page even on accent-filled buttons. Text inputs match
+   :focus-visible on pointer focus too, so they always show the ring. */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* L2.2: every inline failure/validation message carries a symbol as well
+   as its wording, so the warning state never rides on the orange text
+   color alone (色弱合规). Success messages already carry ✓ in markup. */
+[role="alert"]::before {
+  content: "⚠ ";
+}
+
+button:disabled {
+  cursor: not-allowed;
+}

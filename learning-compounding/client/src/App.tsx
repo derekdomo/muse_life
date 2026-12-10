@@ -174,15 +174,18 @@ function Sparkline({ series }: { series: SeriesPoint[] }) {
   const path = (get: (p: SeriesPoint) => number) =>
     series.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(get(p)).toFixed(1)}`).join(" ");
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      className="w-full max-w-[132px]"
-      role="img"
-      aria-label="该技能的积累曲线（累计输入与累计转化）"
-    >
-      <path d={path((p) => p.inputs)} fill="none" stroke="var(--accent)" strokeWidth="2" />
-      <path d={path((p) => p.converted)} fill="none" stroke="var(--accent-2)" strokeWidth="2" strokeDasharray="4 3" />
-    </svg>
+    <div className="shrink-0">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full max-w-[132px]"
+        role="img"
+        aria-label="该技能的积累曲线（累计输入与累计转化）"
+      >
+        <path d={path((p) => p.inputs)} fill="none" stroke="var(--accent)" strokeWidth="2" />
+        <path d={path((p) => p.converted)} fill="none" stroke="var(--accent-2)" strokeWidth="2" strokeDasharray="4 3" />
+      </svg>
+      <p className="mt-0.5 text-right text-xs text-[var(--faint)]">实线输入 · 虚线转化</p>
+    </div>
   );
 }
 
@@ -318,7 +321,7 @@ function QuickAdd({ data }: { data: Dashboard }) {
           <input {...FIELDS.recordLearningInput.minutes} id="qa-minutes" aria-label="时长（分钟）" type="number" inputMode="numeric" className={inputCls} placeholder="留空 = 未知" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
         </div>
       </div>
-      {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
+      {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">⚠ {error}</p> : null}
       <button
         type="submit"
         disabled={add.isPending}
@@ -605,7 +608,7 @@ function ActionCard({ data }: { data: Dashboard }) {
               </div>
             </div>
           )}
-          {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
+          {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">⚠ {error}</p> : null}
         </div>
       ) : (
         <div className="mt-4 border-t border-[var(--border)] pt-3">
@@ -659,7 +662,7 @@ function CohortView({ data }: { data: Dashboard }) {
               type="button"
               aria-pressed={win === key}
               onClick={() => setWin(key)}
-              className={`px-3 py-1.5 text-sm ${win === key ? "bg-[var(--surface-2)] font-semibold text-[var(--text)]" : "text-[var(--dim)]"}`}
+              className={`px-3 py-1.5 text-sm ${win === key ? "bg-[var(--surface-2)] font-semibold text-[var(--text)] underline decoration-2 underline-offset-4" : "text-[var(--dim)]"}`}
             >
               {label}
             </button>
@@ -830,7 +833,7 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
           取消
         </button>
       </div>
-      {failed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败，请重试。</p> : null}
+      {failed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">⚠ 保存失败，请重试。</p> : null}
     </div>
   );
 }
@@ -987,7 +990,7 @@ function Ledger({ data }: { data: Dashboard }) {
               type="button"
               aria-pressed={status === key}
               onClick={() => setStatus(key)}
-              className={`px-3 py-2 text-sm ${status === key ? "bg-[var(--surface-2)] font-semibold text-[var(--text)]" : "text-[var(--dim)]"}`}
+              className={`px-3 py-2 text-sm ${status === key ? "bg-[var(--surface-2)] font-semibold text-[var(--text)] underline decoration-2 underline-offset-4" : "text-[var(--dim)]"}`}
             >
               {label}
             </button>
@@ -1111,7 +1114,7 @@ function SkillManager({ data }: { data: Dashboard }) {
         >
           ＋ 添加技能
         </button>
-        {skillError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">{skillError}</p> : null}
+        {skillError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">⚠ {skillError}</p> : null}
       </form>
 
       <div className="mt-4 space-y-3">
@@ -1244,7 +1247,7 @@ export function App() {
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                className={`flex-1 rounded-lg px-3 py-2 text-sm ${tab === t.key ? "bg-[var(--surface-2)] font-semibold" : "text-[var(--dim)]"}`}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm ${tab === t.key ? "bg-[var(--surface-2)] font-semibold underline decoration-2 underline-offset-4" : "text-[var(--dim)]"}`}
               >
                 {t.label}
                 {t.key === "ledger" && data && data.totals.unconvertedCount > 0
@@ -1259,7 +1262,7 @@ export function App() {
           <p className="py-16 text-center text-sm text-[var(--dim)]">加载中…</p>
         ) : dashboard.isError || !data ? (
           <div className="py-16 text-center">
-            <p className="text-sm text-[var(--dim)]">加载失败。</p>
+            <p className="text-sm text-[var(--dim)]">⚠ 加载失败。</p>
             <button
               type="button"
               onClick={() => void dashboard.refetch()}
