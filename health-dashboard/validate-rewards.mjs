@@ -310,7 +310,7 @@ async function buildHarness() {
   ];
   const fnNames = [
     'isOwner', 'laTodayString', 'shiftDate', 'clamp', 'round', 'totalSleepHours', 'timeInBedHours',
-    'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'fieldCoverageStatus', 'fieldCoverageGated', 'normalizeStoredSnapshot', 'normalizeStoredStrength',
+    'normalizeStrengthSeries', 'normalizeHistorySeries', 'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'fieldCoverageStatus', 'fieldCoverageGated', 'normalizeStoredSnapshot', 'normalizeStoredStrength',
     'loadHealthSnapshot', 'loadStrengthSnapshot', 'effectiveStrength',
     'defaultGameProfile', 'parseGameProfile', 'loadGameStateRow', 'saveGameProfile',
     'allocatedPoints', 'unspentPoints', 'attrBonusPct', 'equippedDefs', 'equipBonusPct', 'boostedXp',

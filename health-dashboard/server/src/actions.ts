@@ -450,9 +450,17 @@ function signed(value: number, digits = 1): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
 
+// H0.5 actual sleep: when core, deep, and REM are ALL present the
+// actual sleep is strictly their sum — a sum of 0 stays 0 and never
+// falls back to the upstream total, and awake time is never part of
+// it. When any stage is missing the missing stage is NOT treated as 0
+// (a partial sum must never pose as actual sleep); the upstream
+// totalHours is kept as-is, which is the single documented fallback
+// for incomplete stages (see DATA-PLAN H0.3/H0.5/H0.6).
 function totalSleepHours(stages: { coreHours?: number | null; deepHours?: number | null; remHours?: number | null }, fallback: number): number {
-  const stageTotal = (stages.coreHours ?? 0) + (stages.deepHours ?? 0) + (stages.remHours ?? 0);
-  return stageTotal > 0 ? stageTotal : fallback;
+  const { coreHours, deepHours, remHours } = stages;
+  if (coreHours != null && deepHours != null && remHours != null) return coreHours + deepHours + remHours;
+  return fallback;
 }
 
 function timeInBedHours(start: string, end: string): number | null {
@@ -471,11 +479,124 @@ function timeInBedHours(start: string, end: string): number | null {
   return elapsedMinutes > 0 ? elapsedMinutes / 60 : null;
 }
 
+// H0.6 strength series shape, shared by the embedded strengthTraining
+// branch and the standalone strength snapshot (save and read alike):
+// workouts ascending by (date, id), deduplicated by id (the last row
+// carrying an id wins; several sessions on one day are legitimate and
+// stay), capped at the latest 20; weeklyTrend ascending by weekStart,
+// deduplicated by weekStart (last row wins), capped at the latest 8.
+// No date filtering here — a session trained today is a real record,
+// not a partial-day health value.
+function normalizeStrengthSeries(strength: StrengthTraining): StrengthTraining {
+  const workoutById = new Map<string, StrengthTraining["workouts"][number]>();
+  for (const workout of strength.workouts) workoutById.set(workout.id, workout);
+  const workouts = [...workoutById.values()]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+    .slice(-20);
+  const weekByStart = new Map<string, StrengthTraining["weeklyTrend"][number]>();
+  for (const week of strength.weeklyTrend) weekByStart.set(week.weekStart, week);
+  const weeklyTrend = [...weekByStart.values()]
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+    .slice(-8);
+  return { ...strength, workouts, weeklyTrend };
+}
+
+// H0.3 completed-day separation + H0.6 history series shape, enforced
+// server-side on BOTH save and read (normalizeSleepSnapshot below is
+// the one shared path), so a producer that violates the sync prompt
+// can never land a partial or future row in a completed-day series:
+// historyDaily, trends, and historyWorkouts keep only rows dated on or
+// before dataDate (the latest completed day); historySleeps keeps rows
+// dated on or before the readiness date, because the main sleep that
+// ended this morning is legitimate. morningReference itself is never
+// touched — the current morning stays its own separate column, and no
+// partial value is kept in a completed-day series for the daily-task
+// step card either (that card honestly shows 未同步 until the day
+// completes). Every series is then sorted ascending, deduplicated
+// deterministically, and capped at its latest rows: historyDaily by
+// date (last row of a day wins, 35), historySleeps by date keeping
+// only the main sleep per wake-up date via the existing
+// selectMainSleep caliber (longest time in bed, ties to the earlier
+// start; a date whose rows all carry unparseable clock times keeps
+// its last row rather than vanishing, 14), historyWorkouts by
+// (date, id) deduplicated by id (last wins, same-day sessions stay,
+// 100), trends by date (last wins, 7). Trends left empty by the
+// completed-day filter are rebuilt from the last 7 completed
+// historyDaily rows; with no completed daily row either, one all-null
+// point dated dataDate keeps the absence honest and the read-back
+// schema's min(1) intact. The request/read schemas already cap these
+// arrays at the same bounds; normalization re-asserts them so the
+// stored shape holds regardless of how a snapshot arrived.
+function normalizeHistorySeries(snapshot: Snapshot): Snapshot {
+  const readinessDate = snapshot.morningReference?.date ?? shiftDate(snapshot.dataDate, 1);
+
+  const dailyByDate = new Map<string, Snapshot["historyDaily"][number]>();
+  for (const row of snapshot.historyDaily) {
+    if (row.date <= snapshot.dataDate) dailyByDate.set(row.date, row);
+  }
+  const historyDaily = [...dailyByDate.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-35);
+
+  const trendByDate = new Map<string, Snapshot["trends"][number]>();
+  for (const row of snapshot.trends) {
+    if (row.date <= snapshot.dataDate) trendByDate.set(row.date, row);
+  }
+  const boundedTrends = [...trendByDate.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-7);
+  const rebuiltTrends = historyDaily.slice(-7).map((row) => ({
+    date: row.date, stepCount: row.steps, restingHrBpm: row.restingHr, hrvMs: row.hrvMs,
+  }));
+  const trends = boundedTrends.length > 0
+    ? boundedTrends
+    : rebuiltTrends.length > 0
+      ? rebuiltTrends
+      : [{ date: snapshot.dataDate, stepCount: null, restingHrBpm: null, hrvMs: null }];
+
+  const workoutById = new Map<string, Snapshot["historyWorkouts"][number]>();
+  for (const workout of snapshot.historyWorkouts) {
+    if (workout.date <= snapshot.dataDate) workoutById.set(workout.id, workout);
+  }
+  const historyWorkouts = [...workoutById.values()]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+    .slice(-100);
+
+  const sleepsByDate = new Map<string, Snapshot["historySleeps"]>();
+  for (const row of snapshot.historySleeps) {
+    if (row.date > readinessDate) continue;
+    const rows = sleepsByDate.get(row.date);
+    if (rows) rows.push(row);
+    else sleepsByDate.set(row.date, [row]);
+  }
+  const historySleeps = [...sleepsByDate.values()]
+    .flatMap((rows) => {
+      const main = selectMainSleep(rows) ?? rows.at(-1);
+      return main ? [main] : [];
+    })
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-14);
+
+  return {
+    ...snapshot,
+    trends,
+    historyDaily,
+    historyWorkouts,
+    historySleeps,
+    strengthTraining: normalizeStrengthSeries(snapshot.strengthTraining),
+  };
+}
+
 function normalizeSleepSnapshot(snapshot: Snapshot): Snapshot {
-  const historySleeps = snapshot.historySleeps.map((row) => {
+  const bounded = normalizeHistorySeries(snapshot);
+  // H0.5: efficiency is always actual sleep over time in bed (the
+  // in-bed start/end clock times), clamped to 0-100; when the clock
+  // times cannot be parsed the efficiency is null — the upstream
+  // efficiency is never carried over.
+  const historySleeps = bounded.historySleeps.map((row) => {
     const totalHours = totalSleepHours(row, row.totalHours);
     const inBed = timeInBedHours(row.start, row.end);
-    const efficiency = inBed === null ? row.efficiency : clamp((totalHours / inBed) * 100, 0, 100);
+    const efficiency = inBed === null ? null : clamp((totalHours / inBed) * 100, 0, 100);
     return { ...row, totalHours, efficiency };
   });
 
@@ -505,10 +626,10 @@ function normalizeSleepSnapshot(snapshot: Snapshot): Snapshot {
     : snapshot.sleep;
   const mainTotal = totalSleepHours(mainFromHistory, mainFromHistory.inBedHours);
   const mainTimeInBed = timeInBedHours(mainFromHistory.bedtime, mainFromHistory.wakeTime);
-  const mainEfficiency = mainTimeInBed === null ? mainFromHistory.efficiency : clamp((mainTotal / mainTimeInBed) * 100, 0, 100);
+  const mainEfficiency = mainTimeInBed === null ? null : clamp((mainTotal / mainTimeInBed) * 100, 0, 100);
 
   return {
-    ...snapshot,
+    ...bounded,
     sleep: { ...mainFromHistory, inBedHours: mainTotal, efficiency: mainEfficiency },
     historySleeps,
   };
@@ -800,7 +921,9 @@ function normalizeStoredSnapshot(value: unknown): Snapshot | null {
 
 function normalizeStoredStrength(value: unknown): StrengthTraining | null {
   const parsed = strengthTrainingSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  // H0.6: the standalone strength snapshot gets the same series shape
+  // on read as on save (persistStrengthSnapshot).
+  return parsed.success ? normalizeStrengthSeries(parsed.data) : null;
 }
 
 // Honest placeholder merged into a valid health snapshot when the standalone
@@ -930,8 +1053,12 @@ async function persistStrengthSnapshot(ctx: Ctx, strength: StrengthTraining): Pr
   // same-version classification: a repeated null-version callback whose
   // payload matches the stored epoch row is a duplicate, not a rewrite.
   const now = new Date();
-  const sourceUpdatedAt = strength.updatedAt ? new Date(strength.updatedAt) : new Date(0);
-  const payload = JSON.stringify(strength);
+  // H0.6: normalize the series shape before the atomic conditional
+  // write; the version arbitration below is unchanged (an older
+  // callback still cannot overwrite a newer sourceUpdatedAt).
+  const normalized = normalizeStrengthSeries(strength);
+  const sourceUpdatedAt = normalized.updatedAt ? new Date(normalized.updatedAt) : new Date(0);
+  const payload = JSON.stringify(normalized);
   const written = await db.insert(schema.strengthTrainingSnapshot).values({ id: 1, payload, sourceUpdatedAt, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({
       target: schema.strengthTrainingSnapshot.id,
@@ -947,7 +1074,7 @@ async function persistStrengthSnapshot(ctx: Ctx, strength: StrengthTraining): Pr
     }
     return "ignored";
   }
-  await recordSyncLog(ctx, { source: "strength", status: "saved", itemCount: strength.workouts.length, note: `力量快照已保存 · ${strength.workouts.length} 次训练`, sourceUpdatedAt: strength.updatedAt ? sourceUpdatedAt : null });
+  await recordSyncLog(ctx, { source: "strength", status: "saved", itemCount: normalized.workouts.length, note: `力量快照已保存 · ${normalized.workouts.length} 次训练`, sourceUpdatedAt: normalized.updatedAt ? sourceUpdatedAt : null });
   ctx.invalidateQueries(["dashboard"]);
   return "applied";
 }

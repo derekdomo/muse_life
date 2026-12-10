@@ -207,7 +207,7 @@ function buildSchemas(source) {
   const end = source.indexOf('\ntype Snapshot');
   if (start < 0 || end < 0) throw new Error('schema block not found');
   const block = source.slice(start, end);
-  const extra = extractFunction(source, 'normalizeStoredStrength');
+  const extra = `${extractFunction(source, 'normalizeStrengthSeries')}\n${extractFunction(source, 'normalizeStoredStrength')}`;
   const factory = new Function('z', `${stripTypeScriptTypes(block)}\n${stripTypeScriptTypes(extra)}\nreturn { strengthTrainingSchema, snapshotSchema, normalizeStoredStrength };`);
   return factory(z);
 }
@@ -237,8 +237,13 @@ for (const routine of FIVE) {
 {
   const payload = mkStrength(FIVE.map((r) => mkWorkout(r)));
   const back = roundTrip(payload);
-  check('schema: mixed five-routine snapshot round-trips with every routine preserved in order',
-    back !== null && JSON.stringify(back.workouts.map((w) => w.routine)) === JSON.stringify(FIVE));
+  // H0.6: read-back normalization sorts workouts by (date, id), so the
+  // same-day five return in id order — every routine preserved, none
+  // remapped or dropped, order now the deterministic series shape.
+  check('schema: mixed five-routine snapshot round-trips with every routine preserved (H0.6 date/id order)',
+    back !== null
+    && JSON.stringify([...back.workouts.map((w) => w.routine)].sort()) === JSON.stringify([...FIVE].sort())
+    && JSON.stringify(back.workouts.map((w) => w.id)) === JSON.stringify([...back.workouts.map((w) => w.id)].sort()));
 }
 {
   const payload = mkStrength([mkWorkout('home_posture'), mkWorkout('home_snowboard', '2026-10-13')]);
@@ -382,7 +387,7 @@ function makeCtx(sqlite, viewer, failTables = new Set()) {
 const SERVER_FNS = [
   'clamp', 'round', 'signed', 'totalSleepHours', 'timeInBedHours', 'shiftDate', 'mondayWeekStart',
   'stats', 'scoreFromZ', 'tierFor', 'downgradeOneTier', 'bedtimeMinutes',
-  'convertVolumeToUnit', 'sumWorkoutVolumeInUnit', 'normalizeSleepSnapshot', 'calculateReadiness',
+  'convertVolumeToUnit', 'sumWorkoutVolumeInUnit', 'sleepStartOrderKey', 'selectMainSleep', 'normalizeStrengthSeries', 'normalizeHistorySeries', 'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'fieldCoverageStatus', 'fieldMissingLabel', 'fieldCoverageGated', 'calculateReadiness',
   'normalizeStoredSnapshot', 'normalizeStoredStrength', 'isOwner',
   'loadHealthSnapshot', 'loadStrengthSnapshot', 'effectiveStrength',
   'persistStrengthSnapshot', 'recordSyncLog', 'loadRecentLogs',

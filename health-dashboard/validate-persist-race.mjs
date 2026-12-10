@@ -73,7 +73,7 @@ for (const fn of ['persistSnapshot', 'persistStrengthSnapshot']) {
 }
 check('no snapshot upsert anywhere keeps the old >= guard', (src.match(/excluded\.source_updated_at >=/g) ?? []).length === 0);
 check('strength null version still maps to epoch (oldest), not write time',
-  /strength\.updatedAt \? new Date\(strength\.updatedAt\) : new Date\(0\)/.test(src));
+  /normalized\.updatedAt \? new Date\(normalized\.updatedAt\) : new Date\(0\)/.test(src));
 check('save response outcome enum is applied|duplicate|conflict|ignored|forbidden',
   src.includes('outcome: z.enum(["applied", "duplicate", "conflict", "ignored", "forbidden"])'));
 check('both save handlers return the persist outcome directly',
@@ -131,7 +131,7 @@ function extractHandler(source, actionName) {
   const bodyEnd = matchDelim(source, bodyStart, '{', '}');
   return `const ${actionName}Handler = async function (ctx, args) ${source.slice(bodyStart, bodyEnd + 1)};`;
 }
-const FN_NAMES = ['clamp', 'shiftDate', 'totalSleepHours', 'timeInBedHours', 'normalizeSleepSnapshot', 'recordSyncLog', 'persistSnapshot', 'persistStrengthSnapshot', 'isOwnerOrSyncChannel'];
+const FN_NAMES = ['clamp', 'shiftDate', 'totalSleepHours', 'timeInBedHours', 'sleepStartOrderKey', 'selectMainSleep', 'normalizeStrengthSeries', 'normalizeHistorySeries', 'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'recordSyncLog', 'persistSnapshot', 'persistStrengthSnapshot', 'isOwnerOrSyncChannel'];
 function buildImpl(source) {
   let code = FN_NAMES.map((n) => extractFunction(source, n)).join('\n');
   code += '\n' + extractHandler(source, 'saveHealthSnapshot');
