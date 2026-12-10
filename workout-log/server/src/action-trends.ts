@@ -194,7 +194,7 @@ export function buildActionTrends(workouts: ActionTrendWorkout[]): ActionTrend[]
   }
   return order.map((key) => {
     const acc = byKey.get(key);
-    if (!acc) throw new Error(`action trend accumulator missing for ${key}`);
+    if (!acc) throw new Error("action trend calculation failed");
     return {
       routine: acc.routine,
       exerciseKey: acc.exerciseKey,

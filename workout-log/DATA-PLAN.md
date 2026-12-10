@@ -1127,3 +1127,73 @@ and computes no coverage of its own.
   (4) Owner-eyes confirmation is still the final bar: the audit
   sandbox is not the owner, so the owner opening the plan editor
   is the last check.
+
+## L0.3 / L0.5 privacy boundary — repository copy (2026-12-10)
+
+Backport of the online space-6 L0.3/L0.5 change, adapted to this
+repository slice under the same contract for the actions that exist
+here. Online-only actions are not reconstructed.
+
+- **Repository action surface (13):** `getDashboard`,
+  `startWorkout`, `updateSet`, `addSet`, `completeWorkout`,
+  `discardWorkout`, `getPlan`, `updatePlan`,
+  `resolvePlanConflict`, `saveBodyMeasurement`, `toggleDailyItem`,
+  `saveReadinessTip`, `refreshReadinessTip`. The online artifact
+  has 15; `updateScheduleMode` and `completeRotationStep`
+  (2026-12-07 rotation scheduling) are online-only, were NOT
+  backported, and remain repo/artifact drift, as does the online
+  `shoulder` routine / retired-template handling (this copy's
+  routineSchema has no `shoulder`, so those two online start throws
+  have no counterpart here).
+- **L0.3 audit result (repository gates, unchanged):** every
+  handler already had its owner/sync gate before private DB access,
+  spawn, or invalidation, so no gate or response contract was
+  changed and no authorization was widened. In this copy the
+  no-viewer sync semantics exist only on `getDashboard` and
+  `saveReadinessTip`; `refreshReadinessTip` is strictly owner-only
+  (`isOwner`) here — unlike the online copy — and stays that way.
+  A present non-owner is refused on all 13, and no/null viewer is
+  refused on the 11 strict actions, `refreshReadinessTip` included
+  (zero spawn). Existing typed `forbidden: true` empty shapes are
+  preserved and echo no caller field.
+- **L0.5 changes:** a local action boundary preserves deliberate
+  fixed `SafeActionError` categories (with no stack) and replaces
+  every other handler exception with `操作失败，请稍后再试`
+  (including an owner-call `refreshReadinessTip` spawn exception,
+  which has no local catch here; its `task.ok === false` path keeps
+  the existing fixed typed copy); the 10 fixed business throws in
+  actions.ts became `SafeActionError`; startWorkout's unified
+  cleanup no longer rethrows raw; plan/session validation and the
+  client plan editor no longer echo caller routine/key/name/flag
+  values (repository copy: unit copy stays `单位不合法`, client had
+  five name echoes including unit and rest); pure trend invariant
+  errors no longer include an exercise key or date; the SDK's
+  automatic client failure notice maps only stable categories to
+  fixed Chinese copy. Normal owner training/health display, plan
+  content, formulas, schema, migrations, and UI structure are
+  unchanged.
+- **Evidence (run in a /tmp copy, synthetic fixtures only):**
+  `validate-l0-privacy.mjs`, adapted to the 13-action repository
+  list, executes the real handlers with synthetic effect counters
+  and a fresh in-memory migrated database: 103 passed, 0 failed
+  (35 unauthorized handler cases, authorized states for all 13
+  actions, upstream sentinel failures for all 13 plus the typed
+  refresh failure, source scans, and 4 mutation flips; the
+  sync-gate mutation is exercised on `saveReadinessTip`, an
+  actually sync-gated handler here). Of the 26 pre-existing
+  validation scripts, 25 passed fully under node (997 checks,
+  validate-finish 98 included); `validate-plan-safe.mjs` does not
+  load under node in the /tmp install (SDK dist module resolution)
+  and under bun gives 218 passed, 8 failed — byte-identical
+  failures on the unmodified baseline, so pre-existing, not this
+  change. Typecheck: client passes; server has 13 errors,
+  identical (modulo line numbers) on the unmodified baseline —
+  pre-existing, no new error introduced.
+- **Limitations:** SDK request-schema validation runs before a
+  handler, so the typed-forbidden matrix covers schema-valid direct
+  calls; malformed sentinel requests were separately shown to
+  produce sentinel-free schema issues and cannot run handler/DB
+  code. No real sync, real identity session, or real training data
+  was used. The /tmp install dropped the copied bun.lock (the local
+  space-sdk tarball changed since the lock was written, integrity
+  check failed); the repository lockfile was not touched.

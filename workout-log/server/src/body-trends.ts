@@ -179,7 +179,7 @@ export function buildBodyTrends(input: BodyTrendsInput): BodyTrendsResult {
 
   const points: BodyTrendPoint[] = dates.map((date) => {
     const row = byDate.get(date);
-    if (!row) throw new Error(`body trend point missing for ${date}`);
+    if (!row) throw new Error("body trend calculation failed");
     const weekStart = bodyTrendWeekStart(date);
     const week = weekByStart.get(weekStart) ?? null;
     return {

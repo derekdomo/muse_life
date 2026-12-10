@@ -1,4 +1,4 @@
-import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
+import { defineAction as defineSdkAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
@@ -59,6 +59,49 @@ import {
   type VersionedExerciseInput,
   type VersionedScheduleInput,
 } from "./plan-versioning";
+
+// L0.5 action error boundary: handlers may deliberately throw a
+// fixed, caller-safe category message as SafeActionError. Every
+// other exception (database, sync transport, invariant, or an
+// unexpected runtime failure) is replaced here with one fixed
+// message before it can reach a response or a log, so upstream
+// text, raw JSON, local paths, health values, and training details
+// never ride an error out of an action. Typed results and the
+// existing L0.3 forbidden responses pass through unchanged.
+class SafeActionError extends Error {
+  constructor(message: string) {
+    super(message);
+    // A stack can contain a complete local bundle path if a runtime
+    // logs it; the fixed category message is the whole error surface.
+    this.stack = undefined;
+  }
+}
+
+const GENERIC_ACTION_ERROR = "操作失败，请稍后再试";
+
+function toSafeActionError(error: unknown): SafeActionError {
+  return error instanceof SafeActionError ? error : new SafeActionError(GENERIC_ACTION_ERROR);
+}
+
+function defineAction<Req extends z.ZodType, Res extends z.ZodType>(spec: {
+  request: Req;
+  response: Res;
+  description?: string;
+  handler: (ctx: Ctx, args: z.infer<Req>) => Promise<z.infer<Res>>;
+}) {
+  return defineSdkAction({
+    request: spec.request,
+    response: spec.response,
+    description: spec.description,
+    async handler(ctx, args) {
+      try {
+        return await spec.handler(ctx, args);
+      } catch (error) {
+        throw toSafeActionError(error);
+      }
+    },
+  });
+}
 
 const routineSchema = z.enum(["push", "pull", "legs", "home_posture", "home_snowboard"]);
 const unitSchema = z.enum(["lb", "kg"]);
@@ -1102,28 +1145,28 @@ export function validatePlanInput(input: {
   if (input.routines.length !== ROUTINE_KEYS.length) return "训练日模板不完整";
   const seenRoutines = new Set<string>();
   for (const entry of input.routines) {
-    if (!(ROUTINE_KEYS as readonly string[]).includes(entry.routine)) return `未知训练日：${entry.routine}`;
+    if (!(ROUTINE_KEYS as readonly string[]).includes(entry.routine)) return "未知训练日";
     if (seenRoutines.has(entry.routine)) return "训练日模板有重复";
     seenRoutines.add(entry.routine);
     if (entry.exercises.length < 1 || entry.exercises.length > 15) return "每个训练日需要 1–15 个动作";
     const keys = new Set<string>();
     for (const exercise of entry.exercises) {
-      if (!keyPattern.test(exercise.key)) return `动作标识不合法：${exercise.key}`;
-      if (keys.has(exercise.key)) return `同一训练日内动作重复：${exercise.name}`;
+      if (!keyPattern.test(exercise.key)) return "动作标识不合法";
+      if (keys.has(exercise.key)) return "同一训练日内动作重复";
       keys.add(exercise.key);
       if (exercise.name.trim() === "" || exercise.name.length > 60) return "动作名称不能为空";
       if (!Number.isInteger(exercise.sets) || exercise.sets < 1 || exercise.sets > 10) {
-        return `组数需要在 1–10 之间：${exercise.name}`;
+        return "组数需要在 1–10 之间";
       }
-      if (exercise.target.trim() === "" || exercise.target.length > 30) return `目标次数不能为空：${exercise.name}`;
+      if (exercise.target.trim() === "" || exercise.target.length > 30) return "目标次数不能为空或太长";
       // W4.1: unit must be lb/kg when given; rest seconds, when
       // given, must be an integer 15–600 (validated by the pure
       // plan-versioning module — rejected here, never clamped).
       if (exercise.unit !== undefined && exercise.unit !== "lb" && exercise.unit !== "kg") {
-        return `单位不合法：${exercise.name}`;
+        return "单位不合法";
       }
       const restError = validateRestSeconds(exercise.rest_seconds ?? null);
-      if (restError) return `${restError}：${exercise.name}`;
+      if (restError) return restError;
     }
   }
   if (input.schedule.length !== 7) return "周安排需要正好 7 天";
@@ -1138,7 +1181,7 @@ export function validatePlanInput(input: {
   if (input.daily_items.length < 1 || input.daily_items.length > 10) return "每日微练需要 1–10 项";
   const itemKeys = new Set<string>();
   for (const item of input.daily_items) {
-    if (!keyPattern.test(item.key)) return `微练标识不合法：${item.key}`;
+    if (!keyPattern.test(item.key)) return "微练标识不合法";
     if (itemKeys.has(item.key)) return "每日微练有重复项";
     itemKeys.add(item.key);
     if (item.title.trim() === "" || item.title.length > 60) return "微练名称不能为空";
@@ -1189,7 +1232,7 @@ export function validateSessionFinish(input: {
     if (!Array.isArray(input.pain_flags)) return "疼痛标记不合法";
     if (input.pain_flags.length > PAIN_FLAG_KEYS.length) return "疼痛标记太多";
     for (const flag of input.pain_flags) {
-      if (!(PAIN_FLAG_KEYS as readonly string[]).includes(flag)) return `未知疼痛标记：${flag}`;
+      if (!(PAIN_FLAG_KEYS as readonly string[]).includes(flag)) return "疼痛标记不合法";
     }
   }
   if (input.session_notes != null && input.session_notes.length > 500) return "备注太长（最多 500 字）";
@@ -3066,7 +3109,7 @@ export const Actions = {
       const existingId = existing[0]?.id;
       if (existingId) {
         const loaded = await loadWorkout(ctx, existingId);
-        if (!loaded) throw new Error("未能读取进行中的训练");
+        if (!loaded) throw new SafeActionError("未能读取进行中的训练");
         return { forbidden: false, workout: loaded };
       }
 
@@ -3086,7 +3129,7 @@ export const Actions = {
         .values({ routine: args.routine, unit: args.unit, initializing: 1, planVersion: templateVersion })
         .returning({ id: schema.workouts.id });
       const workoutId = inserted[0]?.id;
-      if (!workoutId) throw new Error("未能开始训练");
+      if (!workoutId) throw new SafeActionError("未能开始训练");
 
       // W-START-001 unified failure cleanup: EVERY step of the
       // initialization below (history read, set insert, conflict
@@ -3249,7 +3292,7 @@ export const Actions = {
           if (reclaimed.length > 0) {
             await db.delete(schema.workoutSets).where(eq(schema.workoutSets.workoutId, workoutId));
             const kept = await loadWorkout(ctx, readyOther.id);
-            if (!kept) throw new Error("未能读取进行中的训练");
+            if (!kept) throw new SafeActionError("未能读取进行中的训练");
             ctx.invalidateQueries();
             return { forbidden: false, workout: kept };
           }
@@ -3260,7 +3303,7 @@ export const Actions = {
           // workout itself, so a visible or completed record is never
           // lost to the single-active yield.
           const own = await loadWorkout(ctx, workoutId);
-          if (!own) throw new Error("未能读取进行中的训练");
+          if (!own) throw new SafeActionError("未能读取进行中的训练");
           ctx.invalidateQueries();
           return { forbidden: false, workout: own };
         }
@@ -3309,7 +3352,7 @@ export const Actions = {
             continue;
           }
           if (decision === "retry") {
-            throw new Error("另一场训练正在初始化，请稍后重试");
+            throw new SafeActionError("另一场训练正在初始化，请稍后重试");
           }
           // "proceed-self" / "yield-ready" decided from a snapshot
           // whose row changed state mid-decision: re-arbitrate on a
@@ -3344,7 +3387,7 @@ export const Actions = {
             await waitMs(YIELD_WAIT_INTERVAL_MS);
             continue;
           }
-          throw new Error("另一场训练正在初始化，请稍后重试");
+          throw new SafeActionError("另一场训练正在初始化，请稍后重试");
         }
 
         // W-START-001 post-flip re-check: no OTHER ready active may
@@ -3369,13 +3412,13 @@ export const Actions = {
         const conflictRow = readyConflicts[0] ?? null;
         if (conflictRow && conflictRow.id < workoutId) {
           const kept = await loadWorkout(ctx, conflictRow.id);
-          if (!kept) throw new Error("未能读取进行中的训练");
+          if (!kept) throw new SafeActionError("未能读取进行中的训练");
           ctx.invalidateQueries();
           return { forbidden: false, workout: kept };
         }
 
         const workout = await loadWorkout(ctx, workoutId);
-        if (!workout) throw new Error("未能读取新训练");
+        if (!workout) throw new SafeActionError("未能读取新训练");
         ctx.invalidateQueries();
         return {
           forbidden: false,
@@ -3385,14 +3428,15 @@ export const Actions = {
       } catch (error) {
         // Unified initialization failure cleanup (see
         // cleanupOwnInitializing): best-effort — a cleanup failure
-        // never masks the original error, which is rethrown as-is so
-        // the caller can retry from a clean slate.
+        // never masks the failure category. A deliberate safe error
+        // is preserved; any upstream exception is replaced with the
+        // fixed L0.5 message, and the caller can retry cleanly.
         try {
           await cleanupOwnInitializing();
         } catch {
-          // The original error below is the one that matters.
+          // The sanitized failure below is the one that matters.
         }
-        throw error;
+        throw toSafeActionError(error);
       }
     },
   }),
@@ -3464,7 +3508,7 @@ export const Actions = {
         .where(and(eq(schema.workoutSets.workoutId, args.workout_id), eq(schema.workoutSets.exerciseKey, args.exercise_key)))
         .orderBy(desc(schema.workoutSets.setNumber));
       const previous = rows[0];
-      if (!previous) throw new Error("没有找到这个动作");
+      if (!previous) throw new SafeActionError("没有找到这个动作");
       const nowMs = Date.now();
       // INSERT … SELECT: the row is created only when the target
       // workout exists and is still active at insert time, so a
@@ -4471,7 +4515,7 @@ export const Actions = {
         // this decision derives — an invariant violation that must
         // never be papered over by tearing at rows we no longer
         // understand. Fail loudly instead.
-        throw new Error("计划冲突确认出现不一致状态，已停止以避免误改计划");
+        throw new SafeActionError("计划冲突确认出现不一致状态，已停止以避免误改计划");
         // Loop: re-read and either re-decide identically or answer
         // the typed verdict (stale / already_resolved).
       }

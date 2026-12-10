@@ -10017,3 +10017,13 @@
 - 局限：L0.3/L0.5 不整项勾选——space-4/space-6 尚未以本轮验证器全量审计；space-3 仓库仍只有 14 个 action，5 个线上独有 action（probe/stage/finalize/disk/observations 类别）未回灌，本轮未凭空重建。权限运行证据为真实 handler + 双替身/内存 DB，未制造真实浏览器身份会话；L0.5 为源码模式审计与固定文案钉住，非平台日志采样；owner 实机以本人打开为准。仅实现方交付，非 PM 验收。
 - 顺延：L0.3/L0.5 space-4/space-6、L1.1–L1.5 其他 app 外部源、H-FRESH-001 余项等，因本轮双 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
 - 回滚：反向应用本轮 diff 并删两份新验证器与 DATA-PLAN 追加章；无 migration、无数据回滚，加法响应字段旧调用方可忽略。
+
+## 2026-12-10 05:55 PST plans-sync（muse_life）：L0.3/L0.5 space-4 + space-6 切片
+
+- 任务与队列：基线 `7b63310754f1d5dbfe64364b28a2863cda8e4225`，pull 后 0 新提交、无新 PM 评审（PM 仍按 PAUSE-LIFE-PM-001 暂停）；接上一轮顺延的 P0 L0.3/L0.5，做健康看板（space-4）与训练记录（space-6）。muse_incubator 未碰。
+- 改了什么：space-4 线上 25 个 action 全量审计——22 个严格 owner 守卫原本已在 DB/spawn/fetch/invalidate 前且 typed forbidden 不回显 caller 字段，3 个 L0.1 无 viewer 同步例外（refreshHealthData 与两个保存回调）原样保留、带 viewer 非 owner 仍 forbidden；同步台账改固定类别白名单（新增 sync-log-text.ts，logSyncEvent 自由文本不再落库/回显、itemCount 恒 0、存量台账与刷新 error/result 读出经白名单），金币/点数不足文案去数值。space-6 线上 15 个 action 全量审计——权限门原本均在 DB/spawn/fetch/invalidate 前，无 viewer 例外仅 getDashboard/saveReadinessTip/refreshReadinessTip；新增 SafeActionError 与全 action 异常脱敏边界，计划/会话校验、趋势不变量与客户端失败提示不再回显训练明细/路径/原始 JSON/上游异常。两 app 授权语义、业务口径、公式、刷新状态机、schema/migration 与 UI 结构未改；未触发真实刷新/同步，未读写真实数据。
+- 涉及文件：health-dashboard/server/src/actions.ts、refresh-state.ts、新增 sync-log-text.ts、client/src/App.tsx、新增 validate-l0-access-logs.mjs；workout-log/server/src/actions.ts、action-trends.ts、body-trends.ts、client/src/App.tsx、main.tsx、DATA-PLAN.md、validate-finish.mjs、新增 validate-l0-privacy.mjs。未提交 app.db、.env、密钥或真实健康/训练数据；新增行敏感扫描（本机路径/密钥模式）零命中，哨兵均为 synthetic。
+- 验证证据：space-4 构建方 validate-l0-access-logs 89/89、typecheck 过、refresh-state 37/37、sync-readback 33/33、game-settlement 150/150、rewards 122/122；仓库副本本人复跑 validate-l0-access-logs 89/89、typecheck 通过。space-6 线上构建方 validate-l0-privacy 112/112（15 action）、typecheck 过、25 个既有验证器 1,204 checks 全过；仓库 13 action 适配版本人复跑 validate-l0-privacy 103/103（权限矩阵、哨兵、源码扫描、4 项变异翻转），既有验证器 25 个 997 checks 全过，validate-plan-safe 的 8 个失败与仓库 server typecheck 13 个错误均与未改动基线逐字相同（预存，本改动零新增），如实保留不称全绿。
+- 局限：L0.3/L0.5 不整项勾选——其余 compounding app 尚未以本验证器全量审计；space-6 仓库仍只有 13 个 action，updateScheduleMode/completeRotationStep 2 个线上独有 action 未回灌（线上已审计，仓库 refreshReadinessTip 为纯 owner 门、按现状保留未扩大授权），space-3 仓库 5 个线上独有 action 仍未回灌。权限证据为真实 handler + 替身/内存 DB，未制造真实浏览器身份会话；L0.5 为源码模式审计与固定文案钉住，非平台日志采样；owner 实机以本人打开为准。仅实现方交付，非 PM 验收。
+- 顺延：L0.3/L0.5 其余 compounding app、L1.1–L1.5 其他 app 外部源、H-FRESH-001 余项等，因本轮双 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
+- 回滚：反向应用本轮 diff 并删 sync-log-text.ts 与两份新验证器；无 migration、无数据回滚，台账固定类别文案为普通字符串、旧代码可读。

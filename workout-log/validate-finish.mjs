@@ -162,8 +162,8 @@ check('server: startWorkout yield deletes only its own still-initializing row',
     && startSlice.indexOf('try {') < startSlice.indexOf('loadRoutineRecentCompleted(ctx, args.routine)')
     && startSlice.indexOf('loadRoutineRecentCompleted(ctx, args.routine)') < startSlice.indexOf('selectProgressionSessions(')
     && startSlice.indexOf('selectProgressionSessions(') < startSlice.indexOf('catch (error)'));
-  check('server: startWorkout unified catch cleans up its own initializing row and rethrows as-is',
-    /catch \(error\) \{[\s\S]*?cleanupOwnInitializing\(\)[\s\S]*?throw error/.test(startSlice));
+  check('server: startWorkout unified catch cleans up its own initializing row and rethrows only the sanitized failure',
+    /catch \(error\) \{[\s\S]*?cleanupOwnInitializing\(\)[\s\S]*?throw toSafeActionError\(error\)/.test(startSlice));
   check('server: cleanup deletes only a still-initializing, never-completed own row (visible/completed never deleted)',
     /const cleanupOwnInitializing[\s\S]*?eq\(schema\.workouts\.initializing, 1\),\s*isNull\(schema\.workouts\.completedAt\)/.test(startSlice));
   check('server: startWorkout yield is driven by resolveYieldDecision over a bounded poll (W-START-001)',

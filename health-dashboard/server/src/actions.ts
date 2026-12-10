@@ -45,6 +45,7 @@ strengthAutoSyncDue,
 type RefreshSource,
 type StoredRefreshState,
 } from "./refresh-state";
+import { syncLogNote, syncLogNoteForRead, type SyncLogCategory } from "./sync-log-text";
 
 const statusSchema = z.enum(["正常", "偏低", "偏高", "数据缺失"]);
 
@@ -1250,7 +1251,7 @@ async function persistSnapshot(ctx: Ctx, snapshot: Snapshot): Promise<PersistOut
     }
     return "ignored";
   }
-  await recordSyncLog(ctx, { source: "health", status: "saved", itemCount: normalized.historyDaily.length, note: `健康快照已保存 · 数据日期 ${normalized.dataDate} · ${normalized.historyDaily.length} 天明细`, sourceUpdatedAt });
+  await recordSyncLog(ctx, { source: "health", status: "saved", category: "snapshot_saved", sourceUpdatedAt });
   ctx.invalidateQueries(["dashboard"]);
   return "applied";
 }
@@ -1291,7 +1292,7 @@ async function persistStrengthSnapshot(ctx: Ctx, strength: StrengthTraining): Pr
     }
     return "ignored";
   }
-  await recordSyncLog(ctx, { source: "strength", status: "saved", itemCount: normalized.workouts.length, note: `力量快照已保存 · ${normalized.workouts.length} 次训练`, sourceUpdatedAt: normalized.updatedAt ? sourceUpdatedAt : null });
+  await recordSyncLog(ctx, { source: "strength", status: "saved", category: "snapshot_saved", sourceUpdatedAt: normalized.updatedAt ? sourceUpdatedAt : null });
   ctx.invalidateQueries(["dashboard"]);
   return "applied";
 }
@@ -2494,14 +2495,14 @@ async function updateGameProfile(
 // draft, so the single CAS write that persists the draft is the whole
 // purchase — there is no intermediate state to strand.
 function applyAllocation(profile: GameProfile, attribute: GameAttribute, count: number): ProfileApplyResult {
-  if (count > unspentPoints(profile)) return { ok: false, message: `未分配点数不足：当前剩余 ${unspentPoints(profile)} 点` };
+  if (count > unspentPoints(profile)) return { ok: false, message: "未分配点数不足" };
   profile.attributes[attribute] += count;
   return { ok: true };
 }
 
 function applyPurchase(profile: GameProfile, def: EquipmentDef): ProfileApplyResult {
   if (profile.owned.includes(def.id)) return { ok: false, message: `已经拥有${def.name}` };
-  if (def.price === null || profile.gold < def.price) return { ok: false, message: `金币不足：${def.name} 需要 ${def.price ?? 0} 金币，当前余额 ${profile.gold}` };
+  if (def.price === null || profile.gold < def.price) return { ok: false, message: "金币不足，未购买" };
   profile.gold -= def.price;
   profile.owned.push(def.id);
   return { ok: true };
@@ -3290,8 +3291,7 @@ async function logRefreshFailure(ctx: Ctx, state: StoredRefreshState): Promise<v
   await recordSyncLog(ctx, {
     source: state.source,
     status: "failed",
-    itemCount: 0,
-    note: `${REFRESH_SOURCE_LABELS[state.source]}同步失败 · ${state.error ?? "可重试"}`,
+    category: state.errorCode ? `refresh_failed_${state.errorCode}` : "client_reported",
     sourceUpdatedAt: null,
   });
 }
@@ -3480,14 +3480,15 @@ type SyncLogEntry = z.infer<typeof syncLogEntrySchema>;
 type DataStatus = z.infer<typeof dataStatusSchema>;
 type UnifiedDay = z.infer<typeof unifiedDaySchema>;
 
-async function recordSyncLog(ctx: Ctx, entry: { source: "health" | "strength" | "system"; status: "saved" | "failed" | "diagnosed"; itemCount: number; note: string; sourceUpdatedAt: Date | null }): Promise<void> {
+async function recordSyncLog(ctx: Ctx, entry: { source: "health" | "strength" | "system"; status: "saved" | "failed" | "diagnosed"; category: SyncLogCategory; sourceUpdatedAt: Date | null }): Promise<void> {
   try {
     const db = ctx.db<typeof schema>();
     await db.insert(schema.syncLog).values({
       source: entry.source,
       status: entry.status,
-      itemCount: entry.itemCount,
-      note: entry.note.slice(0, 500),
+      // L0.5: no counts, values, or free text in the ledger.
+      itemCount: 0,
+      note: syncLogNote(entry.source, entry.status, entry.category),
       sourceUpdatedAt: entry.sourceUpdatedAt,
       createdAt: new Date(),
     });
@@ -3504,8 +3505,8 @@ async function loadRecentLogs(ctx: Ctx): Promise<SyncLogEntry[]> {
       id: row.id,
       source: row.source,
       status: row.status,
-      itemCount: row.itemCount,
-      note: row.note,
+      itemCount: 0,
+      note: syncLogNoteForRead(row.source, row.status, row.note),
       sourceUpdatedAt: row.sourceUpdatedAt ? row.sourceUpdatedAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
     }));
@@ -3652,7 +3653,7 @@ async function archiveReadiness(ctx: Ctx, readiness: Readiness, snapshotVersion:
       setWhere: sql`excluded.snapshot_version IS NOT NULL AND (${schema.readinessHistory.snapshotVersion} IS NULL OR excluded.snapshot_version > ${schema.readinessHistory.snapshotVersion} OR (excluded.snapshot_version = ${schema.readinessHistory.snapshotVersion} AND (${schema.readinessHistory.checkinRevision} IS NULL OR (excluded.checkin_revision IS NOT NULL AND excluded.checkin_revision >= ${schema.readinessHistory.checkinRevision}))))`,
     });
   } catch {
-    await recordSyncLog(ctx, { source: "system", status: "failed", itemCount: 0, note: `readiness 评分存档写入失败 · 日期 ${readiness.date} · 趋势位可能缺当日分数`, sourceUpdatedAt: null });
+    await recordSyncLog(ctx, { source: "system", status: "failed", category: "readiness_archive_failed", sourceUpdatedAt: null });
   }
 }
 
@@ -4334,7 +4335,7 @@ async function handleRedeemReward(ctx: Ctx, args: RedeemRewardArgs): Promise<z.i
     if (stored.profile.goldInitialized && stored.profile.gold < args.price) {
       const resolved = await resolveCommittedReceipt(ctx, args);
       if (resolved) return resolved;
-      return { forbidden: false, status: "insufficient_funds", message: `金币不足：兑换需要 ${args.price} 金币，已保存余额 ${stored.profile.gold}，还差 ${args.price - stored.profile.gold} 金币，未扣账`, receipt: null, balance: stored.profile.gold, balanceVersion: stored.revision };
+      return { forbidden: false, status: "insufficient_funds", message: "金币不足，未扣账", receipt: null, balance: stored.profile.gold, balanceVersion: stored.revision };
     }
     // The confirmed pin, captured from the state step (2) just
     // validated. The commit loop's first read is verified against the
@@ -4546,7 +4547,7 @@ async function handleRedeemReward(ctx: Ctx, args: RedeemRewardArgs): Promise<z.i
       if (profile.gold < args.price) {
         const resolved = await resolveCommittedReceipt(ctx, args);
         if (resolved) return resolved;
-        return { forbidden: false, status: "insufficient_funds", message: `金币不足：兑换需要 ${args.price} 金币，已保存余额 ${profile.gold}，还差 ${args.price - profile.gold} 金币，未扣账`, receipt: null, balance: profile.gold, balanceVersion: row.revision };
+        return { forbidden: false, status: "insufficient_funds", message: "金币不足，未扣账", receipt: null, balance: profile.gold, balanceVersion: row.revision };
       }
       const readRevision = row.revision;
       const readGold = profile.gold;
@@ -5341,7 +5342,9 @@ export const Actions = {
     response: mutationResponse,
     async handler(ctx, args): Promise<z.infer<typeof mutationResponse>> {
       if (!isOwner(ctx)) return { ok: false, forbidden: true };
-      await recordSyncLog(ctx, { source: args.source, status: args.status, itemCount: 0, note: args.note, sourceUpdatedAt: null });
+      // L0.5: args.note stays in the request for call compatibility but is
+      // never stored or echoed — the ledger row is the fixed category only.
+      await recordSyncLog(ctx, { source: args.source, status: args.status, category: "client_reported", sourceUpdatedAt: null });
       ctx.invalidateQueries(["dashboard"]);
       return { ok: true, forbidden: false };
     },
@@ -5407,7 +5410,7 @@ export const Actions = {
       } else {
         verdict = `发现 ${failedCount} 项需要留意：看下面每一项的说明，过期就点对应的同步，失败会留痕在台账里。`;
       }
-      await recordSyncLog(ctx, { source: "system", status: "diagnosed", itemCount: checks.length, note: `一键体检 · ${verdict}`, sourceUpdatedAt: null });
+      await recordSyncLog(ctx, { source: "system", status: "diagnosed", category: "diagnostics_run", sourceUpdatedAt: null });
       return { forbidden: false, generatedAt, verdict, checks, dataStatus, unifiedTimeline: timeline };
     },
   }),

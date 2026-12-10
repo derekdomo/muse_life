@@ -5187,11 +5187,11 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
           <div className="status-mode-dates">
             <label className="status-mode-date-field">
               <span>开始日期</span>
-              <input type="date" aria-label="状态开始日期" value={startDate} onChange={(event) => setStartDate(event.target.value)} required />
+              <input {...FIELDS.saveStatusPeriod.startDate} type="date" aria-label="状态开始日期" value={startDate} onChange={(event) => setStartDate(event.target.value)} required />
             </label>
             <label className="status-mode-date-field">
               <span>结束日期</span>
-              <input type="date" aria-label="状态结束日期" value={endDate} onChange={(event) => setEndDate(event.target.value)} required />
+              <input {...FIELDS.saveStatusPeriod.endDate} type="date" aria-label="状态结束日期" value={endDate} onChange={(event) => setEndDate(event.target.value)} required />
             </label>
           </div>
           {startDate !== "" && endDate !== "" && !datesValid ? <p className="status-mode-form-note">结束日期不能早于开始日期。</p> : null}

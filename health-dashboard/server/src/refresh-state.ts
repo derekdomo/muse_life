@@ -78,6 +78,31 @@ export function idleRefreshState(source: RefreshSource): StoredRefreshState {
   };
 }
 
+// L0.5 read-side allowlist: every writer below stores one of these fixed
+// strings, but a row written before that discipline (or by anything else)
+// must never surface free text — an unrecognised error reads as the fixed
+// text for its error code, an unrecognised result as the generic saved text.
+const KNOWN_REFRESH_ERRORS = new Set([
+  "共享页面不能启动本地同步任务；请在 Muse 原看板同步，已存数据保持不变。",
+  "同步任务暂时无法启动，可重试；上次成功数据保持不变。",
+  "同步任务超过 10 分钟仍未回传，可安全重试；上次成功数据保持不变。",
+  "同一版本已有不同快照，已保留先到数据；可重试。",
+  "回传版本较旧，未覆盖较新数据；可重试。",
+  "同步任务失败，可重试；上次成功数据保持不变。",
+  "同步任务已结束但没有回传快照，可重试；上次成功数据保持不变。",
+  "同步任务已结束，但本次保存状态未确认，可重试；页面保留已存数据。",
+]);
+const REFRESH_ERROR_BY_CODE: Record<RefreshErrorCode, string> = {
+  spawn_failed: "同步任务暂时无法启动，可重试；上次成功数据保持不变。",
+  task_failed: "同步任务失败，可重试；上次成功数据保持不变。",
+  contract_unsatisfied: "同步任务已结束但没有回传快照，可重试；上次成功数据保持不变。",
+  timeout: "同步任务超过 10 分钟仍未回传，可安全重试；上次成功数据保持不变。",
+  stale_callback: "回传版本较旧，未覆盖较新数据；可重试。",
+  conflict: "同一版本已有不同快照，已保留先到数据；可重试。",
+  unconfirmed: "同步任务已结束，但本次保存状态未确认，可重试；页面保留已存数据。",
+};
+const KNOWN_REFRESH_RESULTS = new Set(["已保存新快照", "已确认同一版本，未重复写入"]);
+
 function stateFromRow(row: RefreshRow): StoredRefreshState {
   return {
     source: row.source,
@@ -86,8 +111,8 @@ function stateFromRow(row: RefreshRow): StoredRefreshState {
     attemptId: row.attemptId,
     lastAttemptAt: row.lastAttemptAt?.toISOString() ?? null,
     lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
-    result: row.result,
-    error: row.error,
+    result: row.result === null ? null : KNOWN_REFRESH_RESULTS.has(row.result) ? row.result : "已保存新快照",
+    error: row.error === null ? null : KNOWN_REFRESH_ERRORS.has(row.error) ? row.error : row.errorCode ? REFRESH_ERROR_BY_CODE[row.errorCode] : "同步任务失败，可重试；上次成功数据保持不变。",
     errorCode: row.errorCode,
   };
 }

@@ -5459,11 +5459,11 @@ function PlanEditor({ plan }: { plan: Plan }) {
       const keys = new Set<string>();
       for (const exercise of entry.exercises) {
         if (exercise.name.trim() === "") return "动作名称不能为空";
-        if (exercise.target.trim() === "") return `目标次数不能为空：${exercise.name}`;
-        if (!Number.isInteger(exercise.sets) || exercise.sets < 1 || exercise.sets > 10) return `组数需要在 1–10 之间：${exercise.name}`;
-        if (exercise.unit !== undefined && exercise.unit !== "lb" && exercise.unit !== "kg") return `单位不合法：${exercise.name}`;
-        if (exercise.rest_seconds != null && (!Number.isInteger(exercise.rest_seconds) || exercise.rest_seconds < 15 || exercise.rest_seconds > 600)) return `默认休息需要是 15–600 秒的整数：${exercise.name}`;
-        if (keys.has(exercise.key)) return `同一训练日内动作重复：${exercise.name}`;
+        if (exercise.target.trim() === "") return "目标次数不能为空";
+        if (!Number.isInteger(exercise.sets) || exercise.sets < 1 || exercise.sets > 10) return "组数需要在 1–10 之间";
+        if (exercise.unit !== undefined && exercise.unit !== "lb" && exercise.unit !== "kg") return "单位不合法";
+        if (exercise.rest_seconds != null && (!Number.isInteger(exercise.rest_seconds) || exercise.rest_seconds < 15 || exercise.rest_seconds > 600)) return "默认休息需要是 15–600 秒的整数";
+        if (keys.has(exercise.key)) return "同一训练日内动作重复";
         keys.add(exercise.key);
       }
     }
