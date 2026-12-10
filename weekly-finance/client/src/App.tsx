@@ -16,8 +16,12 @@ XAxis,
 YAxis,
 } from "recharts";
 import { api, type ApiResponse } from "./api";
-import { TradingTab } from "./TradingTab";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+import { TradingTab, type TradingIngestObservationsData, type TradingIngestStatusData } from "./TradingTab";
 import { OptionsTab, type OptionsTabData } from "./OptionsTab";
+
+const FIELDS = actionFields<typeof Actions>();
 
 type Dashboard = NonNullable<ApiResponse<typeof api, "getDashboard">["data"]>;
 type Month = Dashboard["months"][number];
@@ -118,6 +122,18 @@ export function weeklyDeltaView(delta: number | null, netWorth: number): WeeklyD
     direction: delta > 0 ? "增加" : delta < 0 ? "减少" : "持平",
     percent: prior !== 0 ? delta / Math.abs(prior) : null,
   };
+}
+
+// F-COMPARE-001: the parenthetical naming the previous
+// successful snapshot in comparison copy. Payloads stamped
+// since the fix retain that snapshot's data date
+// (previousSnapshotAsOf) and the copy names it; older payloads
+// carry no such fact and keep the honest （日期未留存）.
+export function previousSnapshotText(previousSnapshotAsOf: string | null | undefined): string {
+  if (previousSnapshotAsOf == null) return "（日期未留存）";
+  const date = new Date(previousSnapshotAsOf);
+  if (Number.isNaN(date.getTime())) return "（日期未留存）";
+  return `（上次快照 ${dateLabel.format(date)}）`;
 }
 
 // F2.1-D1: the source summary counts only the rows that actually
@@ -756,13 +772,16 @@ export type SummaryCardView = {
 // weeklyDeltaView over live.weeklyDelta / live.netWorth, the exact
 // source the conclusion card uses; no second caliber is
 // computed here. The comparison interval is stated honestly:
-// the previous snapshot's date was never retained （日期未留存）,
-// the same wording the caliber fold carries. Source
-// completeness follows the F0.5 facts-card caliber: the data
-// date (asOf) plus the balance-source composition
-// (balanceSourceSummary). No comparable snapshot keeps the
-// established 暂无可比快照 honest state.
-export function netWorthSummaryCard(delta: number | null, netWorth: number, asOf: string, accounts: Array<{ type: string; live: boolean }>): SummaryCardView {
+// F-COMPARE-001 payloads retain the previous snapshot's date
+// (previousSnapshotAsOf, stamped at save time) and the line
+// names it; payloads written before that fix carry no such
+// fact and keep the established （日期未留存） wording, the
+// same wording the caliber fold carries. Source completeness
+// follows the F0.5 facts-card caliber: the data date (asOf)
+// plus the balance-source composition (balanceSourceSummary).
+// No comparable snapshot keeps the established 暂无可比快照
+// honest state.
+export function netWorthSummaryCard(delta: number | null, netWorth: number, asOf: string, accounts: Array<{ type: string; live: boolean }>, previousSnapshotAsOf: string | null | undefined): SummaryCardView {
   const view = weeklyDeltaView(delta, netWorth);
   const asOfDate = new Date(asOf);
   const asOfText = Number.isNaN(asOfDate.getTime()) ? "未提供" : dateLabel.format(asOfDate);
@@ -785,7 +804,7 @@ export function netWorthSummaryCard(delta: number | null, netWorth: number, asOf
     direction: view.direction,
     directionGlyph: trendIndicator(delta),
     valueLine: `${view.direction} ${trendIndicator(delta)} ${signedCurrency(delta)}${pct}`,
-    compareLine: "比较区间：较上次成功快照（快照日期未留存）· 旧同步口径，与结论卡同一数值来源",
+    compareLine: `比较区间：较上次成功快照${previousSnapshotText(previousSnapshotAsOf)} · 旧同步口径，与结论卡同一数值来源`,
     sourceLine,
   };
 }
@@ -793,14 +812,18 @@ export function netWorthSummaryCard(delta: number | null, netWorth: number, asOf
 // F2.1 card 2 — 现金覆盖变化. The current figure is the F1.1
 // emergencyCoverage result （可动用现金 ÷ 近 3 个有效完整月平均
 // 支出）. A change needs the PREVIOUS successful snapshot's
-// coverage as a fact: getDashboard returns no such field, so
-// the caller passes previousMonths = null and the card reads
-// 暂无可比 for the change — the current figure is still shown
-// as a fact with its basis named, and no delta is invented.
-// When a previous figure exists (both non-null), the change
-// is current − previous in months, with the same glyph +
-// word + signed-number channels as card 1.
-export function cashCoverageSummaryCard(currentMonths: number | null, previousMonths: number | null, cashAmount: number | null, averageMonthlySpend: number | null, usedMonthKeys: string[], blockedReason: string | null, trialActive: boolean): SummaryCardView {
+// coverage as a fact: since F-COMPARE-001 the payload carries
+// it (previousCoverageMonths, computed server-side from the
+// prior snapshot's own facts at save time) and the caller
+// passes it through; payloads written before that fix carry
+// null and the card reads 暂无可比 for the change — the
+// current figure is still shown as a fact with its basis
+// named, and no delta is invented. When a previous figure
+// exists (both non-null), the change is current − previous
+// in months, with the same glyph + word + signed-number
+// channels as card 1; the previous snapshot's date is named
+// too when the payload retained it (previousSnapshotAsOf).
+export function cashCoverageSummaryCard(currentMonths: number | null, previousMonths: number | null, cashAmount: number | null, averageMonthlySpend: number | null, usedMonthKeys: string[], blockedReason: string | null, trialActive: boolean, previousSnapshotAsOf: string | null | undefined): SummaryCardView {
   const basisLine = cashAmount != null && averageMonthlySpend != null
     ? `来源完整度：可动用现金 ${currency.format(cashAmount)} ÷ 平均月支出 ${currency.format(averageMonthlySpend)}（基期月份 ${usedMonthKeys.join("、")}）· F1.1 口径${trialActive ? " · 本页试算" : ""}`
     : `来源完整度：${blockedReason ?? "覆盖依据未提供，未输出覆盖"}`;
@@ -828,13 +851,17 @@ export function cashCoverageSummaryCard(currentMonths: number | null, previousMo
   }
   const diff = currentMonths - previousMonths;
   const direction = diff > 0 ? "增加" : diff < 0 ? "减少" : "持平";
+  const previousDate = previousSnapshotAsOf != null ? new Date(previousSnapshotAsOf) : null;
+  const previousText = previousDate != null && !Number.isNaN(previousDate.getTime())
+    ? ` · 上次快照 ${dateLabel.format(previousDate)}`
+    : "";
   return {
     title: "现金覆盖变化",
     comparable: true,
     direction,
     directionGlyph: trendIndicator(diff),
     valueLine: `${direction} ${trendIndicator(diff)} ${diff > 0 ? "+" : ""}${number.format(diff)} 个月 · 当前 ${number.format(currentMonths)} 个月（上次 ${number.format(previousMonths)} 个月）`,
-    compareLine: "比较区间：较上次成功快照的覆盖率（同一 F1.1 口径）",
+    compareLine: `比较区间：较上次成功快照的覆盖率（同一 F1.1 口径）${previousText}`,
     sourceLine: basisLine,
   };
 }
@@ -923,6 +950,11 @@ export type FactAlertInput = {
   holdingsAll: Array<{ ticker: string; name: string; share: number }>;
   coverageMonths: number | null;
   previousCoverageMonths: number | null;
+  // F-COMPARE-001: the previous snapshot's data date (the
+  // payload's previousSnapshotAsOf, an ISO instant) when the
+  // payload retained one; null on pre-fix payloads, whose
+  // coverage alert keeps the 未留存 wording.
+  previousSnapshotAsOf: string | null;
 };
 
 // F2.2 thresholds (each judged only on facts already on the
@@ -1031,23 +1063,30 @@ export function deriveFactAlerts(input: FactAlertInput): FactAlert[] {
   }
 
   // 3. Cash-coverage change — F1.1 caliber. A change needs the
-  // previous successful snapshot's coverage as a fact;
-  // getDashboard returns no such field, so the caller passes
-  // previousCoverageMonths = null and this family stays silent
-  // (the F2.1 card states the same 暂无可比 fact) — no delta is
+  // previous successful snapshot's coverage as a fact; since
+  // F-COMPARE-001 the payload carries it (previousCoverage
+  // Months, stamped at save time from the prior snapshot's own
+  // facts), so this family fires whenever both figures exist —
+  // pre-fix payloads carry null and stay silent (the F2.1 card
+  // states the same 暂无可比 fact), and no delta is ever
   // invented. When both figures exist, the change is current
   // − previous in months, with the interval stated: the
-  // previous snapshot's date was never retained, this
-  // snapshot's data date is named.
+  // previous snapshot's date is named when the payload
+  // retained it, otherwise stated as 未留存； this snapshot's
+  // data date is always named.
   if (input.coverageMonths != null && input.previousCoverageMonths != null) {
     const diff = input.coverageMonths - input.previousCoverageMonths;
     if (Math.abs(diff) >= 0.5) {
       const direction = diff > 0 ? "增加" : "减少";
+      const previousDayText = input.previousSnapshotAsOf != null ? input.previousSnapshotAsOf.slice(0, 10) : "";
+      const intervalText = previousDayText !== "" && isRealDateText(previousDayText)
+        ? `上次快照日期 ${previousDayText}`
+        : "上次快照日期未留存";
       alerts.push({
         kind: "coverage",
         symbol: trendIndicator(diff),
         label: "现金覆盖变化",
-        text: `现金覆盖由上次 ${number.format(input.previousCoverageMonths)} 个月变为当前 ${number.format(input.coverageMonths)} 个月，${direction} ${trendIndicator(diff)} ${diff > 0 ? "+" : ""}${number.format(diff)} 个月（F1.1 口径；上次快照日期未留存，本次数据日期 ${asOfDayText !== "" ? asOfDayText : "未提供"}）`,
+        text: `现金覆盖由上次 ${number.format(input.previousCoverageMonths)} 个月变为当前 ${number.format(input.coverageMonths)} 个月，${direction} ${trendIndicator(diff)} ${diff > 0 ? "+" : ""}${number.format(diff)} 个月（F1.1 口径；${intervalText}，本次数据日期 ${asOfDayText !== "" ? asOfDayText : "未提供"}）`,
       });
     }
   }
@@ -1084,10 +1123,11 @@ export function deriveFactAlerts(input: FactAlertInput): FactAlert[] {
 // F2.2 section: renders directly under the F2.1 summary strip
 // on the overview tab, and renders NOTHING when no alert
 // fires — a fresh, unremarkable state needs no box. The
-// previous coverage figure is null by construction (the
-// payload carries no such fact), exactly as the F2.1 card 2
-// wiring passes it.
-function FactAlertsSection({ data, coverageMonths }: { data: Dashboard; coverageMonths: number | null }) {
+// previous coverage figure and the previous snapshot's date
+// come from the payload's F-COMPARE-001 anchors (null on
+// pre-fix payloads), exactly as the F2.1 card 2 wiring passes
+// them.
+function FactAlertsSection({ data, coverageMonths, trialActive }: { data: Dashboard; coverageMonths: number | null; trialActive: boolean }) {
   const alerts = deriveFactAlerts({
     asOf: data.asOf,
     today: localTodayKey(),
@@ -1096,7 +1136,11 @@ function FactAlertsSection({ data, coverageMonths }: { data: Dashboard; coverage
     bankAccounts: data.accounts.filter((account) => account.type === "account"),
     holdingsAll: data.holdingsAll,
     coverageMonths,
-    previousCoverageMonths: null,
+    // F-COMPARE-001: a trial-scope current figure (on-page
+    // account exclusion) is never compared against the stored
+    // full-scope previous — the family stays silent then.
+    previousCoverageMonths: trialActive ? null : data.previousCoverageMonths,
+    previousSnapshotAsOf: data.previousSnapshotAsOf,
   });
   if (alerts.length === 0) return null;
   return (
@@ -1126,7 +1170,8 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
       <div className="chart-tooltip__label">{label}</div>
       {visible.map((item) => (
         <div className="chart-tooltip__row" key={item.name}>
-          <span className="chart-tooltip__dot" style={{ background: item.color }} />
+          {/* L2.2: a pattern-filled series keeps its hatch in the tooltip swatch, not a blank dot. */}
+          <span className="chart-tooltip__dot" style={{ background: item.color?.startsWith("url(") ? "repeating-linear-gradient(45deg, var(--dim) 0 2px, var(--chart-muted) 2px 4px)" : item.color }} />
           <span>{item.name}</span>
           <strong>{currency.format(item.value ?? 0)}</strong>
         </div>
@@ -1261,15 +1306,23 @@ function TrendCharts({ months }: { months: Month[] }) {
 
       <article className="chart-panel">
         <div className="chart-heading"><h3>每月结余</h3><span>收入 − 支出</span></div>
+        {/* L2.2: the two bar series differ by pattern as well as colour, and the legend names each shape. */}
+        <p className="chart-legend">斜纹柱：月收入 · 实心柱：月支出 · 折线＋圆点：月结余</p>
         <div className="chart-frame chart-frame--small">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 10, right: 4, left: -22, bottom: 0 }}>
+              <defs>
+                <pattern id="incomeHatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+                  <rect width="6" height="6" fill="var(--chart-muted)" />
+                  <rect width="2" height="6" fill="var(--dim)" />
+                </pattern>
+              </defs>
               <CartesianGrid vertical={false} stroke="var(--grid)" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={22} />
               <YAxis domain={surplusDomain} tickFormatter={(value: number) => (value / 10_000).toFixed(1)} tickLine={false} axisLine={false} width={48} />
               <Tooltip content={<ChartTooltip />} />
               <ReferenceLine y={0} stroke="var(--border-strong)" />
-              <Bar dataKey="income" name="月收入" fill="var(--chart-muted)" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="income" name="月收入" fill="url(#incomeHatch)" radius={[3, 3, 0, 0]} />
               <Bar dataKey="totalSpend" name="月支出" fill="var(--accent-soft-strong)" radius={[3, 3, 0, 0]} />
               <Line type="monotone" dataKey="monthlySurplus" name="月结余" stroke="var(--accent)" strokeWidth={2.5} dot={{ r: 2.5 }} />
             </ComposedChart>
@@ -2217,11 +2270,13 @@ function accountTypeLabel(type: Account["type"]): string {
 // The card's single conclusion sentence. The glyph, signed
 // amount, percent and direction word all ride on text /
 // numbers / symbols, never on colour alone.
-export function conclusionOneLiner(delta: number | null, view: WeeklyDeltaView, hasArch: boolean): string {
+export function conclusionOneLiner(delta: number | null, view: WeeklyDeltaView, hasArch: boolean, previousSnapshotAsOf: string | null | undefined): string {
   if (!view.comparable || delta == null || view.direction == null) return "暂无可比快照";
   const caliber = hasArch ? "旧同步口径 · " : "";
   const pct = view.percent != null ? `（${view.percent > 0 ? "+" : ""}${percent.format(view.percent)}）` : "";
-  return `结论：${caliber}较上次成功快照（日期未留存）${view.direction} ${trendIndicator(delta)} ${signedCurrency(delta)}${pct}`;
+  // F-COMPARE-001: name the previous snapshot's date when the
+  // payload retained it; pre-fix payloads keep 日期未留存.
+  return `结论：${caliber}较上次成功快照${previousSnapshotText(previousSnapshotAsOf)}${view.direction} ${trendIndicator(delta)} ${signedCurrency(delta)}${pct}`;
 }
 
 function TotalAssetsConclusionCard({ data, refreshFailed }: { data: Dashboard; refreshFailed: boolean }) {
@@ -2243,7 +2298,7 @@ function TotalAssetsConclusionCard({ data, refreshFailed }: { data: Dashboard; r
       <div className="conclusion-card__value">
         <strong>{currency.format(arch ? arch.total : data.live.netWorth)}</strong>
       </div>
-      <p className={`conclusion-card__conclusion ${valueTone(delta)}`}>{conclusionOneLiner(delta, view, arch != null)}</p>
+      <p className={`conclusion-card__conclusion ${valueTone(delta)}`}>{conclusionOneLiner(delta, view, arch != null, data.previousSnapshotAsOf)}</p>
       {arch ? (
         <p className="fact-card__note">金额已计入 {arch.amountIncluded}/{arch.amountTotal} 个账户 · 有效余额日期 {arch.validDateCount}/{arch.dateTotal} 个账户 · Plaid 层拉取于 {pulledText}</p>
       ) : null}
@@ -2290,8 +2345,8 @@ function ConclusionCaliberDetail({ data, savingsRateNote, emergencyNote }: { dat
       <p className="fact-card__note">
         {view.comparable
           ? arch
-            ? "旧同步口径 · 较上次成功快照（日期未留存）：旧同步净资产与上次成功快照之差，分母同为旧同步净资产；不是上方新架构主数字的变化，两者不要互相推导。两次快照的间隔不固定，不代表固定时间间隔。"
-            : "较上次成功快照（日期未留存）：与上次成功快照的净资产之差；两次快照的间隔不固定，不代表固定时间间隔。"
+            ? `旧同步口径 · 较上次成功快照${previousSnapshotText(data.previousSnapshotAsOf)}：旧同步净资产与上次成功快照之差，分母同为旧同步净资产；不是上方新架构主数字的变化，两者不要互相推导。两次快照的间隔不固定，不代表固定时间间隔。`
+            : `较上次成功快照${previousSnapshotText(data.previousSnapshotAsOf)}：与上次成功快照的净资产之差；两次快照的间隔不固定，不代表固定时间间隔。`
           : arch
             ? "旧同步口径：首次同步、或上次快照不可用时没有可比对象；下一次成功同步后生成对比。"
             : "首次同步、或上次快照不可用时没有可比对象；下一次成功同步后生成对比。"}
@@ -2386,19 +2441,19 @@ function AvailableCashPanel({
         {" · "}勾选仅在本页试算，不保存、不改动任何原始余额；应急金覆盖的分子只用这里计入的现金。
       </p>
       {activeStale.length > 0 ? (
-        <p className="fact-card__stale">现金余额陈旧：{activeStale.join("、")} 沿用旧余额日期，本次未输出覆盖，等待下次同步更新。</p>
+        <p className="fact-card__stale">▲ 现金余额陈旧：{activeStale.join("、")} 沿用旧余额日期，本次未输出覆盖，等待下次同步更新。</p>
       ) : null}
       {excludedStale.length > 0 ? (
         <p className="fact-card__note">陈旧现金账户 {excludedStale.join("、")} 已在本页试算中排除，未计入试算金额；默认口径仍待下次同步更新。</p>
       ) : null}
       {activeUnverified.length > 0 ? (
-        <p className="fact-card__stale">现金账户未核实：{activeUnverified.map((account) => account.source).join("、")} 标记为未核实，金额只作已记录事实，未计入可动用现金，本次未输出覆盖。</p>
+        <p className="fact-card__stale">▲ 现金账户未核实：{activeUnverified.map((account) => account.source).join("、")} 标记为未核实，金额只作已记录事实，未计入可动用现金，本次未输出覆盖。</p>
       ) : null}
       {excludedUnverified.length > 0 ? (
         <p className="fact-card__note">未核实现金账户 {excludedUnverified.map((account) => account.source).join("、")} 已在本页试算中排除，未计入试算金额；默认口径同样不计入其金额。</p>
       ) : null}
       {activeConflict.length > 0 ? (
-        <p className="fact-card__stale">现金账户元数据冲突待核对：{activeConflict.map((account) => account.source).join("、")} 的重复元数据冲突，无法唯一关联，金额只作已记录事实，未计入可动用现金，本次未输出覆盖。</p>
+        <p className="fact-card__stale">▲ 现金账户元数据冲突待核对：{activeConflict.map((account) => account.source).join("、")} 的重复元数据冲突，无法唯一关联，金额只作已记录事实，未计入可动用现金，本次未输出覆盖。</p>
       ) : null}
       {excludedConflict.length > 0 ? (
         <p className="fact-card__note">元数据冲突现金账户 {excludedConflict.map((account) => account.source).join("、")} 已在本页试算中排除，未计入试算金额；默认口径同样不计入其金额，待核对后恢复。</p>
@@ -2676,14 +2731,14 @@ export function archRowDateLabel(row: ArchNetWorthData["rows"][number]): string 
 // snapshot layer line points at. Row rendering (name, DATE-1
 // date label, signed amount) is unchanged; freshness is stated
 // per layer in text + symbol, never by color alone.
-function ArchAccountsDetail({ arch, liveNetWorth, weeklyDelta }: { arch: ArchNetWorthData; liveNetWorth: number; weeklyDelta: number | null }) {
+function ArchAccountsDetail({ arch, liveNetWorth, weeklyDelta, previousSnapshotAsOf }: { arch: ArchNetWorthData; liveNetWorth: number; weeklyDelta: number | null; previousSnapshotAsOf: string | null }) {
   return (
     <section className="section-block" aria-label="总资产账户明细（新架构）">
       <SectionTitle title="总资产账户明细" meta={`新架构（F-ARCH-001）· ${arch.rows.length} 个账户`} />
       <p className="fact-card__note">
         旧同步口径对照（明细追溯）：旧同步净资产 {currency.format(liveNetWorth)}
         {weeklyDelta != null
-          ? ` · 旧同步口径 · 较上次成功快照（日期未留存）${trendIndicator(weeklyDelta)} ${signedCurrency(weeklyDelta)}`
+          ? ` · 旧同步口径 · 较上次成功快照${previousSnapshotText(previousSnapshotAsOf)}${trendIndicator(weeklyDelta)} ${signedCurrency(weeklyDelta)}`
           : " · 旧同步口径暂无可比快照"}
         ；本节逐户金额与总览主数字为新架构（F-ARCH-001）口径，与旧同步口径不要互相推导。
       </p>
@@ -2729,6 +2784,34 @@ export function investmentSummaryLine(perf: Dashboard["investmentPerformance"]):
 export function holdingsSummaryLine(data: Dashboard): string {
   const count = data.holdingsAll.length > 0 ? ` · 全部持仓 ${data.holdingsAll.length} 只` : "";
   return `持仓 — 前三集中度 ${percent.format(data.concentrationTop3)}${count}`;
+}
+
+// F3.2 订阅与周期支出体检：display helpers for the recurring
+// charges the server inferred at ingest (detectRecurringCharges
+// in server/src/recurringCharges.ts). Cadence labels avoid the
+// swept weekly-refresh wording; meaning always rides on the
+// glyph + text + numbers together, never colour alone.
+export type RecurringChargeRow = Dashboard["recurringCharges"][number];
+
+export function recurringCadenceLabel(cadence: RecurringChargeRow["cadence"]): string {
+  if (cadence === "weekly") return "按周";
+  if (cadence === "monthly") return "按月";
+  if (cadence === "quarterly") return "按季";
+  return "按年";
+}
+
+export function recurringPriceChangeText(charge: RecurringChargeRow): string {
+  const delta = charge.priceDelta;
+  const pctText = charge.pricePercent == null
+    ? ""
+    : `（${charge.pricePercent > 0 ? "+" : ""}${percent.format(charge.pricePercent)}）`;
+  if (charge.priceDirection === "up") return `▲ 涨价 +${currencyPrecise.format(delta)}${pctText}`;
+  if (charge.priceDirection === "down") return `▼ 降价 −${currencyPrecise.format(Math.abs(delta))}${pctText}`;
+  return `● 持平 ${currencyPrecise.format(0)}（0.0%）`;
+}
+
+export function recurringAnnualizedTotal(charges: RecurringChargeRow[]): number {
+  return charges.reduce((sum, charge) => sum + charge.annualizedCost, 0);
 }
 
 // DAILY-MERGE-001 — CORRECTED (owner correction 2026-10-24
@@ -3709,13 +3792,14 @@ function SpendCalendar({ data }: { data: Dashboard }) {
 // three fact cards （净资产变化 / 现金覆盖变化 / 当月支出进度）
 // rendered above the conclusion card, each built by its pure
 // F2.1 builder above and each judging comparability on its
-// own facts. The cash-coverage change passes previousMonths
-// = null BY CONSTRUCTION: getDashboard returns no previous-
-// snapshot coverage fact, so the card honestly reads 暂无可比
-// for the change instead of inventing a comparison value; no
-// server field or action was added for this. The strip is
-// display-only (no control, nothing to tap), and the FIRE
-// one-liner below keeps its own 「线性估算，不含投资回报」 line.
+// own facts. The cash-coverage change passes the payload's
+// F-COMPARE-001 previousCoverageMonths (the prior snapshot's
+// own coverage, stamped server-side at save time): pre-fix
+// payloads carry null there and the card honestly reads
+// 暂无可比 for the change instead of inventing a comparison
+// value. The strip is display-only (no control, nothing to
+// tap), and the FIRE one-liner below keeps its own
+// 「线性估算，不含投资回报」 line.
 function TopSummaryCards({
   data,
   current,
@@ -3730,8 +3814,13 @@ function TopSummaryCards({
   trialActive: boolean;
 }) {
   const cards = [
-    netWorthSummaryCard(data.live.weeklyDelta, data.live.netWorth, data.asOf, data.accounts),
-    cashCoverageSummaryCard(coverage.months, null, coverage.cashAmount, spendBasis.averageMonthlySpend, spendBasis.usedMonthKeys, coverage.reason, trialActive),
+    netWorthSummaryCard(data.live.weeklyDelta, data.live.netWorth, data.asOf, data.accounts, data.previousSnapshotAsOf),
+    // F-COMPARE-001: while the on-page trial is active the
+    // current figure is a trial-scope re-sum, which has no
+    // comparable stored previous — the change stays 暂无可比
+    // (previous passed as null) rather than comparing a trial
+    // figure against the full-scope snapshot fact.
+    cashCoverageSummaryCard(coverage.months, trialActive ? null : data.previousCoverageMonths, coverage.cashAmount, spendBasis.averageMonthlySpend, spendBasis.usedMonthKeys, coverage.reason, trialActive, data.previousSnapshotAsOf),
     monthSpendProgressCard(current.totalSpend, current.snapshotDate || current.key, current.integrity, spendBasis.averageMonthlySpend, spendBasis.usedMonths, spendBasis.missingMonths, spendBasis.usedMonthKeys),
   ];
   return (
@@ -3753,14 +3842,6 @@ function TopSummaryCards({
   );
 }
 
-// 「总览」 tab (owner ruling 1, restored 2026-10-24): kept
-// short, conclusion first — F2.1 top summary strip (at most
-// three fact cards) → F2.2 fact alerts (rendered only when
-// at least one alert fires) → total-assets conclusion card →
-// this month's 7 key metrics → data-anomaly strip (never
-// folded) → one-line FIRE summary → net-worth daily series
-// (with its near-7-day change row) → daily-spend summary strip
-// (near-7-day row + coverage meta + 查看日历明细 jump).
 // F-DASH-P0-4 overview upgrade (purely additive): the dual
 // net-worth hero, the fact action bar, the TWR/MWR return
 // pair with its three-factor split, and the Plaid freshness
@@ -3887,6 +3968,14 @@ function ReturnMetricsSection({ view }: { view: OverviewUpgradeData }) {
   );
 }
 
+// 「总览」 tab (owner ruling 1, restored 2026-10-24): kept
+// short, conclusion first — F2.1 top summary strip (at most
+// three fact cards) → F2.2 fact alerts (rendered only when
+// at least one alert fires) → total-assets conclusion card →
+// this month's 7 key metrics → data-anomaly strip (never
+// folded) → one-line FIRE summary → net-worth daily series
+// (with its near-7-day change row) → daily-spend summary strip
+// (near-7-day row + coverage meta + 查看日历明细 jump).
 function OverviewTab({
   data,
   refreshFailed,
@@ -3922,7 +4011,7 @@ function OverviewTab({
       {overviewUpgrade ? <DualNetWorthHero dual={overviewUpgrade.dualNetWorth} /> : null}
       {overviewUpgrade ? <OverviewActionBar items={overviewUpgrade.actions} /> : null}
       <TopSummaryCards data={data} current={current} coverage={coverage} spendBasis={spendBasis} trialActive={excludedCashSources.size > 0} />
-      <FactAlertsSection data={data} coverageMonths={coverage.months} />
+      <FactAlertsSection data={data} coverageMonths={coverage.months} trialActive={excludedCashSources.size > 0} />
       <TotalAssetsConclusionCard data={data} refreshFailed={refreshFailed} />
       <section className="metric-grid" aria-label="本月关键指标">
         <Metric label="月收入" value={<span title={currency.format(current.income)}>{compactCurrency.format(current.income)}</span>} />
@@ -4123,43 +4212,37 @@ function ArchDemoPreviewSection({ foldHint }: { foldHint: ReactNode }) {
   );
 }
 
-// 「明细」 tab: daily-spend Calendar first, then the four
-// evidence folds, then the ledger folds （口径与来源说明 /
-// trend + range / monthly records / F-ARCH account rows /
-// snapshot account detail).
-// F3.2 订阅与周期支出体检：纯渲染组件，只呈现服务端 recurringCharges 结果。
-// 色弱规则：方向恒用符号▲/▼/●配文字与数字，不只靠颜色。44px 最小触达沿既有样式。
-function RecurringChargesPanel({ charges }: { charges: Dashboard["recurringCharges"] }) {
-  const list = charges ?? [];
+// F3.2 订阅与周期支出 panel: facts only, rendered from the
+// dashboard's recurringCharges (inferred server-side at ingest
+// from the refresh transactions). No buttons and no actions of
+// any kind — display and reminder only. Rows are >=44px tall;
+// price movement is carried by glyph + text + amount + percent.
+function RecurringChargesPanel({ charges }: { charges: RecurringChargeRow[] }) {
   return (
-    <section aria-label="订阅与周期支出" className="recurring-charges">
-      <h3>订阅与周期支出</h3>
-      <p className="fact-card__note">基于历史交易推断的周期性扣费，仅供核对。</p>
-      <p className="fact-card__note">只做事实展示，不提供代取消、代谈判或自动操作。</p>
-      {list.length === 0 ? (
-        <p className="fact-card__note">暂无识别结果（证据不足或下次成功刷新后更新）。</p>
+    <section className="recurring-panel" aria-label="订阅与周期支出">
+      <div className="recurring-panel__heading">
+        <h2>订阅与周期支出</h2>
+        <span>{charges.length > 0 ? `${charges.length} 项 · 年化合计 ${currencyPrecise.format(recurringAnnualizedTotal(charges))}` : "暂无识别结果"}</span>
+      </div>
+      <p className="recurring-panel__note">基于历史交易推断的周期性扣费，仅供核对</p>
+      <p className="recurring-panel__note">只做事实展示，不提供代取消/代谈判操作</p>
+      {charges.length === 0 ? (
+        <p className="recurring-panel__empty">暂未从已同步交易中识别出证据充足的周期性扣费；下次刷新后会按最新交易重新推断。</p>
       ) : (
-        <div>
-          {list.map((c, i) => {
-            const sym = c.priceChange.direction === "up" ? "▲" : c.priceChange.direction === "down" ? "▼" : "●";
-            const dirWord = c.priceChange.direction === "up" ? "涨价" : c.priceChange.direction === "down" ? "降价" : "持平";
-            const deltaText =
-              c.priceChange.direction === "flat"
-                ? "持平"
-                : `${dirWord} ${c.priceChange.amountDelta > 0 ? "+" : ""}${currency.format(c.priceChange.amountDelta)}（${c.priceChange.pctDelta > 0 ? "+" : ""}${c.priceChange.pctDelta.toFixed(1)}%）`;
-            return (
-              <div className="account-row" key={`${c.merchant}-${i}`}>
-                <div>
-                  <strong>{c.merchant}</strong>
-                  <span>{c.cadenceLabel} · 年化 {currency.format(c.annualizedCost)} · 最近 {currency.format(c.lastAmount)}（{c.lastDate}）</span>
-                </div>
-                <div>
-                  <span aria-label={`价格变化：${dirWord}`}>{sym} {deltaText}</span>
-                  <span> · 下次预计 {c.nextExpectedDate}</span>
-                </div>
+        <div className="recurring-list">
+          {charges.map((charge) => (
+            <div className="recurring-row" key={charge.normalizedMerchant}>
+              <div className="recurring-row__main">
+                <strong>{charge.merchant}</strong>
+                <span>{recurringCadenceLabel(charge.cadence)} · 最近一次 {currencyPrecise.format(charge.latestAmount)} · 共 {charge.occurrences} 笔</span>
               </div>
-            );
-          })}
+              <div className="recurring-row__facts">
+                <span>年化成本 <b className="font-num">{currencyPrecise.format(charge.annualizedCost)}</b></span>
+                <span>最近价格变化 <b>{recurringPriceChangeText(charge)}</b></span>
+                <span>下次预计扣费日 <b className="font-num">{dateLabel.format(monthDate(charge.nextExpectedDate))}</b></span>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </section>
@@ -4412,6 +4495,7 @@ function TxReviewCandidateItem({ candidate }: { candidate: TxReviewCandidateRow 
             确认为当前分类
           </button>
           <input
+            {...FIELDS.saveCategoryRule.category}
             type="text"
             className="tx-review-input"
             value={draft}
@@ -4514,6 +4598,10 @@ function TxReviewQueuePanel({ queue }: { queue: TxReviewQueueData | null }) {
   );
 }
 
+// 「明细」 tab: daily-spend Calendar first, then the four
+// evidence folds, then the ledger folds （口径与来源说明 /
+// trend + range / monthly records / F-ARCH account rows /
+// snapshot account detail).
 function DetailTab({
   data,
   current,
@@ -4603,7 +4691,7 @@ function DetailTab({
         {data.archNetWorth ? (
           <details className="evidence-fold">
             <summary><span>总资产账户明细 — {data.archNetWorth.rows.length} 个账户 · 新架构（F-ARCH-001）</span>{foldHint}</summary>
-            <ArchAccountsDetail arch={data.archNetWorth} liveNetWorth={data.live.netWorth} weeklyDelta={data.live.weeklyDelta} />
+            <ArchAccountsDetail arch={data.archNetWorth} liveNetWorth={data.live.netWorth} weeklyDelta={data.live.weeklyDelta} previousSnapshotAsOf={data.previousSnapshotAsOf} />
           </details>
         ) : null}
         <details className="evidence-fold">
@@ -4634,11 +4722,8 @@ function DetailTab({
           </section>
         </details>
       </div>
-      {/* F3.2 订阅与周期支出体检：明细页签末尾加法式面板 */}
       <RecurringChargesPanel charges={data.recurringCharges} />
-      {/* F3.3 未来现金流预测：明细页签末尾加法式面板（服务端已算好的 forecast 只渲染） */}
       <CashFlowForecastPanel forecast={data.cashFlowForecast} />
-      {/* F3.5 交易待复核队列：明细页签末尾加法式面板 */}
       <TxReviewQueuePanel queue={txReviewQueue} />
     </>
   );
@@ -4655,7 +4740,7 @@ function DetailTab({
 // optional `trading` field) and the 期权 tab only the
 // server-computed options view (the additive `optionsTab`
 // field) — none of the finance sections move.
-function DashboardView({ data, refreshFailed, trading, txReviewQueue, optionsTab, overviewUpgrade }: { data: Dashboard; refreshFailed: boolean; trading: Record<string, unknown> | null; txReviewQueue: TxReviewQueueData | null; optionsTab: OptionsTabData | null; overviewUpgrade: OverviewUpgradeData | null }) {
+function DashboardView({ data, refreshFailed, trading, tradingIngest, tradingObservations, txReviewQueue, optionsTab, overviewUpgrade }: { data: Dashboard; refreshFailed: boolean; trading: Record<string, unknown> | null; tradingIngest: TradingIngestStatusData | null; tradingObservations: TradingIngestObservationsData | null; txReviewQueue: TxReviewQueueData | null; optionsTab: OptionsTabData | null; overviewUpgrade: OverviewUpgradeData | null }) {
   const [activeTab, setActiveTab] = useState<"overview" | "fire" | "detail" | "trading" | "options">("overview");
   const [range, setRange] = useState<Range>("12m");
   // F1.1: the owner's available-cash trial selection. Page-local
@@ -4768,7 +4853,7 @@ function DashboardView({ data, refreshFailed, trading, txReviewQueue, optionsTab
       ) : activeTab === "fire" ? (
         <FireTab data={data} spendBasis={spendBasis} />
       ) : activeTab === "trading" ? (
-        <TradingTab trading={trading} />
+        <TradingTab trading={trading} ingest={tradingIngest} observations={tradingObservations} />
       ) : activeTab === "options" ? (
         <OptionsTab view={optionsTab} />
       ) : (
@@ -5426,6 +5511,18 @@ export function App() {
     enabled: dashboard.data?.access === "owner",
     refetchInterval: (query) => query.state.data?.state?.status === "running" ? 3000 : false,
   });
+  // TRADING-PROBE/PUSH-002: the trading ingest observations
+  // behind the 「交易」 tab's diagnostics panel (recent attempts
+  // + stored counts; the probe itself is a mutation inside the
+  // panel). Owner-only, same pattern as the refresh
+  // observations: disabled until the dashboard read confirms
+  // owner access, and the server independently returns
+  // guest_denied with zero data to anyone else.
+  const tradingObservations = useQuery({
+    queryKey: ["finance-trading-ingest-observations"],
+    queryFn: () => api.getTradingIngestObservations({}),
+    enabled: dashboard.data?.access === "owner",
+  });
   // 「检查进度」 session state: the gate blocks a double-click from
   // starting a second pair of reads (only this check's own button
   // is disabled meanwhile — nothing else is locked), and the last
@@ -5524,7 +5621,7 @@ export function App() {
         ) : guestDenied ? (
           <div className="state-screen private-state"><div className="private-state__mark" aria-hidden="true">$</div><h1>财务数据仅所有者可查看</h1><p>此看板包含私人账户与持仓信息，已停止向共享访客展示。</p></div>
         ) : response?.data ? (
-          <DashboardView data={response.data} refreshFailed={status === "error"} trading={response.trading ?? null} txReviewQueue={response.txReviewQueue ?? null} optionsTab={response.optionsTab ?? null} overviewUpgrade={response.overviewUpgrade ?? null} />
+          <DashboardView data={response.data} refreshFailed={status === "error"} trading={response.trading ?? null} tradingIngest={response.tradingIngest ?? null} tradingObservations={tradingObservations.data ?? null} txReviewQueue={response.txReviewQueue ?? null} optionsTab={response.optionsTab ?? null} overviewUpgrade={response.overviewUpgrade ?? null} />
         ) : status === "error" ? (
           <div className="empty-state">
             <div className="empty-state__rule" />

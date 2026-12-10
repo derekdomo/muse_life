@@ -3,6 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { sanitizeChapterHtml } from "./epub";
 import { newRequestId, statusMessage, type Book } from "./lib";
+import {
+  focusDialogInitial,
+  handleDialogKeyDown,
+  restoreDialogFocus,
+} from "./dialogFocus";
 
 // Find the text node + local offset for a global char offset inside a
 // container (offset counts textContent chars — the same measure used
@@ -408,6 +413,38 @@ export function Reader({
   // chapter-0 request errored or came back forbidden.
   const [switching, setSwitching] = useState(false);
   const [switchFailed, setSwitchFailed] = useState(false);
+  // L2.2: the Reader is this app's one true modal dialog — it
+  // covers the whole screen while the page underneath stays
+  // mounted. On open focus moves inside it, Tab / Shift+Tab are
+  // trapped against a freshly queried control list (TOC, banners
+  // and the selection bar come and go), Escape closes it, and on
+  // close focus returns to the button that opened it — or, if that
+  // button is gone, to the current bottom-nav tab.
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const container = dialogRef.current;
+    if (!container) return;
+    const trigger =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : null;
+    focusDialogInitial(container);
+    const onKeyDown = (e: KeyboardEvent) => {
+      handleDialogKeyDown(e, container, document.activeElement, () =>
+        onCloseRef.current(),
+      );
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      restoreDialogFocus(trigger, () =>
+        document.querySelector<HTMLElement>('nav [aria-current="page"]'),
+      );
+    };
+  }, []);
 
   const chapter = useQuery({
     queryKey: ["chapter", book.id, chapterIdx],
@@ -675,7 +712,14 @@ export function Reader({
     "";
 
   return (
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`阅读器：《${book.title}》`}
+      tabIndex={-1}
+      className="fixed inset-0 z-40 overflow-y-auto bg-[var(--bg)]"
+    >
       <div className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--bg)]/95 pt-safe">
         <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 py-2">
           <button
@@ -776,7 +820,7 @@ export function Reader({
       <main className="mx-auto max-w-2xl px-5 pb-40 pt-6">
         {versionStale && (
           <div role="alert" className="mb-4 rounded-xl border border-[var(--accent)] px-4 py-3">
-            <p className="text-sm font-medium">书籍已有新版本</p>
+            <p className="text-sm font-medium">▲ 书籍已有新版本</p>
             <p className="mt-1 text-sm text-[var(--dim)]">
               你正在读的是旧版本正文；已经保存的片段和批注仍按旧版本出处保留，不会被改成新版本。
               旧版本的选文和阅读位置不会写入新版本。旧版后续章节已不可用，可保留当前选文后切换新版。
@@ -831,7 +875,7 @@ export function Reader({
         )}
         {switchPhase === "switch-failed" && (
           <div role="alert" className="mt-3 rounded-xl border border-[var(--accent2)] px-4 py-3">
-            <p className="text-sm font-medium">新版本切换失败</p>
+            <p className="text-sm font-medium">▲ 新版本切换失败</p>
             <p className="mt-1 text-sm text-[var(--dim)]">
               新版本第 1 章没有加载成功，上方仍是切换前显示的内容；已有的选文草稿会保留在这里，
               切换完成前仍不会保存阅读位置或片段。可以重试切换——仍从第 1 章开始，不会改动当前内容。

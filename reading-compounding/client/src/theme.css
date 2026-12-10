@@ -61,6 +61,31 @@
   }
 }
 
+/* L2.2: clearly visible keyboard focus on every interactive
+   element. No utility in this app removes outlines, and no
+   overflow container clips this ring (the one scrolling list,
+   the reader TOC, pads its rows wider than the offset). The
+   dialog container itself (tabIndex -1) is excluded: it only
+   holds focus while its content loads. */
+button:focus-visible,
+a[href]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* L2.2: disabled is not opacity alone. */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
 .font-serif-book {
   font-family: "Songti SC", "Noto Serif CJK SC", "STSong", "SimSun", Georgia,
     "Times New Roman", serif;

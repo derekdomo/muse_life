@@ -147,6 +147,11 @@ function CardItem({
         highlighted ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/40" : "border-[var(--border)]"
       }`}
     >
+      {highlighted && (
+        <p className="mb-1.5 text-xs font-semibold text-[var(--accent)]">
+          ◎ 已定位到这张卡
+        </p>
+      )}
       <p className="font-serif-book text-[19px] font-semibold leading-snug">{card.core}</p>
       <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--dim)]">
         {card.sourceLabel && <span>出处：{card.sourceLabel}</span>}

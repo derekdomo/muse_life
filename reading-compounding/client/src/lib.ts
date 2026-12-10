@@ -36,7 +36,7 @@ export const IMPORT_STATUS_LABEL: Record<Book["importStatus"], string> = {
   none: "未导入",
   pending: "待导入",
   processing: "处理中…",
-  failed: "导入失败",
+  failed: "▲ 导入失败",
   ready: "✓ 可读",
 };
 

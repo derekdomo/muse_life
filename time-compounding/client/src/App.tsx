@@ -44,7 +44,7 @@ const CATEGORY_META: Record<
   string,
   { color: string; dash?: string; dashLabel: string; symbol: string }
 > = {
-  工作: { color: "#0072B2", dashLabel: "实线", symbol: "●" },
+  工作: { color: "#0072B2", dashLabel: "细实线", symbol: "●" },
   家庭陪伴: { color: "#E69F00", dash: "7 4", dashLabel: "长虚线", symbol: "▲" },
   学习: { color: "#009E73", dash: "2 3", dashLabel: "点线", symbol: "■" },
   创造: { color: "#CC79A7", dash: "12 4 3 4", dashLabel: "长短虚线", symbol: "◆" },
@@ -180,6 +180,14 @@ const ERROR_TEXT: Record<string, string> = {
   not_found: "这条记录已经不存在了。",
   unavailable: "账本暂时不可用，草稿或当前选择已保留，请稍后再试。",
 };
+
+// A page-level notice always knows whether it reports success or failure,
+// so it can carry a ✓ / ⚠ symbol and the right live role — success and
+// failure must never be told apart by color alone.
+interface Notice {
+  kind: "success" | "error";
+  text: string;
+}
 
 // ------------------------------------------------------------------- draft
 
@@ -319,12 +327,15 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
                     fontSize: 12,
                   }}
                 />
+                {/* Total vs the one solid category line （工作）: thicker
+                    stroke plus a dot at every week, so the two solid lines
+                    differ by weight and markers, not only by hue. */}
                 <Line
                   type="monotone"
                   dataKey="已记录覆盖"
                   stroke={TOTAL_COLOR}
-                  strokeWidth={2.5}
-                  dot={{ r: 2.5 }}
+                  strokeWidth={3}
+                  dot={{ r: 3 }}
                   connectNulls={false}
                 />
                 {presentCategories.map((c) => (
@@ -345,10 +356,11 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
           {/* Legend: line style + symbol + name — never color alone. */}
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">
             <li className="flex items-center gap-1.5 text-xs text-[var(--text)]">
-              <svg width="26" height="6" aria-hidden="true">
-                <line x1="0" y1="3" x2="26" y2="3" stroke={TOTAL_COLOR} strokeWidth="2.5" />
+              <svg width="26" height="8" aria-hidden="true">
+                <line x1="0" y1="4" x2="26" y2="4" stroke={TOTAL_COLOR} strokeWidth="3" />
+                <circle cx="13" cy="4" r="3" fill={TOTAL_COLOR} />
               </svg>
-              <span>已记录覆盖（实线 · 时间轴并集）</span>
+              <span>已记录覆盖（粗实线 · 带圆点 · 时间轴并集）</span>
             </li>
             {presentCategories.map((c) => (
               <li key={c} className="flex items-center gap-1.5 text-xs text-[var(--text)]">
@@ -415,7 +427,7 @@ export function App() {
   // explicitly confirming a save over it.
   const [conflictEntry, setConflictEntry] = useState<Entry | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [priorityDraft, setPriorityDraft] = useState<string[] | null>(null);
   // Category filter: narrows ONLY the interval list below — the week's
@@ -460,12 +472,14 @@ export function App() {
   const deleteMutation = useMutation({
     mutationFn: api.deleteEntry,
     onSuccess: () => invalidate(),
-    onError: () => setNotice("账本暂时不可用，这笔记录没有删除，请稍后再试。"),
+    onError: () =>
+      setNotice({ kind: "error", text: "账本暂时不可用，这笔记录没有删除，请稍后再试。" }),
   });
   const prioritiesMutation = useMutation({
     mutationFn: api.setPriorities,
     onSuccess: () => invalidate(),
-    onError: () => setNotice("账本暂时不可用，重点选择已保留，请稍后再试。"),
+    onError: () =>
+      setNotice({ kind: "error", text: "账本暂时不可用，重点选择已保留，请稍后再试。" }),
   });
 
   const data = dashboard.data;
@@ -509,7 +523,10 @@ export function App() {
     if (res.ok) {
       setDraft(null);
       setConflictEntry(null);
-      setNotice(draft.entryId == null ? "已记下这一笔。" : "修改已保存。");
+      setNotice({
+        kind: "success",
+        text: draft.entryId == null ? "已记下这一笔。" : "修改已保存。",
+      });
     } else {
       // Draft (and its text) stays exactly as typed; only a conflict swaps in
       // a fresh requestId so the corrected resubmission can go through.
@@ -543,13 +560,16 @@ export function App() {
     }
     setConfirmDeleteId(null);
     if (res.ok) {
-      setNotice("已删除这一笔。");
+      setNotice({ kind: "success", text: "已删除这一笔。" });
       if (draft?.entryId === entry.id) {
         setDraft(null);
         setConflictEntry(null);
       }
     } else {
-      setNotice(ERROR_TEXT[res.error ?? ""] ?? "删除失败，请再试一次。");
+      setNotice({
+        kind: "error",
+        text: ERROR_TEXT[res.error ?? ""] ?? "删除失败，请再试一次。",
+      });
     }
   }
 
@@ -588,9 +608,12 @@ export function App() {
     }
     if (res.ok) {
       setPriorityDraft(null);
-      setNotice("本周重点已保存。");
+      setNotice({ kind: "success", text: "本周重点已保存。" });
     } else {
-      setNotice(ERROR_TEXT[res.error ?? ""] ?? "保存失败，请再试一次。");
+      setNotice({
+        kind: "error",
+        text: ERROR_TEXT[res.error ?? ""] ?? "保存失败，请再试一次。",
+      });
     }
   }
 
@@ -610,7 +633,9 @@ export function App() {
       <div className="min-h-screen bg-[var(--bg)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         <main className="mx-auto max-w-2xl px-4 py-16 text-center">
-          <p className="text-sm text-[var(--text)]">账本暂时打不开。</p>
+          <p role="alert" className="text-sm font-medium text-[var(--text)]">
+            <span aria-hidden="true">⚠ </span>账本暂时打不开。
+          </p>
           <button
             type="button"
             onClick={() => dashboard.refetch()}
@@ -727,8 +752,16 @@ export function App() {
             </button>
           </nav>
           {notice ? (
-            <p role="status" className="mt-3 text-sm text-[var(--accent-soft)]">
-              {notice}
+            <p
+              role={notice.kind === "error" ? "alert" : "status"}
+              className={
+                notice.kind === "error"
+                  ? "mt-3 text-sm font-medium text-[var(--danger)]"
+                  : "mt-3 text-sm text-[var(--accent-soft)]"
+              }
+            >
+              <span aria-hidden="true">{notice.kind === "error" ? "⚠ " : "✓ "}</span>
+              {notice.text}
             </p>
           ) : null}
         </header>
@@ -879,7 +912,11 @@ export function App() {
                             window.setTimeout(() => scrollToId("week-entries"), 60);
                           }
                         }}
-                        className="rounded-md text-left underline-offset-4 hover:underline"
+                        className={`rounded-md text-left underline underline-offset-4 ${
+                          categoryFilter === c.category
+                            ? "font-semibold decoration-2"
+                            : "decoration-dotted"
+                        }`}
                       >
                         <span aria-hidden="true">{CATEGORY_META[c.category]?.symbol} </span>
                         {c.category}
@@ -993,7 +1030,8 @@ export function App() {
                 </label>
               </div>
               {formError ? (
-                <p role="alert" className="mt-3 text-sm text-[var(--danger)]">
+                <p role="alert" className="mt-3 text-sm font-medium text-[var(--danger)]">
+                  <span aria-hidden="true">⚠ </span>
                   {formError}
                 </p>
               ) : null}
@@ -1037,7 +1075,9 @@ export function App() {
                   disabled={addMutation.isPending || updateMutation.isPending}
                   className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  保存记录
+                  {addMutation.isPending || updateMutation.isPending
+                    ? "保存中…"
+                    : "保存记录"}
                 </button>
                 <button
                   type="button"
@@ -1144,14 +1184,16 @@ export function App() {
                   </p>
                   {confirmDeleteId === e.id ? (
                     <div className="mt-2 flex items-center gap-2 text-sm">
-                      <span>确定删除这一笔？</span>
+                      <span className="font-medium">
+                        <span aria-hidden="true">⚠ </span>确定删除这一笔？
+                      </span>
                       <button
                         type="button"
                         disabled={deleteMutation.isPending}
                         onClick={() => void confirmDelete(e)}
-                        className="rounded-md bg-[var(--danger)] px-2.5 py-1 font-medium text-white disabled:opacity-50"
+                        className="rounded-md bg-[var(--danger)] px-2.5 py-1 font-medium text-[var(--on-danger)] disabled:opacity-50"
                       >
-                        确认删除
+                        {deleteMutation.isPending ? "删除中…" : "确认删除"}
                       </button>
                       <button
                         type="button"
@@ -1193,7 +1235,7 @@ export function App() {
                   onClick={() => void savePriorities()}
                   className="rounded-md bg-[var(--accent)] px-3 py-1 font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  保存重点
+                  {prioritiesMutation.isPending ? "保存中…" : "保存重点"}
                 </button>
                 <button
                   type="button"

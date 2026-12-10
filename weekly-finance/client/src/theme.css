@@ -62,6 +62,55 @@ body {
 button, input { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 
+/* L2.2: one keyboard focus ring for EVERY interactive element
+   in the app (buttons, links, inputs, selects, textareas,
+   details summaries and any tabindex control), so no tab or
+   fold can ship a control whose focus is invisible. No
+   container of a focusable element clips overflow (the only
+   overflow:hidden rules are bar tracks and clamped holding
+   names), and position + z-index lift the ring above
+   neighbouring cells in tight grids. Component-level
+   :focus-visible rules below restate the same ring; none may
+   remove it. */
+button:focus-visible,
+a[href]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+/* L2.2: the selected tab / chip never rides on background
+   colour alone — it also carries a heavier weight and a 2px
+   underline (the trading segmented control restates the same
+   cues in its own classes). */
+.view-tab.active,
+.range-control button.active,
+.arch-demo-switch button.active,
+.forecast-range button.active {
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* L2.2: disabled is a shape cue (dashed border) on top of the
+   dimming each component already applies, and error /
+   anomaly lines open with a symbol so they read as failures
+   without their colour. */
+button:disabled, input:disabled, select:disabled { border-style: dashed; }
+.tx-review-error::before, .footer-error::before { content: "✕ "; font-weight: 800; }
+.data-anomaly strong::before, .month-record__flag::before { content: "⚠ "; }
+/* The status dot's error state is a diamond, not just a
+   different-coloured circle (its text label travels with it). */
+.source-status--error .status-dot { border-radius: 2px; transform: rotate(45deg); }
+.chart-legend { margin: -6px 8px 10px; color: var(--dim); font-size: 10px; font-weight: 650; }
+
 /* TRADING-MERGE-001: tabular mono numerals for the 交易 tab. */
 .font-num {
   font-family: "SF Mono", "Roboto Mono", ui-monospace, Menlo, monospace;
@@ -244,6 +293,44 @@ main {
 .fact-card__stale { margin: 8px 0 0; color: var(--negative); font-size: 11px; font-weight: 700; line-height: 1.5; }
 .fact-card__source { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--dim); font-size: 10px; line-height: 1.55; }
 
+/* F-DASH-P0-4: overview upgrade blocks — freshness line,
+   dual net-worth hero, fact action bar, TWR/MWR pair with
+   the three-factor split. Display-only; meaning rides on
+   symbol + text + digits (never colour alone) and rows keep
+   a 44px rhythm. */
+.overview-freshness { margin: 0 0 10px; padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.dual-hero { display: grid; gap: 10px 16px; margin-bottom: 10px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+@media (min-width: 720px) { .dual-hero { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .dual-hero__diff { grid-column: 1 / -1; } }
+.dual-hero h3 { margin: 0; font-size: 13px; letter-spacing: -.01em; color: var(--dim); }
+.dual-hero__main strong { display: block; margin-top: 4px; font-size: 30px; font-weight: 760; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dual-hero__side { display: grid; align-content: start; gap: 4px; }
+.dual-hero__total { font-size: 19px; font-weight: 720; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dual-hero p { margin: 4px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
+.dual-hero__diff { margin: 0; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text); font-size: 12px; }
+.overview-actions { margin-bottom: 10px; padding: 2px 16px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.overview-actions__list { display: grid; margin: 0; padding: 0; list-style: none; }
+.overview-action { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 12px; line-height: 1.55; }
+.overview-action:first-child { border-top: none; }
+.overview-action__symbol { flex: none; width: 16px; text-align: center; font-weight: 720; }
+.return-metrics { margin-bottom: 10px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.return-metrics h3 { margin: 0 0 8px; font-size: 14px; letter-spacing: -.01em; }
+.return-metrics__pair { display: grid; gap: 10px 16px; }
+@media (min-width: 720px) { .return-metrics__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.return-metric { display: grid; gap: 3px; }
+.return-metric__label { font-size: 12px; font-weight: 720; }
+.return-metric strong { font-size: 20px; font-weight: 740; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.return-metric p { margin: 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
+.return-metrics__interval { margin: 8px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
+.return-factors { margin-top: 10px; border-top: 1px solid var(--border); }
+.return-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; min-height: 44px; border-top: 1px solid var(--border); font-size: 12px; }
+.return-factor:first-child { border-top: none; }
+.return-factor__label { display: grid; gap: 2px; font-weight: 650; overflow-wrap: anywhere; }
+.return-factor__note { color: var(--dim); font-size: 10px; font-weight: 400; }
+.return-factor > b { font-variant-numeric: tabular-nums; text-align: right; }
+.return-factor__share { color: var(--dim); font-size: 11px; white-space: nowrap; }
+.return-factors__total, .return-factors__diff { margin: 8px 0 0; font-size: 12px; line-height: 1.55; }
+.return-factors__diff { color: var(--dim); }
+
 /* F2.1: top summary strip — at most three fact cards above
    the conclusion card. Meaning rides on glyph + direction
    word + signed number (never colour alone); the cards are
@@ -296,7 +383,7 @@ main {
    expanded in the FIRE tab, and the folded evidence /
    ledger layers inside the detail tab. */
 .fire-teaser button:focus-visible, .evidence-fold > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .view-tabs {
@@ -320,7 +407,7 @@ main {
   cursor: pointer;
 }
 .view-tab.active { background: var(--surface); color: var(--text); box-shadow: 0 2px 9px rgba(25,48,39,.1); }
-.view-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.view-tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .spend-summary-strip {
   display: grid;
   gap: 10px;
@@ -536,7 +623,7 @@ button.spend-cal__cell { cursor: pointer; }
 }
 .arch-demo-switch button.active { background: var(--surface); color: var(--text); box-shadow: 0 2px 9px rgba(25,48,39,.1); }
 .arch-demo-switch button:focus-visible, .arch-demo-txn__toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .arch-demo-card {
@@ -611,15 +698,102 @@ button.spend-cal__cell { cursor: pointer; }
 .arch-demo-days li:first-child { border-top: 0; }
 .arch-demo-days li > b { font-family: "SF Mono", ui-monospace, monospace; font-size: 11px; text-align: right; }
 
-/* F3.5 交易待复核队列 panel (detail tab): server-flagged candidates only; the
+/* F3.2 订阅与周期支出 panel (detail tab, additive section —
+   not a fold): facts-only rows, >=44px tall, meaning carried
+   by glyph + text + numbers, never colour alone. */
+.recurring-panel {
+  margin-top: 10px;
+  padding: 18px 20px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.recurring-panel__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.recurring-panel__heading h2 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
+.recurring-panel__heading span { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.recurring-panel__note { margin: 8px 0 0; color: var(--dim); font-size: 11px; line-height: 1.5; }
+.recurring-panel__empty { margin: 12px 0 4px; color: var(--dim); font-size: 12px; line-height: 1.6; }
+.recurring-list { display: grid; margin-top: 6px; }
+.recurring-row {
+  display: grid;
+  gap: 4px;
+  min-height: 44px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.recurring-row__main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.recurring-row__main strong { font-size: 13px; overflow-wrap: anywhere; }
+.recurring-row__main span { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.recurring-row__facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.recurring-row__facts b { color: var(--text); font-weight: 720; }
+
+/* F3.3 未来现金流预测 panel (detail tab, directly after the
+   F3.2 recurring panel): server-computed forecast only; the
+   forecast segment is a DASHED line plus the word 预测, the
+   low point rides on a ▼ glyph + date + amount text, and
+   income/expense ride on ＋/− signs — never colour alone.
+   Range buttons are >=44px touch targets. */
+.forecast-panel {
+  margin-top: 10px;
+  padding: 18px 20px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.forecast-disclaimer {
+  margin: 12px 0 0;
+  padding: 11px 13px;
+  border: 1px solid var(--accent-soft-strong);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 720;
+  line-height: 1.6;
+}
+.forecast-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; margin-top: 12px; background: var(--surface-tint); border-radius: 14px; }
+.forecast-range button {
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 720;
+  cursor: pointer;
+}
+.forecast-range button.active { background: var(--surface); color: var(--text); box-shadow: 0 2px 9px rgba(25,48,39,.1); }
+.forecast-range button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.forecast-summary { margin: 12px 0 0; font-size: 12px; font-weight: 650; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.forecast-lowpoint-text { font-weight: 720; }
+.forecast-chart { display: block; width: 100%; height: auto; margin-top: 8px; }
+.forecast-subhead { margin: 16px 0 0; font-size: 13px; letter-spacing: -.01em; }
+.forecast-assumptions { display: grid; margin-top: 4px; }
+.forecast-assumption { display: grid; gap: 4px; min-height: 44px; padding: 10px 0; border-top: 1px solid var(--border); }
+.forecast-landing-days { display: grid; margin-top: 4px; }
+.forecast-landing-day {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.forecast-landing-day__items { color: var(--dim); overflow-wrap: anywhere; }
+.forecast-landing-day > b { font-size: 11px; text-align: right; }
+
+/* F3.5 交易待复核队列 panel (detail tab, directly after the
+   F3.3 forecast panel): server-flagged candidates only; the
    flag rides on glyph + Chinese text (○ 待分类 / ◐ 存疑分类 /
    ▲ 金额异常） plus the reason sentence with its numbers —
    colour is a border/background assist only. Every action
-   control is a >=44px touch target with a visible focus ring.
-   NOTE: .forecast-subhead 借用 F3.3 的类名（其样式因 F3.3 回灌
-   被 H-SYNC-DIVERGE-001 阻塞未进仓库），此处在 F3.5 块内给出
-   自包含定义，保持面板渲染一致；F3.3 回灌补齐时以该版本为准。 */
-.forecast-subhead { margin: 14px 0 6px; font-size: 13px; font-weight: 720; }
+   control is a >=44px touch target with a visible focus ring. */
 .tx-review-panel {
   margin-top: 10px;
   padding: 18px 20px 14px;
@@ -668,7 +842,7 @@ button.spend-cal__cell { cursor: pointer; }
   cursor: pointer;
 }
 .tx-review-actions button:disabled { opacity: .55; cursor: default; }
-.tx-review-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tx-review-actions button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .tx-review-input {
   flex: 1 1 150px;
   min-height: 44px;
@@ -679,7 +853,7 @@ button.spend-cal__cell { cursor: pointer; }
   color: var(--text);
   font-size: 13px;
 }
-.tx-review-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tx-review-input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .tx-review-error { margin: 6px 0 0; color: var(--negative); font-size: 12px; font-weight: 650; line-height: 1.5; }
 .tx-review-rules { display: grid; margin-top: 4px; }
 .tx-review-rule {
@@ -706,7 +880,45 @@ button.spend-cal__cell { cursor: pointer; }
   white-space: nowrap;
 }
 .tx-review-delete:disabled { opacity: .55; cursor: default; }
-.tx-review-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tx-review-delete:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* F-DASH-P0-3 options tab: rows keep the 44px touch rhythm;
+   a blocked IV−RV gate row is dimmed as a third channel next
+   to its ○ symbol and its full text (meaning never rides on
+   the dimming alone). */
+.options-row { min-height: 44px; }
+.options-gate--blocked { opacity: 0.55; }
+
+/* F-DASH-P0-5 GEX price ladder: one horizontal track, markers
+   for spot / flip / both walls / open strikes. Labels live in
+   two rows (above / below) with a near and a far tier per row
+   — the server assigns side + tier so labels never overlap.
+   Colour only assists: every marker carries its price and a
+   text sub-label. */
+.gex-ladder { position: relative; height: 148px; margin-top: 10px; }
+.gex-ladder-track {
+  position: absolute; left: 0; right: 0; top: 71px; height: 3px;
+  border-radius: 2px; background: var(--border);
+}
+.gex-marker { position: absolute; top: 0; height: 148px; width: 0; }
+.gex-marker-line { position: absolute; left: -1px; width: 2px; background: var(--dim); }
+.gex-marker--above .gex-marker-line { top: 61px; height: 10px; }
+.gex-marker--below .gex-marker-line { top: 74px; height: 10px; }
+.gex-marker--above.gex-marker--tier1 .gex-marker-line { top: 35px; height: 36px; opacity: .55; }
+.gex-marker--below.gex-marker--tier1 .gex-marker-line { top: 74px; height: 36px; opacity: .55; }
+.gex-marker--spot .gex-marker-line { background: var(--text); }
+.gex-marker--flip .gex-marker-line { background: var(--accent); }
+.gex-marker--strike .gex-marker-line { background: var(--down); }
+.gex-marker-tag {
+  position: absolute; left: 0; width: 88px; text-align: center;
+  font-size: 11px; line-height: 1.3;
+}
+.gex-marker-tag b { display: block; font-size: 11px; white-space: nowrap; }
+.gex-marker-tag small { display: block; color: var(--dim); font-size: 10px; white-space: nowrap; }
+.gex-marker--above .gex-marker-tag { top: 27px; }
+.gex-marker--above.gex-marker--tier1 .gex-marker-tag { top: 1px; }
+.gex-marker--below .gex-marker-tag { top: 88px; }
+.gex-marker--below.gex-marker--tier1 .gex-marker-tag { top: 114px; }
 
 .metric-grid {
   display: grid;
@@ -902,7 +1114,7 @@ button.spend-cal__cell { cursor: pointer; }
 .whatif-field { display: grid; gap: 6px; }
 .whatif-field > span { color: var(--dim); font-size: 11px; font-weight: 650; }
 .whatif-field input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; }
-.whatif-field input:focus-visible, .whatif-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.whatif-field input:focus-visible, .whatif-reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .whatif-reset { justify-self: start; min-height: 44px; padding: 10px 18px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .whatif-goals { display: grid; gap: 10px; }
 .whatif-goal { display: grid; gap: 9px; padding: 14px; border-radius: 12px; background: var(--surface-tint); }
@@ -1051,139 +1263,3 @@ footer p { margin: 3px 0; }
   .chart-frame--small { height: 250px; }
   .account-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-
-/* F3.3 未来现金流预测 panel (detail tab, directly after the
-   F3.2 recurring panel): server-computed forecast only; the
-   forecast segment is a DASHED line plus the word 预测, the
-   low point rides on a ▼ glyph + date + amount text, and
-   income/expense ride on ＋/− signs — never colour alone.
-   Range buttons are >=44px touch targets. */
-.forecast-panel {
-  margin-top: 10px;
-  padding: 18px 20px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.forecast-disclaimer {
-  margin: 12px 0 0;
-  padding: 11px 13px;
-  border: 1px solid var(--accent-soft-strong);
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 720;
-  line-height: 1.6;
-}
-.forecast-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; margin-top: 12px; background: var(--surface-tint); border-radius: 14px; }
-.forecast-range button {
-  min-height: 44px;
-  padding: 8px 6px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--dim);
-  font-size: 12px;
-  font-weight: 720;
-  cursor: pointer;
-}
-.forecast-range button.active { background: var(--surface); color: var(--text); box-shadow: 0 2px 9px rgba(25,48,39,.1); }
-.forecast-range button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.forecast-summary { margin: 12px 0 0; font-size: 12px; font-weight: 650; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.forecast-lowpoint-text { font-weight: 720; }
-.forecast-chart { display: block; width: 100%; height: auto; margin-top: 8px; }
-.forecast-subhead { margin: 16px 0 0; font-size: 13px; letter-spacing: -.01em; }
-.forecast-assumptions { display: grid; margin-top: 4px; }
-.forecast-assumption { display: grid; gap: 4px; min-height: 44px; padding: 10px 0; border-top: 1px solid var(--border); }
-.forecast-landing-days { display: grid; margin-top: 4px; }
-.forecast-landing-day {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 12px;
-  min-height: 44px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.forecast-landing-day__items { color: var(--dim); overflow-wrap: anywhere; }
-.forecast-landing-day > b { font-size: 11px; text-align: right; }
-
-/* F-DASH-P0-3 options tab: rows keep the 44px touch rhythm;
-   a blocked IV−RV gate row is dimmed as a third channel next
-   to its ○ symbol and its full text (meaning never rides on
-   the dimming alone). */
-.options-row { min-height: 44px; }
-.options-gate--blocked { opacity: 0.55; }
-
-/* F-DASH-P0-5 GEX price ladder: one horizontal track, markers
-   for spot / flip / both walls / open strikes. Labels live in
-   two rows (above / below) with a near and a far tier per row
-   — the server assigns side + tier so labels never overlap.
-   Colour only assists: every marker carries its price and a
-   text sub-label. */
-.gex-ladder { position: relative; height: 148px; margin-top: 10px; }
-.gex-ladder-track {
-  position: absolute; left: 0; right: 0; top: 71px; height: 3px;
-  border-radius: 2px; background: var(--border);
-}
-.gex-marker { position: absolute; top: 0; height: 148px; width: 0; }
-.gex-marker-line { position: absolute; left: -1px; width: 2px; background: var(--dim); }
-.gex-marker--above .gex-marker-line { top: 61px; height: 10px; }
-.gex-marker--below .gex-marker-line { top: 74px; height: 10px; }
-.gex-marker--above.gex-marker--tier1 .gex-marker-line { top: 35px; height: 36px; opacity: .55; }
-.gex-marker--below.gex-marker--tier1 .gex-marker-line { top: 74px; height: 36px; opacity: .55; }
-.gex-marker--spot .gex-marker-line { background: var(--text); }
-.gex-marker--flip .gex-marker-line { background: var(--accent); }
-.gex-marker--strike .gex-marker-line { background: var(--down); }
-.gex-marker-tag {
-  position: absolute; left: 0; width: 88px; text-align: center;
-  font-size: 11px; line-height: 1.3;
-}
-.gex-marker-tag b { display: block; font-size: 11px; white-space: nowrap; }
-.gex-marker-tag small { display: block; color: var(--dim); font-size: 10px; white-space: nowrap; }
-.gex-marker--above .gex-marker-tag { top: 27px; }
-.gex-marker--above.gex-marker--tier1 .gex-marker-tag { top: 1px; }
-.gex-marker--below .gex-marker-tag { top: 88px; }
-.gex-marker--below.gex-marker--tier1 .gex-marker-tag { top: 114px; }
-
-/* F-DASH-P0-4: overview upgrade blocks — freshness line,
-   dual net-worth hero, fact action bar, TWR/MWR pair with
-   the three-factor split. Display-only; meaning rides on
-   symbol + text + digits (never colour alone) and rows keep
-   a 44px rhythm. */
-.overview-freshness { margin: 0 0 10px; padding: 10px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
-.dual-hero { display: grid; gap: 10px 16px; margin-bottom: 10px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-@media (min-width: 720px) { .dual-hero { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .dual-hero__diff { grid-column: 1 / -1; } }
-.dual-hero h3 { margin: 0; font-size: 13px; letter-spacing: -.01em; color: var(--dim); }
-.dual-hero__main strong { display: block; margin-top: 4px; font-size: 30px; font-weight: 760; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.dual-hero__side { display: grid; align-content: start; gap: 4px; }
-.dual-hero__total { font-size: 19px; font-weight: 720; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.dual-hero p { margin: 4px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
-.dual-hero__diff { margin: 0; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text); font-size: 12px; }
-.overview-actions { margin-bottom: 10px; padding: 2px 16px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-.overview-actions__list { display: grid; margin: 0; padding: 0; list-style: none; }
-.overview-action { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 12px; line-height: 1.55; }
-.overview-action:first-child { border-top: none; }
-.overview-action__symbol { flex: none; width: 16px; text-align: center; font-weight: 720; }
-.return-metrics { margin-bottom: 10px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-.return-metrics h3 { margin: 0 0 8px; font-size: 14px; letter-spacing: -.01em; }
-.return-metrics__pair { display: grid; gap: 10px 16px; }
-@media (min-width: 720px) { .return-metrics__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.return-metric { display: grid; gap: 3px; }
-.return-metric__label { font-size: 12px; font-weight: 720; }
-.return-metric strong { font-size: 20px; font-weight: 740; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.return-metric p { margin: 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
-.return-metrics__interval { margin: 8px 0 0; color: var(--dim); font-size: 11px; line-height: 1.55; }
-.return-factors { margin-top: 10px; border-top: 1px solid var(--border); }
-.return-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; min-height: 44px; border-top: 1px solid var(--border); font-size: 12px; }
-.return-factor:first-child { border-top: none; }
-.return-factor__label { display: grid; gap: 2px; font-weight: 650; overflow-wrap: anywhere; }
-.return-factor__note { color: var(--dim); font-size: 10px; font-weight: 400; }
-.return-factor > b { font-variant-numeric: tabular-nums; text-align: right; }
-.return-factor__share { color: var(--dim); font-size: 11px; white-space: nowrap; }
-.return-factors__total, .return-factors__diff { margin: 8px 0 0; font-size: 12px; line-height: 1.55; }
-.return-factors__diff { color: var(--dim); }

@@ -63,7 +63,7 @@ function newRequestKey(): string {
 }
 
 const inputCls =
-  "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-base text-[var(--text)] focus:border-[var(--accent)]";
 
 const sectionCls =
   "rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5";
@@ -500,8 +500,8 @@ function RecordForm({ data }: { data: Dashboard }) {
         />
       </div>
       {error ? (
-        <p role="alert" className="text-sm text-[var(--accent-2)]">
-          {error}
+        <p role="alert" className="text-sm font-bold text-[var(--accent-2)]">
+          ⚠ {error}
         </p>
       ) : null}
       {savedMsg ? (
@@ -567,8 +567,8 @@ function ActivityItem({ row, today }: { row: ActivityRow; today: string }) {
         </p>
         {row.note ? <p className="mt-0.5 break-words text-sm text-[var(--dim)]">{row.note}</p> : null}
         {deleteFailed ? (
-          <p role="alert" className="mt-1 text-sm text-[var(--accent-2)]">
-            删除失败：这条记录还在，计数没有变化。点「删除」可重试。
+          <p role="alert" className="mt-1 text-sm font-bold text-[var(--accent-2)]">
+            ⚠ 删除失败：这条记录还在，计数没有变化。点「删除」可重试。
           </p>
         ) : null}
       </div>
@@ -610,41 +610,43 @@ function TypeManager({ types }: { types: TypeRow[] }) {
   const queryClient = useQueryClient();
   const [newName, setNewName] = useState("");
   const [confirmId, setConfirmId] = useState<number | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  // L2.2: kind drives a ✓/⚠ symbol + weight, so success vs failure
+  // never rides on color (both used to be identical dim text).
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
   const addType = useMutation({
     mutationFn: (name: string) => api.addType({ name }),
     onSuccess: (res) => {
       if (res.ok) {
-        setMsg(res.duplicate ? "这个类型已经在列表里了。" : "类型已添加。");
+        setMsg({ ok: true, text: res.duplicate ? "这个类型已经在列表里了。" : "类型已添加。" });
         setNewName("");
         invalidate();
       } else {
-        setMsg("添加失败，请重试。");
+        setMsg({ ok: false, text: "添加失败，请重试。" });
       }
     },
-    onError: () => setMsg("添加失败，请重试。"),
+    onError: () => setMsg({ ok: false, text: "添加失败，请重试。" }),
   });
   const deleteType = useMutation({
     mutationFn: (id: number) => api.deleteType({ id }),
     onSuccess: (res) => {
       setConfirmId(null);
       if (res.ok) {
-        setMsg("类型已从列表删除。已记录的活动仍保留原来的类型名，不受影响。");
+        setMsg({ ok: true, text: "类型已从列表删除。已记录的活动仍保留原来的类型名，不受影响。" });
         invalidate();
       } else {
-        setMsg("删除失败，请重试。");
+        setMsg({ ok: false, text: "删除失败，请重试。" });
       }
     },
-    onError: () => setMsg("删除失败，请重试。"),
+    onError: () => setMsg({ ok: false, text: "删除失败，请重试。" }),
   });
 
   function onAdd(e: FormEvent) {
     e.preventDefault();
     const name = newName.trim();
     if (!name) {
-      setMsg("先填一个类型名。");
+      setMsg({ ok: false, text: "先填一个类型名。" });
       return;
     }
     setMsg(null);
@@ -715,8 +717,12 @@ function TypeManager({ types }: { types: TypeRow[] }) {
         </button>
       </form>
       {msg ? (
-        <p role="status" className="mt-2 text-sm text-[var(--dim)]">
-          {msg}
+        <p
+          role={msg.ok ? "status" : "alert"}
+          className={`mt-2 text-sm ${msg.ok ? "text-[var(--dim)]" : "font-bold text-[var(--accent-2)]"}`}
+        >
+          {msg.ok ? "✓ " : "⚠ "}
+          {msg.text}
         </p>
       ) : null}
     </div>
@@ -817,8 +823,8 @@ export function App() {
           <p className="py-16 text-center text-sm text-[var(--dim)]">正在打开账本…</p>
         ) : dashboard.isError || dashboard.data.failure === "internal" ? (
           <section className={sectionCls}>
-            <p role="alert" className="text-base">
-              账本暂时打不开。
+            <p role="alert" className="text-base font-bold">
+              ⚠ 账本暂时打不开。
             </p>
             <p className="mt-1 text-sm text-[var(--dim)]">数据没有丢，是这次读取失败了。</p>
             <button

@@ -94,7 +94,7 @@ function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
             ))}
           </select>
         </div>
-        {msg && <p role="status" className="text-sm text-[var(--accent2)]">{msg}</p>}
+        {msg && <p role="status" className="text-sm text-[var(--accent2)]">▲ {msg}</p>}
         <div className="flex gap-2">
           <button
             type="button"
@@ -802,17 +802,25 @@ function SnippetQaPanel({
                     type="button"
                     aria-pressed={sourceCompare === "pinned"}
                     onClick={() => setSourceCompare("pinned")}
-                    className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
+                    className={`rounded-lg px-3 py-1.5 text-sm ${
+                      sourceCompare === "pinned"
+                        ? "border-2 border-[var(--text)] font-semibold underline underline-offset-4"
+                        : "border border-[var(--border)]"
+                    }`}
                   >
-                    查看旧引用（当次讨论）
+                    {sourceCompare === "pinned" ? "● " : "○ "}查看旧引用（当次讨论）
                   </button>
                   <button
                     type="button"
                     aria-pressed={sourceCompare === "current"}
                     onClick={() => setSourceCompare("current")}
-                    className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
+                    className={`rounded-lg px-3 py-1.5 text-sm ${
+                      sourceCompare === "current"
+                        ? "border-2 border-[var(--text)] font-semibold underline underline-offset-4"
+                        : "border border-[var(--border)]"
+                    }`}
                   >
-                    查看当前片段
+                    {sourceCompare === "current" ? "● " : "○ "}查看当前片段
                   </button>
                 </div>
                 {sourceCompare === "pinned" ? (
@@ -1004,6 +1012,11 @@ function SnippetCard({
         highlighted ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/40" : "border-[var(--border)]"
       }`}
     >
+      {highlighted && (
+        <p className="mb-1.5 text-xs font-semibold text-[var(--accent)]">
+          ◎ 已定位到这条片段
+        </p>
+      )}
       {!expanded ? (
         <>
           <blockquote className="font-serif-book text-[17px] leading-relaxed line-clamp-2">

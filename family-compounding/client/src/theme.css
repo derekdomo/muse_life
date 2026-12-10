@@ -47,6 +47,23 @@
   --space-accent: var(--accent);
 }
 
+/* L2.2: clearly visible keyboard focus on every interactive element.
+   Unlayered on purpose — unlayered CSS beats Tailwind's layered
+   utilities, so no utility class can defeat this ring. The 2px offset
+   puts the ring on the surrounding surface, so it stays visible even
+   on the accent-filled submit button. No container in this app clips
+   overflow, so the ring is never cut off. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* L2.2: disabled is not opacity alone — the cursor says so too
+   (pending buttons also change their label, e.g. 保存中…). */
+button:disabled {
+  cursor: not-allowed;
+}
+
 .font-display {
   font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
 }

@@ -144,7 +144,7 @@ function BookCard({
         </p>
       )}
       {importFailed && book.importError && (
-        <p className="mt-1 text-xs text-[var(--accent2)]">失败原因：{book.importError}</p>
+        <p className="mt-1 text-xs text-[var(--accent2)]">▲ 失败原因：{book.importError}</p>
       )}
       {book.note && <p className="mt-2 text-sm leading-relaxed">{book.note}</p>}
 
@@ -200,7 +200,7 @@ function BookCard({
             <label htmlFor={`bn-${book.id}`} className={labelCls}>备注（可空）</label>
             <textarea {...FIELDS.updateBook.note} id={`bn-${book.id}`} value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} />
           </div>
-          {msg && <p role="status" className="text-sm text-[var(--accent2)]">{msg}</p>}
+          {msg && <p role="status" className="text-sm text-[var(--accent2)]">▲ {msg}</p>}
           <div className="flex gap-2">
             <button
               type="button"
@@ -279,7 +279,7 @@ function BookCard({
         </div>
       )}
       {!editing && msg && (
-        <p role="status" className="mt-2 text-sm text-[var(--accent2)]">{msg}</p>
+        <p role="status" className="mt-2 text-sm text-[var(--accent2)]">▲ {msg}</p>
       )}
     </article>
   );
@@ -559,12 +559,12 @@ export function Books({
         )}
         {importError && (
           <p role="alert" className="mt-2 text-sm text-[var(--accent2)]">
-            导入失败：{importError}。原文件与原阅读位置都保留着，可以重试。
+            ▲ 导入失败：{importError}。原文件与原阅读位置都保留着，可以重试。
           </p>
         )}
         {importNote && (
           <p role="status" className="mt-2 text-sm text-[var(--accent)]">
-            {importNote}
+            ✓ {importNote}
           </p>
         )}
         {showImport && (
@@ -629,7 +629,7 @@ export function Books({
               <label htmlFor="add-note" className={labelCls}>备注（可空）</label>
               <textarea {...FIELDS.addBook.note} id="add-note" value={aNote} onChange={(e) => setANote(e.target.value)} rows={2} className={inputCls} />
             </div>
-            {addMsg && <p role="status" className="text-sm text-[var(--accent2)]">{addMsg}</p>}
+            {addMsg && <p role="status" className="text-sm text-[var(--accent2)]">▲ {addMsg}</p>}
             <button
               type="button"
               disabled={addBook.isPending || !aTitle.trim()}

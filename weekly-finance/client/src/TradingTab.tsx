@@ -10,6 +10,10 @@
 // colour-weak); colours come from this page's Okabe-Ito tokens.
 
 import { useMemo, useState, type ReactNode } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { api, type ApiResponse } from "./api";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
 import {
   Bar,
   BarChart,
@@ -361,7 +365,8 @@ function SegControl<T extends string>({
           aria-pressed={value === o.value}
           className={
             value === o.value
-              ? "rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-white"
+              ? // L2.2: selected chip = bold + 2px underline, never background colour alone.
+                "rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-bold text-white underline decoration-2 underline-offset-4"
               : "rounded-full px-3 py-1 text-xs text-[var(--dim)]"
           }
         >
@@ -673,12 +678,16 @@ function PnlCalendar({ data }: { data: TradingDataset }) {
               style={tintStyle}
               className={`relative flex min-h-[88px] flex-col items-stretch rounded-md border px-[3px] py-1 text-left ${
                 isSel
-                  ? "border-[var(--accent)] bg-[var(--surface-alt)]"
+                  ? // L2.2: selected day = thick inset ring + 已选 text below, not border colour alone.
+                    "border-[var(--text)] bg-[var(--surface-alt)] shadow-[inset_0_0_0_2px_var(--text)]"
                   : "border-[var(--border)] bg-[var(--surface-alt)]/40"
               }`}
             >
               <span className="flex items-start justify-between">
-                <span className="text-[11px] text-[var(--dim)]">{dayNum}</span>
+                <span className="text-[11px] text-[var(--dim)]">
+                  {dayNum}
+                  {isSel ? <span className="ml-1 text-[9px] font-bold text-[var(--text)]">已选</span> : null}
+                </span>
                 {evs.length > 0 && (
                   <span className="text-[10px] leading-none text-[var(--event)]">
                     ◆
@@ -1495,13 +1504,223 @@ function Journal({ data }: { data: TradingDataset }) {
   );
 }
 
+/* ------------------------- ingest sync status (OBS-001) ------------------------- */
+
+// TRADING-INGEST-OBS-001: the sync line under the tab. Data comes
+// from getDashboard's `tradingIngest` sibling field — the server
+// records every ingest attempt (stage + short-code issue) and
+// derives the diagnosis; the client only renders it. Meaning
+// rides on the ✓ / ✕ symbol plus text, never colour alone.
+export interface TradingIngestAttemptData {
+  at: string;
+  source: "url" | "direct";
+  stage: "applied" | "gate" | "fetch" | "http" | "redirect" | "parse" | "shape" | "write";
+  issue: string | null;
+  httpStatus: number | null;
+  host: string | null;
+  finalHost: string | null;
+  redirectCount: number | null;
+  bytes: number | null;
+  journalCount: number | null;
+  closedCount: number | null;
+  positionsCount: number | null;
+  datasetGeneratedAt: string | null;
+}
+
+export interface TradingIngestStatusData {
+  lastAttempt: TradingIngestAttemptData | null;
+  diagnosis: { code: string; text: string; consecutiveFailures: number } | null;
+}
+
+// TRADING-PROBE/PUSH-002: the owner-only observations read
+// (getTradingIngestObservations) behind the diagnostics panel —
+// recent attempts, the derived diagnosis and the stored
+// dataset's counts, straight from the server.
+export interface TradingIngestObservationsData {
+  access: string;
+  attempts: TradingIngestAttemptData[];
+  diagnosis: { code: string; text: string; consecutiveFailures: number } | null;
+  stored: {
+    generated_at: string | null;
+    journal_count: number;
+    closed_count: number;
+    positions_count: number;
+  } | null;
+}
+
+const FIELDS = actionFields<typeof Actions>();
+type ProbeResult = ApiResponse<typeof api, "probeTradingFetch">;
+
+const probeStageLabel: Record<string, string> = {
+  fetched: "已抓取",
+  gate: "权限门拒绝",
+  fetch: "抓取失败",
+  http: "HTTP 错误",
+  redirect: "重定向被拦截",
+  parse: "文档解析失败",
+  shape: "文档校验失败",
+  write: "写入失败",
+};
+
+// The step-2/3 panel: recent push attempts with their stage
+// codes, a fetch probe that tests a file link WITHOUT storing
+// anything (a failed muse.ai link and a candidate replacement
+// host can both be checked here safely), and the standing note
+// that the chunked direct push (SHA-256 verified, no server
+// fetch) is the fallback transport. Meaning rides on ✓ / ✕
+// symbols plus text, never colour alone.
+function TradingIngestDiagnostics({ observations }: { observations: TradingIngestObservationsData }) {
+  const [probeUrl, setProbeUrl] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const probe = useMutation({
+    mutationFn: async (url: string) => await api.probeTradingFetch({ url }),
+    onSuccess: () => setProbeError(null),
+    onError: () => setProbeError("探测请求未完成，请稍后重试。"),
+  });
+  const result: ProbeResult | undefined = probe.data;
+  const runProbe = () => {
+    const trimmed = probeUrl.trim();
+    if (!trimmed) {
+      setUrlError("请先粘贴要测试的文件链接");
+      return;
+    }
+    setUrlError(null);
+    probe.mutate(trimmed);
+  };
+  const stored = observations.stored;
+  return (
+    <section aria-label="交易推送诊断" className="mt-6 px-1">
+      <h2 className="text-base font-semibold text-[var(--text)]">推送诊断与抓取探测</h2>
+      {stored ? (
+        <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+          当前已存数据集：{stored.generated_at ?? "时间未提供"} · 流水 {stored.journal_count} · 已平仓 {stored.closed_count} · 持仓 {stored.positions_count}
+        </p>
+      ) : null}
+      {observations.attempts.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-xs leading-relaxed text-[var(--dim)]">
+          {observations.attempts.slice(0, 5).map((attempt, index) => {
+            const when = new Date(attempt.at);
+            const whenText = Number.isNaN(when.getTime()) ? attempt.at : when.toLocaleString("zh-CN", { hour12: false });
+            return (
+              <li key={`${attempt.at}-${index}`}>
+                <span aria-hidden="true">{attempt.stage === "applied" ? "✓" : "✕"}</span>{" "}
+                {whenText} · {attempt.source === "url" ? "链接抓取" : "直推"} · {ingestStageLabel[attempt.stage]}
+                {attempt.issue ? ` · ${attempt.issue}` : ""}
+                {attempt.httpStatus != null ? ` · HTTP ${attempt.httpStatus}` : ""}
+                {attempt.host ? ` · 主机 ${attempt.finalHost ?? attempt.host}` : ""}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">暂无推送记录（下一次推送开始记录）。</p>
+      )}
+      <div className="mt-3">
+        <label htmlFor="trading-probe-url" className="text-xs font-medium text-[var(--text)]">
+          测试文件链接抓取（只测不存，不写入数据）
+        </label>
+        <div className="mt-1 flex gap-2">
+          <input
+            id="trading-probe-url"
+            type="url"
+            inputMode="url"
+            placeholder="粘贴文件链接"
+            className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-sm text-[var(--text)]"
+            {...FIELDS.probeTradingFetch.url}
+            value={probeUrl}
+            onChange={(event) => setProbeUrl(event.target.value)}
+          />
+          <button
+            type="button"
+            className="shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--text)] disabled:opacity-50"
+            onClick={runProbe}
+            disabled={probe.isPending}
+          >
+            {probe.isPending ? "测试中…" : "测试抓取"}
+          </button>
+        </div>
+        {urlError ? <p className="mt-1 text-xs text-[var(--dim)]" role="alert">✕ {urlError}</p> : null}
+        {probeError ? <p className="mt-1 text-xs text-[var(--dim)]" role="alert">✕ {probeError}</p> : null}
+        {result ? (
+          <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+            <span aria-hidden="true">{result.ok ? "✓" : "✕"}</span>{" "}
+            探测结果：{probeStageLabel[result.stage] ?? result.stage}
+            {result.issue ? ` · ${result.issue}` : ""}
+            {result.http_status != null ? ` · HTTP ${result.http_status}` : ""}
+            {result.host ? ` · 主机 ${result.final_host ?? result.host}` : ""}
+            {result.bytes != null ? ` · ${result.bytes} 字节` : ""}
+            {result.ok && result.is_board_data
+              ? ` · 识别为 board_data 文档（流水 ${result.journal_count} · 已平仓 ${result.closed_count} · 持仓 ${result.positions_count}）`
+              : result.ok
+                ? " · 内容不是 board_data 文档"
+                : ""}
+          </p>
+        ) : null}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
+        备用通道：分片直推不依赖服务端抓取——管线把 board_data.json 文本分片推送，服务端按 SHA-256 全文校验后才落盘；链接抓取失败时可改走直推。
+      </p>
+    </section>
+  );
+}
+
+const ingestStageLabel: Record<TradingIngestAttemptData["stage"], string> = {
+  applied: "已落盘",
+  gate: "权限门拒绝",
+  fetch: "抓取失败",
+  http: "HTTP 错误",
+  redirect: "重定向被拦截",
+  parse: "文档解析失败",
+  shape: "文档校验失败",
+  write: "写入失败",
+};
+
+function TradingIngestStatus({ ingest }: { ingest: TradingIngestStatusData }) {
+  const attempt = ingest.lastAttempt;
+  const diagnosis = ingest.diagnosis;
+  if (!attempt && (!diagnosis || diagnosis.code === "no_attempt")) {
+    return (
+      <p className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]">
+        同步状态：暂无推送记录（下一次推送开始记录）。
+      </p>
+    );
+  }
+  const applied = attempt?.stage === "applied";
+  const when = attempt ? new Date(attempt.at) : null;
+  const whenText = when && !Number.isNaN(when.getTime())
+    ? when.toLocaleString("zh-CN", { hour12: false })
+    : attempt?.at ?? "";
+  return (
+    <div className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]">
+      <p>
+        <span aria-hidden="true">{applied ? "✓" : "✕"}</span>{" "}
+        最近一次推送{attempt ? `（${whenText}）` : ""}：
+        {attempt ? ingestStageLabel[attempt.stage] : "暂无记录"}
+        {attempt && !applied && attempt.issue ? ` · ${attempt.issue}` : ""}
+        {attempt?.stage === "http" && attempt.httpStatus != null ? ` · HTTP ${attempt.httpStatus}` : ""}
+        {attempt?.host ? ` · 主机 ${attempt.finalHost ?? attempt.host}` : ""}
+        {diagnosis && diagnosis.consecutiveFailures > 1 ? ` · 已连续失败 ${diagnosis.consecutiveFailures} 次` : ""}
+      </p>
+      {diagnosis && !applied ? <p>{diagnosis.text}</p> : null}
+    </div>
+  );
+}
+
 /* ----------------------------------- tab ----------------------------------- */
 
 export function TradingTab({
   trading,
+  ingest,
+  observations,
 }: {
   trading: Record<string, unknown> | null;
+  ingest?: TradingIngestStatusData | null;
+  observations?: TradingIngestObservationsData | null;
 }) {
+  const diagnostics = observations && observations.access === "owner" ? (
+    <TradingIngestDiagnostics observations={observations} />
+  ) : null;
   if (!trading) {
     return (
       <div className="py-16 text-center">
@@ -1511,6 +1730,14 @@ export function TradingTab({
         <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
           交易数据同步完成后，这里会显示自营账户总市值、每日进账与已实现日历、累计已实现曲线与交易统计。
         </p>
+        {ingest ? (
+          <div className="mx-auto max-w-sm text-left">
+            <TradingIngestStatus ingest={ingest} />
+          </div>
+        ) : null}
+        {diagnostics ? (
+          <div className="mx-auto max-w-sm text-left">{diagnostics}</div>
+        ) : null}
       </div>
     );
   }
@@ -1528,6 +1755,8 @@ export function TradingTab({
       <Positions data={data} />
       <OpenOptions data={data} />
       <Journal data={data} />
+      {ingest ? <TradingIngestStatus ingest={ingest} /> : null}
+      {diagnostics}
       <footer className="mt-8 space-y-1.5 px-1 pb-4 text-[11px] leading-relaxed text-[var(--dim)]">
         <p>
           交易页签为自营券商账户口径（Robinhood/Schwab/BrokerageLink），不含 401k 与 HSA，与总览的全账户口径不同；每日盈亏为已实现口径。

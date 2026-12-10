@@ -40,6 +40,9 @@
   --on-accent: #ffffff;
   --accent-soft: #33546c;
   --danger: #b3261e;
+  --on-danger: #ffffff;
+  /* Keyboard focus ring: thick + offset, so it reads by shape, not hue. */
+  --focus-ring: #005a9c;
   --radius: 10px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-alt);
@@ -60,5 +63,36 @@
     --on-accent: #14181c;
     --accent-soft: #7d99b1;
     --danger: #f2b8b5;
+    /* --danger is pale in dark mode (it doubles as error text), so text on
+       a danger-filled button must be dark, never white. */
+    --on-danger: #40100d;
+    --focus-ring: #8ecbff;
   }
+}
+
+/* L2.2 keyboard focus: one clearly visible ring on every interactive
+   element. Unlayered on purpose, so no utility layer can defeat it, and
+   nothing in this app clips it (no overflow containers). The ring is a
+   3px outline held 2px clear of the control — a shape cue that stays
+   visible without relying on hue, in both color schemes. */
+a[href]:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[contenteditable]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+/* L2.2 disabled state: a dashed border (shape) on top of the dimming, so
+   "not available" never rides on opacity/color alone. Buttons without a
+   border carry their pending state in their label instead （保存中… etc.). */
+button:disabled {
+  border-style: dashed;
+  cursor: not-allowed;
 }
