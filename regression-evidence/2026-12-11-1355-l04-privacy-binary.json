@@ -1,0 +1,565 @@
+{
+  "requirement": "L0.4",
+  "runLabel": "2026-12-11 13:55 PST (America/Los_Angeles)",
+  "baselineHead": "a10d631df5473b0fc42da1d40de36c6b3806897d",
+  "scope": "git-tracked binary files at baseline; printable ASCII and UTF-16LE strings shape-scanned; image metadata containers inventoried by kind/offset/length; git history not inspected",
+  "valuesRecorded": false,
+  "trackedFiles": 581,
+  "binaryFiles": 66,
+  "binaryByExtension": {
+    ".webp": 2,
+    ".jpg": 40,
+    ".png": 24
+  },
+  "stringsScanned": 23344,
+  "countsByCategory": {
+    "uuid": 48
+  },
+  "countsByClassification": {
+    "content_provenance_identifier": 48
+  },
+  "failureCount": 0,
+  "ownerDecisionCount": 0,
+  "findings": [
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/bench-step-up.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/bench-step-up.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/bird-dog-v3.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/bird-dog-v3.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/calf-raise.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/calf-raise.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/dead-bug-v3.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/dead-bug-v3.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/glute-bridge.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/glute-bridge.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/home-bulgarian-split-squat.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/home-bulgarian-split-squat.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/lateral-lunge.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/lateral-lunge.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/prone-ytw.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/prone-ytw.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/push-up-plus.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/push-up-plus.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/reverse-pec-deck.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/reverse-pec-deck.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/single-leg-balance-v2.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/single-leg-balance-v2.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/supine-chin-tuck.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/supine-chin-tuck.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/thoracic-extension.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/thoracic-extension.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/tibialis-raise-v2.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/tibialis-raise-v2.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/wall-sit-v2.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos-multiframe/wall-sit-v2.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/home-bulgarian-split-squat.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/home-bulgarian-split-squat.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/prone-ytw-v2.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/prone-ytw-v2.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/push-up-plus.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/push-up-plus.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/reverse-pec-deck-v2.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/reverse-pec-deck-v2.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/single-leg-balance-v2.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/single-leg-balance-v2.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/supine-chin-tuck.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/supine-chin-tuck.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/thoracic-extension.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/thoracic-extension.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/tibialis-raise-v3.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/tibialis-raise-v3.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/wall-sit.png",
+      "offset": 121,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    },
+    {
+      "category": "uuid",
+      "file": "workout-log/review-assets/guide-demos/wall-sit.png",
+      "offset": 3694,
+      "encoding": "ascii",
+      "classification": "content_provenance_identifier"
+    }
+  ],
+  "metadataCountsByKind": {
+    "jpeg_comment": 8,
+    "png_caBX": 24
+  },
+  "metadataSegments": [
+    {
+      "file": "workout-log/client/src/assets/demo-video-calf-raise-0.jpg",
+      "kind": "jpeg_comment",
+      "offset": 20,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-calf-raise-1.jpg",
+      "kind": "jpeg_comment",
+      "offset": 20,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-lateral-raise-0.jpg",
+      "kind": "jpeg_comment",
+      "offset": 2,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-lateral-raise-1.jpg",
+      "kind": "jpeg_comment",
+      "offset": 2,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-overhead-press-0.jpg",
+      "kind": "jpeg_comment",
+      "offset": 20,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-overhead-press-1.jpg",
+      "kind": "jpeg_comment",
+      "offset": 20,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-wide-row-0.jpg",
+      "kind": "jpeg_comment",
+      "offset": 2,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/client/src/assets/demo-video-wide-row-1.jpg",
+      "kind": "jpeg_comment",
+      "offset": 2,
+      "byteLength": 18
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/bench-step-up.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/bird-dog-v3.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/calf-raise.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/dead-bug-v3.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/glute-bridge.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/home-bulgarian-split-squat.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/lateral-lunge.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/prone-ytw.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/push-up-plus.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/reverse-pec-deck.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/single-leg-balance-v2.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/supine-chin-tuck.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/thoracic-extension.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/tibialis-raise-v2.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos-multiframe/wall-sit-v2.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/home-bulgarian-split-squat.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/prone-ytw-v2.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/push-up-plus.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/reverse-pec-deck-v2.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/single-leg-balance-v2.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/supine-chin-tuck.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/thoracic-extension.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 21893
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/tibialis-raise-v3.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    },
+    {
+      "file": "workout-log/review-assets/guide-demos/wall-sit.png",
+      "kind": "png_caBX",
+      "offset": 33,
+      "byteLength": 23666
+    }
+  ],
+  "limitations": [
+    "Shape scanner only: embedded strings without a known identifier shape are not semantically reviewed.",
+    "Image pixels are not inspected; metadata contents are inventoried, never read into evidence.",
+    "Compressed or encoded payloads inside binaries are not decoded.",
+    "Git history is not scanned and is not rewritten by this audit."
+  ]
+}

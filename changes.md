@@ -10316,3 +10316,13 @@
 - 局限：形状扫描不能证明散文中的数字是真实还是合成，也不是语义隐私评审；66 个二进制文件只计数、未检内容；git 历史未扫描且不重写；UUID 的平台构建/inspection 分类靠邻近上下文词、非平台查询。新发现的 `workout-log/review-assets/guide-demos/image-corrections.json` 5 处本地绝对路径（第 5/11/17/23/29 行，值不复述）移除或脱敏涉及删除仓库内容，按红线未改、需用户确认。`L0.4` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
 - 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
 - 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 13:55 PST plans-sync（muse_life）：L0.4 跟踪二进制隐私扫描
+
+- 任务与队列：基线 `a10d631df5473b0fc42da1d40de36c6b3806897d`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline a10d631df5473b0fc42da1d40de36c6b3806897d..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审。本轮按 P0 数据安全优先补上 12:55 `L0.4` 文本扫描明示未检的二进制内容。`F-DASH-P0-3/4/5` 所有权在协调员、`F0.5` 本体归原 Muse、运行待验与需用户拍板条目不动；muse_incubator 未碰。用户可见增量 0 组（安全证据）；开放条目无统一 actualStartedAt/入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增只读扫描器、合成自测与脱敏证据并登记，未改生产代码、UI、公式、口径、权限、schema、迁移、同步/刷新/ingest 路径、定时器或存储数据，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除、脱敏或剥离任何既有文件与元数据。扫描器复用文本审计的形状与分类规则，对全部 git 跟踪二进制文件的可打印 ASCII 与 UTF-16LE 字符串查 UUID、邮箱、私钥、GitHub/sk/AWS token、bearer、密钥赋值、SSN 形、电话形、home 绝对路径及设备/workout ID 字面量；上下文自称 c2pa 的 UUID 分类为内容溯源标识。另按容器结构清单图片元数据段（JPEG APP1/comment、PNG 文本/eXIf/tIME/caBX、WebP EXIF/XMP）。证据只记类别、路径、偏移、编码、分类与段种类/长度，匹配值与元数据内容一律不打印、不入证据。
+- 涉及文件：`scripts/audit-privacy-binary.mjs`（新）、`scripts/validate-privacy-binary.mjs`（新，敏感形状运行时拼装）、`regression-evidence/2026-12-11-1355-l04-privacy-binary.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-privacy-binary.mjs` 17 passed/0 failed（干净二进制、裸与 c2pa UUID、提交与他人邮箱、本地路径、私钥、UTF-16LE、短字符串、证据无值、JPEG EXIF/comment、PNG 文本/eXIf/caBX、WebP EXIF/XMP、未知二进制）；`node scripts/validate-privacy-tree.mjs` 15/0。`node scripts/audit-privacy-binary.mjs --report-only --run-label "2026-12-11 13:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-11-1355-l04-privacy-binary.json` 于基线 `a10d631df5473b0fc42da1d40de36c6b3806897d` 实跑：581 个跟踪文件中 66 个二进制（40 jpg、24 png、2 webp）、23,344 个字符串，48 个形状命中全部为 24 张 PNG 的 c2pa 内容溯源 UUID（每图 2 个），0 failures、0 owner-decision；元数据段 32 个（24 个 PNG caBX、8 个 18 字节 JPEG comment），无 JPEG EXIF/APP1、PNG 文本/eXIf/tIME、WebP EXIF/XMP。门禁模式（无 `--report-only`）退出码 0；两份新脚本与证据经文本形状自扫描均零命中。提交身份经 git config 核对与任务书指定一致。
+- 局限：形状扫描不能证明无已知形状的内嵌字符串不含个人信息；图片像素未检，压缩或编码载荷未解码，元数据只清单容器、不读内容入证据；c2pa 分类靠上下文词、非平台查询；git 历史未扫描且不重写。12:55 发现的 5 处非验证器本地绝对路径与两份仓库旧迁移副本处置仍需用户确认，本轮未改。`L0.4` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
