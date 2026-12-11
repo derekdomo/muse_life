@@ -10306,3 +10306,13 @@
 - 局限：120/120 是跨轮次、跨环境记录证据合并，不是同一时点重跑全部验证器；合成验证器、真实函数抽取与源码断言不是 PM 验收、不是 owner 运行证据。仓库独有两份旧迁移副本（0011_add_readiness_tip_cache / 0012_plan_versioning，均不在 journal）仍在覆盖门外，移除或归档按红线未删除、需用户确认。`AUDIT-12` 实现方证据尾巴已收口但保持 [ ]。仅实现方交付，非 PM 验收。
 - 顺延：两份仓库旧迁移处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。
 - 回滚：删除本轮三份证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 12:55 PST plans-sync（muse_life）：L0.4 跟踪树隐私形状扫描
+
+- 任务与队列：基线 `8999e2abaf5e190b4bb924c3551eb5e5077862b5`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 8999e2abaf5e190b4bb924c3551eb5e5077862b5..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审。上一轮 `AUDIT-12` 实现方证据尾巴已收口（仅余两份旧迁移副本处置等用户确认），本轮按 P0 数据安全优先推进 `L0.4` 中 PM 明示「窄标识扫描不代替全面隐私」的只读扫描部分。`F-DASH-P0-3/4/5` 所有权在协调员、`F0.5` 本体归原 Muse、运行待验与需用户拍板条目不动；muse_incubator 未碰。用户可见增量 0 组（安全证据）；开放条目无统一 actualStartedAt/入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增只读扫描器、合成自测与脱敏证据并登记，未改生产代码、UI、公式、口径、权限、schema、迁移、同步/刷新/ingest 路径、定时器或存储数据，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除或脱敏任何既有文件。扫描器枚举 git 跟踪文件，文本按 UTF-8 检查 UUID、邮箱、私钥、GitHub/sk/AWS token、bearer、密钥赋值、SSN 形、电话形、home 绝对路径、设备/workout ID 字面量及跟踪的 db/env 文件；证据只记类别、路径、行号与分类，匹配值与上下文一律不打印、不入证据。邮箱只允许等于本地 git 提交身份；UUID 按验证器位置或邻近构建/inspection 上下文分类，其余保持 unreviewed；非验证器本地绝对路径单列需用户决定。另复核健康 `initializeSnapshot`：owner 门禁后直接返回、零数据库写入、不播种 fixture，与 08:55 handler 验证一致。
+- 涉及文件：`scripts/audit-privacy-tree.mjs`（新）、`scripts/validate-privacy-tree.mjs`（新，敏感形状运行时拼装、跟踪文本本身零命中）、`regression-evidence/2026-12-11-1255-l04-privacy-tree.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-privacy-tree.mjs` 15 passed/0 failed（构建/验证器/裸 UUID、提交与他人邮箱、验证器与非验证器路径、db/env、硬形状检出、证据无值、行号、干净合成散文）。`node scripts/audit-privacy-tree.mjs --report-only --run-label "2026-12-11 12:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-11-1255-l04-privacy-tree.json` 于基线 `8999e2abaf5e190b4bb924c3551eb5e5077862b5` 实跑：578 个跟踪文件（512 文本、66 二进制只计数），466 个形状命中，0 failures、5 owner-decision；分类为提交身份邮箱 403、平台构建/inspection UUID 47、验证器 UUID 1、验证器 sentinel 路径 10、非验证器本地绝对路径 5。同一扫描器门禁模式（无 `--report-only`）因 5 处本地路径退出码 1，证明门禁不静默放行。两份新脚本自扫描均零命中。提交身份经 git config 核对为 Xiangyu Sun <derekdomo@outlook.com>。
+- 局限：形状扫描不能证明散文中的数字是真实还是合成，也不是语义隐私评审；66 个二进制文件只计数、未检内容；git 历史未扫描且不重写；UUID 的平台构建/inspection 分类靠邻近上下文词、非平台查询。新发现的 `workout-log/review-assets/guide-demos/image-corrections.json` 5 处本地绝对路径（第 5/11/17/23/29 行，值不复述）移除或脱敏涉及删除仓库内容，按红线未改、需用户确认。`L0.4` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
