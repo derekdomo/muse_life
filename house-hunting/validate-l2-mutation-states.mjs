@@ -69,8 +69,11 @@ function runChecks({ app, css, others }) {
   //    and named on screen, retry resubmits exactly that choice.
   check("transport error keeps args.decision in the error state",
     /onError: \(_error, args\) => \{\s*setDecisionSaveStates\(\(prev\) => \(\{ \.\.\.prev, \[args\.stableKey\]: \{ phase: "error", decision: args\.decision, errorText: "标记没能保存，请稍后再试。" \} \}\)\);/.test(app));
+  // L2.4 maintenance: forbidden now carries its own ⊘ flag/copy
+  // instead of reading as a generic save failure; the choice is
+  // still retained in the same per-listing state.
   check("forbidden result also lands in the retained error state",
-    app.includes('phase: "error", decision: args.decision, errorText }') &&
+    app.includes('phase: "error", decision: args.decision, errorText, forbidden: true }') &&
     app.includes("只有报告所有者可以标记收藏 / 排除 / 已看房。"));
   check("error line names the failure and the retained choice",
     app.includes("⚠ 标记保存失败：{saveState.errorText} 刚才选择的「{decisionChoiceText(saveState.decision)}」已保留在界面上，未写入。"));
@@ -91,8 +94,8 @@ function runChecks({ app, css, others }) {
     app.includes('onError: () => setNotice("⚠ 刷新失败：刷新没能启动，请稍后再试。可再点刷新按钮重试。")'));
   check("refresh error-status result gets the same retry text",
     (app.match(/⚠ 刷新失败：刷新没能启动，请稍后再试。可再点刷新按钮重试。/g) ?? []).length === 2);
-  check("forbidden refresh is named as a failure",
-    app.includes("⚠ 刷新失败：${result.message}。"));
+  check("forbidden refresh is named as ⊘ 无权限, not a failure (L2.4)",
+    app.includes("⊘ 无权限：${result.message}。这不是读取失败，现有报告未改动。"));
   for (const text of ["◐ 同步进行中", "✓ 同步成功", "⚠ 同步失败 · 可重试", "○ 未在同步"]) {
     check(`L1 persistent sync text intact: ${text}`, app.includes(text));
   }

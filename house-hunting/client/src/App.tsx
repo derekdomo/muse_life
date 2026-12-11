@@ -103,7 +103,12 @@ const DECISION_META: Record<Decision, { symbol: string; label: string; activeLab
 // error, so a failure never silently drops what the owner picked —
 // the error line names the retained choice and its retry button
 // resubmits exactly that choice. Symbol + words, never colour alone.
-type DecisionSaveState = { phase: "saving" | "saved" | "error"; decision: Decision | null; errorText?: string };
+// L2.4 state vocabulary — six states, six symbols, never one generic
+// prompt and never colour alone: ◐ 加载中 / ○ 暂无数据·无符合项 /
+// ⊘ 无权限 / ◑ 部分数据 / ✕ 读取失败 / ⚠ stale (the pre-existing
+// 7-day rule only; surfaces without an existing threshold show their
+// real date and claim no freshness verdict).
+type DecisionSaveState = { phase: "saving" | "saved" | "error"; decision: Decision | null; errorText?: string; forbidden?: boolean };
 
 function decisionChoiceText(decision: Decision | null) {
   return decision ? `${DECISION_META[decision].symbol} ${DECISION_META[decision].activeLabel}` : "清除标记";
@@ -162,6 +167,21 @@ function SubScoreDetail({ listing }: { listing: Listing }) {
 // they came from, and what this listing is actually missing. Only
 //口径 that exist in the code are stated; unrecorded provenance is
 // said to be unrecorded, never invented.
+// L2.4: the conclusion each missing field actually blocks — the
+// partial-data line names only the ones this listing is missing,
+// never the whole set.
+const MISSING_BLOCKS: Record<string, string> = {
+  "占地面积": "占地大小比较",
+  "建造年份": "房龄",
+  "挂牌天数": "挂牌多久",
+  "单价": "报告单价",
+  "HOA": "含 HOA 的月成本合计",
+  "状态核验时间": "挂牌状态何时核验",
+  "学校评分来源": "学校评分出处",
+  "学校评分日期": "学校评分是否过期",
+  "要确认事项": "报告点名的风险事项",
+};
+
 function ListingProvenance({ listing }: { listing: Listing }) {
   const missing: string[] = [];
   if (listing.lotSqft === null) missing.push("占地面积");
@@ -179,6 +199,7 @@ function ListingProvenance({ listing }: { listing: Listing }) {
       <p>原始字段：价格、卧卫、室内/占地面积、建造年份、单价、挂牌天数、HOA 与挂牌状态均按已发布报告的记录原样显示，房源链接见下方「查看 Redfin」；单价是报告字段，本页未用价格 ÷ 面积重算，挂牌天数也不按今天重算。「降价」只在报告的价格变化字段为负时显示其绝对值，不是与上期价格相减。</p>
       <p>研究结论：推荐理由、居住环境、学校、房屋状态与要确认事项是报告的研究文本，不是原始字段；除上面学校评分的来源与日期外，代码未记录逐段来源与日期。</p>
       <p>派生值：状态分级只把「在售」算可直接行动，已有条件成交/待成交/状态未确认降级展示，已售出/已下架由服务端过滤、不返回本页；价格/状态变化标记按规范化的地址 + 城市与上一期已发布报告匹配，仅数值不同才显示，无标记可能是未变或首次出现，代码不区分。收藏/排除/已看房是本人标记，不是研究结论。</p>
+      {missing.length > 0 ? <p>◑ 部分数据：已有字段照常显示；下面点名的缺失字段没有按 0 或猜测填充，因此无法确认的只有：{missing.map((field) => MISSING_BLOCKS[field] ?? field).join("、")}。状态核验时间没有既定过期阈值，只如实显示核验时刻，不据此宣称 stale。</p> : null}
       <p>缺失项：{missing.length > 0 ? `${missing.join("、")}未记录（页面显示未知/未标注，不猜测填充）` : "上述可空字段均有记录"}。</p>
     </div>
   );
@@ -223,7 +244,7 @@ function SyncStatus({ refresh, dataDate }: { refresh: RefreshState; dataDate?: s
           <dd>{formatSyncTime(refresh.lastAttemptAt)}</dd>
         </div>
       </dl>
-      <p className="cost-note">来源：服务端持久同步记录；运行超过 2 小时仍未回传时，读取时映射为可重试失败。无记录的时间显示「未知」，不从报告日期推导。</p>
+      <p className="cost-note">来源：服务端持久同步记录；运行超过 2 小时仍未回传时，读取时映射为可重试失败。无记录的时间显示「未知」，不从报告日期推导。最后成功同步没有另设过期阈值，只显示真实时间。</p>
     </div>
   );
 }
@@ -278,7 +299,7 @@ function ChecklistBlock({ listing }: { listing: Listing }) {
           </li>
         ))}
       </ul>
-      <p className="checklist-note">标「未核实」的项目报告中没有数据，看房时请亲自确认，不要当作已确认的事实；采光与屋顶 / HVAC / 电气在报告里没有对应字段，恒为未核实。{listing.lotSqft === null || listing.hoaMonthly === null ? `缺失项：${[listing.lotSqft === null ? "占地面积" : null, listing.hoaMonthly === null ? "HOA" : null].filter(Boolean).join("、")}未记录。` : ""}</p>
+      <p className="checklist-note">◑ 部分数据：标「未核实」的项目报告中没有数据，看房时请亲自确认，不要当作已确认的事实；采光与屋顶 / HVAC / 电气在报告里没有对应字段，恒为未核实。{listing.lotSqft === null || listing.hoaMonthly === null ? `缺失项：${[listing.lotSqft === null ? "占地面积" : null, listing.hoaMonthly === null ? "HOA" : null].filter(Boolean).join("、")}未记录。` : ""}</p>
     </div>
   );
 }
@@ -310,7 +331,12 @@ function DecisionControls({ listing, pending, saveState, onDecision }: { listing
     {saveState?.phase === "saved" ? (
       <p className="mutation-status" role="status">✓ 已保存标记：{decisionChoiceText(saveState.decision)}</p>
     ) : null}
-    {saveState?.phase === "error" ? (
+    {saveState?.phase === "error" && saveState.forbidden ? (
+      <p className="mutation-status mutation-error" role="alert">
+        ⊘ 无权限：{saveState.errorText} 这不是保存失败或暂无数据；刚才选择的「{decisionChoiceText(saveState.decision)}」未写入，现有报告未改动。
+      </p>
+    ) : null}
+    {saveState?.phase === "error" && !saveState.forbidden ? (
       <p className="mutation-status mutation-error" role="alert">
         ⚠ 标记保存失败：{saveState.errorText} 刚才选择的「{decisionChoiceText(saveState.decision)}」已保留在界面上，未写入。
         <button className="mutation-retry" disabled={pending} onClick={() => onDecision(listing, saveState.decision)} aria-label={`重试保存 ${listing.address} 的标记`}>重试保存</button>
@@ -397,7 +423,7 @@ function ListingRow({
               <p className="source-line">
                 学校评分来源：{listing.schoolSource ?? "来源未知"} · 日期：{schoolDate ?? "日期未知"}
                 {listing.schoolFreshness === "stale" ? <> <StaleBadge /></> : null}
-                {listing.schoolFreshness === "unknown" ? " · 无法判断是否过期" : null}
+                {listing.schoolFreshness === "unknown" ? " · ◑ 部分数据：来源或日期缺失，无法判断是否过期" : null}
               </p>
             </div>
             <div><span>房屋状态</span><p>{listing.conditionSummary}</p></div>
@@ -498,7 +524,7 @@ function CompareSection({ listings, costs, onClose }: { listings: Listing[]; cos
         <h2 id="compare-heading">对比 {listings.length} 套房源</h2>
         <button className="compare-close" onClick={onClose}>关闭对比</button>
       </div>
-      <p className="compare-note">对比列固定：价格、居住面积、占地面积、房龄、学校、道路/噪音、挂牌状态、风险、月成本（与列表同一估算口径）。缺失字段显示「—」，不猜测填充。</p>
+      <p className="compare-note">对比列固定：价格、居住面积、占地面积、房龄、学校、道路/噪音、挂牌状态、风险、月成本（与列表同一估算口径）。◑ 部分数据时缺失字段显示「—」，该列无法据此比较，不猜测填充、也不按 0 计。</p>
       <div className="compare-homes">
         {listings.map((listing) => (
           <div key={listing.stableKey} className="compare-home">
@@ -559,7 +585,7 @@ export function App() {
       // timer. Only a forbidden click (which changes no state) needs
       // its own notice.
       setNotice(result.status === "forbidden"
-        ? `⚠ 刷新失败：${result.message}。`
+        ? `⊘ 无权限：${result.message}。这不是读取失败，现有报告未改动。`
         : result.status === "error"
           ? "⚠ 刷新失败：刷新没能启动，请稍后再试。可再点刷新按钮重试。"
           : null);
@@ -577,8 +603,8 @@ export function App() {
     onSuccess: async (result, args) => {
       if (!result.ok) {
         const errorText = "只有报告所有者可以标记收藏 / 排除 / 已看房。";
-        setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "error", decision: args.decision, errorText } }));
-        setNotice(`⚠ 标记保存失败：${errorText} ${args.address} 的「${decisionChoiceText(args.decision)}」未写入，选择已保留，可点该房源下的「重试保存」。`);
+        setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "error", decision: args.decision, errorText, forbidden: true } }));
+        setNotice(`⊘ 无权限：${errorText} ${args.address} 的「${decisionChoiceText(args.decision)}」未写入，现有报告未改动。`);
       } else {
         setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "saved", decision: args.decision } }));
         // Also confirm at the top: an excluded listing leaves the
@@ -649,16 +675,33 @@ export function App() {
     onToggleCompare: toggleCompare,
   };
 
+  // L2.4: a failed re-read never wipes data already on screen — the
+  // old report stays visible under an explicit ✕ banner with a
+  // read-only retry (refetch only; never a refresh mutation).
+  const readErrorBanner = reportQuery.error && reportQuery.data ? (
+    <p className="state-banner" role="alert">
+      ✕ 读取失败：最新一次读取看房报告失败；下面仍是上次成功读到的旧数据{report ? `（报告数据日期：${formatAsOf(report.asOf)}）` : ""}，没有清空，也不是暂无数据。
+      <button className="mutation-retry" disabled={reportQuery.isFetching} onClick={() => reportQuery.refetch()} aria-label="重新读取看房报告">{reportQuery.isFetching ? "◐ 正在重新读取…" : "重新读取"}</button>
+    </p>
+  ) : null;
+
   if (reportQuery.isPending) {
-    return <main className="loading-shell"><div className="loading-mark" /><p>正在打开看房报告…</p></main>;
+    return (
+      <main className="loading-shell" role="status" aria-label="看房报告加载中">
+        <div className="loading-mark" />
+        <p><strong>◐ 加载中</strong></p>
+        <p>正在加载看房报告：房源短名单、待成交 / 未确认房源、按揭利率与同步状态。加载完成前不显示空态或任何结论。</p>
+      </main>
+    );
   }
 
-  if (reportQuery.error) {
+  if (reportQuery.error && !reportQuery.data) {
     return (
       <main className="empty-shell">
-        <h1>报告暂时打不开</h1>
-        <p>数据读取失败了。请稍后再试。</p>
-        <button onClick={() => reportQuery.refetch()}>重新加载</button>
+        <p className="state-label">✕ 读取失败</p>
+        <h1>看房报告没能读到</h1>
+        <p>房源、按揭利率与同步状态这次都没读到，本页也没有可显示的旧数据。这不是暂无数据，也不代表报告不存在。下面的按钮只重新读取，不会触发研究刷新或改动任何数据。</p>
+        <button disabled={reportQuery.isFetching} onClick={() => reportQuery.refetch()}>{reportQuery.isFetching ? "◐ 正在重新读取…" : "重新读取"}</button>
       </main>
     );
   }
@@ -666,11 +709,14 @@ export function App() {
   if (!report) {
     return (
       <main className="empty-shell">
-        <h1>第一期报告正在准备</h1>
-        <p>房源短名单、街道环境和利率核对完成后会出现在这里。</p>
+        <p className="state-label">○ 暂无数据</p>
+        <h1>还没有已发布的看房报告</h1>
+        <p>读取成功，但确实还没有一期报告——这不是读取失败。房源短名单、街道环境和利率核对并发布后会出现在这里。{isOwner ? "你可以点下面开始刷新。" : ""}</p>
+        {readErrorBanner}
+        {!isOwner ? <p className="state-banner">⊘ 无权限 · 只读查看：启动刷新仅报告所有者可操作；报告发布后你可以直接查看房源、利率与对比。</p> : null}
         {reportQuery.data ? <SyncStatus refresh={reportQuery.data.refresh} dataDate="暂无报告" /> : null}
         {notice ? <p className="notice" role="status">{notice}</p> : null}
-        <button disabled={refresh.isPending || reportQuery.data?.refresh.status === "running"} onClick={() => refresh.mutate()}>{refresh.isPending ? "◐ 正在启动刷新…" : reportQuery.data?.refresh.status === "running" ? "◐ 核对中…" : reportQuery.data?.refresh.status === "error" ? "重新刷新" : "开始刷新"}</button>
+        {isOwner ? <button disabled={refresh.isPending || reportQuery.data?.refresh.status === "running"} onClick={() => refresh.mutate()}>{refresh.isPending ? "◐ 正在启动刷新…" : reportQuery.data?.refresh.status === "running" ? "◐ 核对中…" : reportQuery.data?.refresh.status === "error" ? "重新刷新" : "开始刷新"}</button> : null}
       </main>
     );
   }
@@ -690,16 +736,16 @@ export function App() {
             <p className="as-of">
               报告数据日期：{formatAsOf(report.asOf)}
               {report.dataFreshness === "stale" ? <> <span className="stale-badge">⚠ stale · 数据已超过 7 天</span></> : null}
-              {report.dataFreshness === "unknown" ? " · 无法判断是否过期" : null}
+              {report.dataFreshness === "unknown" ? " · ◑ 部分数据：报告日期无效，无法判断是否过期" : null}
             </p>
-            <button
+            {isOwner ? <button
               className="refresh-button"
               onClick={() => refresh.mutate()}
               disabled={refresh.isPending || refreshStatus === "running"}
               aria-label="刷新看房报告"
             >
               {refresh.isPending ? "◐ 正在启动刷新…" : refreshStatus === "running" ? "◐ 核对中…" : refreshStatus === "error" ? "重新刷新" : "刷新报告"}
-            </button>
+            </button> : <span className="state-label">⊘ 只读</span>}
           </div>
           <h1>先看这几套</h1>
           <p className="summary-copy">{report.summary}</p>
@@ -713,6 +759,8 @@ export function App() {
             </div>
           </details>
           {notice ? <p className="notice" role="status">{notice}</p> : null}
+          {readErrorBanner}
+          {!isOwner ? <p className="state-banner">⊘ 无权限 · 只读查看：刷新报告与收藏 / 排除 / 已看房标记仅报告所有者可操作，所有者的本人标记不会显示给你；这不是暂无数据或读取失败，房源、利率、判断依据与对比都可正常查看。</p> : null}
           {reportQuery.data ? <SyncStatus refresh={reportQuery.data.refresh} /> : null}
         </section>
 
@@ -734,9 +782,13 @@ export function App() {
         ) : (
           <section className="hero hero-empty" aria-labelledby="top-pick-heading">
             <div className="hero-copy">
-              <p className="hero-label">筛选结果</p>
-              <h2 id="top-pick-heading">这个筛选下没有房源</h2>
-              <p>可以降低最低面积门槛、显示已排除房源，或切回全部城市再看看。</p>
+              <p className="hero-label">○ 无符合项 · 筛选结果</p>
+              <h2 id="top-pick-heading">这个筛选下没有在售房源</h2>
+              {report.listings.length === 0 ? (
+                <p>本期报告确实没有在售房源{report.degradedListings.length > 0 ? `（有 ${report.degradedListings.length} 套待成交 / 未确认，见下方）` : ""}，不是筛选造成的，也不是读取失败。等下一期报告发布后再看。</p>
+              ) : (
+                <p>报告本身有 {report.listings.length} 套在售、{report.degradedListings.length} 套待成交 / 未确认，只是当前城市、最低面积与已排除筛选下没有符合项——这不是读取失败。可以降低最低面积门槛、显示已排除房源，或切回全部城市再看看。</p>
+              )}
             </div>
           </section>
         )}
@@ -791,7 +843,7 @@ export function App() {
             {report.rateLabel}：<strong>{report.mortgageRate.toFixed(2)}%</strong> · 来源 <a href={report.rateUrl} target="_blank" rel="noreferrer">{report.rateSource}</a>
             {" "}· 来源日期：{rateDate ?? "日期未知"}
             {report.rateFreshness === "stale" ? <> <StaleBadge /></> : null}
-            {report.rateFreshness === "unknown" ? " · 无法判断是否过期" : null}
+            {report.rateFreshness === "unknown" ? " · ◑ 部分数据：来源日期缺失，无法判断是否过期，月成本仍按上面利率估算" : null}
           </p>
           <p className="assumption-note">
             月成本为估算值：本金 + 利息按 30 年、360 期固定摊还（贷款额 = 房价 ×（1 − 首付比例），月利率 = 年利率 ÷ 12）；地税默认按 Santa Clara 县约 1.18%/年 × 房价、保险默认约 0.20%/年 × 房价（均可在上方修改，标「默认」即未修改，改动后是本人假设、不是实际账单）；年利率标「报告值」时来源与日期见上一行，标「已修改」时是本人假设；HOA 是报告原始字段，无记录时标「无/未知」且不计入合计。新鲜度（派生值）：来源日期严格超过 7 天标 stale，缺失或无效为未知。估算不含维修/装修。这些假设只在本页即时计算、不保存到报告，重新打开页面后回到默认值/报告值。
@@ -800,7 +852,7 @@ export function App() {
 
         {compareKeys.length > 0 ? (
           <section className="compare-bar" aria-label="对比选择">
-            <span>已选 {compareListings.length} 套对比（可选 2–4 套）</span>
+            <span>已选 {compareListings.length} 套对比（可选 2–4 套）{compareListings.length < 2 ? " · ○ 还差 1 套：再勾选至少 1 套才能对比" : ""}</span>
             <span className="compare-bar-actions">
               <button
                 className="compare-open-button"
@@ -844,9 +896,10 @@ export function App() {
             </div>
           ) : (
             <div className="no-results">
-              <h3>这个筛选下没有房源</h3>
-              <p>可以降低最低面积，或切回“全部”城市。</p>
-              <button onClick={() => { setCity("全部"); setMinSqft(0); }}>清除筛选</button>
+              <p className="state-label">○ 无符合项</p>
+              <h3>这个筛选下没有在售房源</h3>
+              <p>{report.listings.length === 0 ? "本期报告确实没有在售房源（待成交 / 未确认房源见下方，如有）。" : `本期报告有 ${report.listings.length} 套在售，只是当前筛选下没有符合项。`}可以降低最低面积、显示已排除，或切回“全部”城市。</p>
+              <button onClick={() => { setCity("全部"); setMinSqft(0); setShowExcluded(true); }}>清除筛选</button>
             </div>
           )}
         </section>
@@ -870,7 +923,9 @@ export function App() {
               ))}
             </div>
           </section>
-        ) : null}
+        ) : (
+          <p className="degraded-note">○ 无符合项：当前筛选下没有待成交 / 未确认房源{report.degradedListings.length > 0 ? `（本期报告有 ${report.degradedListings.length} 套，调整城市、面积或已排除筛选后可见）` : "（本期报告确实没有这类房源）"}。</p>
+        )}
 
         <footer>
           <p>月供为估算（含本金利息、地税与保险估算，HOA 按房源记录），不含维修/装修；地税与保险按上方假设费率计算，不是实际账单。挂牌状态与利率会变化，出价前请向贷款方和房产经纪再次确认。</p>

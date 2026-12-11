@@ -29,6 +29,74 @@ type Routine = Workout["routine"];
 type Unit = Workout["unit"];
 type WeekSummary = Dashboard["week_summaries"][number];
 
+// --- L2.4: six distinct data states (presentation only) ---
+// Loading / empty / forbidden / partial / error / stale never share
+// one vague message: each carries its own symbol AND Chinese text
+// label (meaning never rides on colour alone — the owner is
+// colour-weak), and the copy after the label names the concrete
+// surface, what is missing or failed, and the next step. The phase
+// helpers below are the single decision point for the two read
+// paths that can be in several of these states, so a pending read
+// can never flash a fake empty state and a forbidden answer can
+// never pose as a load failure. Stale exists only where the code
+// already has a freshness rule (the readiness advice's data date,
+// L1.5); surfaces without a threshold show their existing dates and
+// claim no freshness verdict.
+export type DataStateKind = "loading" | "empty" | "forbidden" | "partial" | "error" | "stale";
+
+export function dataStateMeta(kind: DataStateKind): { symbol: string; label: string } {
+  if (kind === "loading") return { symbol: "⟳", label: "加载中" };
+  if (kind === "empty") return { symbol: "○", label: "暂无记录" };
+  if (kind === "forbidden") return { symbol: "⊘", label: "无权限" };
+  if (kind === "partial") return { symbol: "◐", label: "部分数据" };
+  if (kind === "error") return { symbol: "✕", label: "读取失败" };
+  return { symbol: "⚠", label: "已过期" };
+}
+
+function StateNote({ kind, children }: { kind: DataStateKind; children: ReactNode }) {
+  const meta = dataStateMeta(kind);
+  return (
+    <p className={`state-note state-note-${kind}`} role={kind === "error" || kind === "forbidden" ? "alert" : "status"}>
+      <span className="state-note-tag">{meta.symbol} {meta.label}</span>
+      {children}
+    </p>
+  );
+}
+
+// getDashboard: pending is loading (never a fake empty); a forbidden
+// answer is its own state even though its payload is empty; an error
+// with data already in hand stays "ready" so the screen keeps showing
+// the last good data under an explicit error banner, instead of
+// blanking the whole app.
+export function dashboardReadPhase(input: { isPending: boolean; isError: boolean; hasData: boolean; forbidden: boolean }) {
+  const phase: "loading" | "error" | "forbidden" | "ready" = input.isPending
+    ? "loading"
+    : !input.hasData
+      ? "error"
+      : input.forbidden
+        ? "forbidden"
+        : "ready";
+  return phase;
+}
+
+// getPlan: same separation, plus the existing last-good-plan rule —
+// a failed re-read with a plan in hand is error_with_plan (the plan
+// stays visible, labelled unverified), never a blank or an empty.
+export function planReadPhase(input: { isPending: boolean; forbidden: boolean; readFailed: boolean; hasPlan: boolean }) {
+  const phase: "loading" | "forbidden" | "error" | "error_with_plan" | "ready" = input.forbidden
+    ? "forbidden"
+    : input.isPending && !input.hasPlan
+      ? "loading"
+      : input.readFailed
+        ? input.hasPlan
+          ? "error_with_plan"
+          : "error"
+        : input.hasPlan
+          ? "ready"
+          : "loading";
+  return phase;
+}
+
 const ROUTINE_META: Record<Routine, { label: string; title: string; day: string; count: string; warmup: string }> = {
   push: {
     label: "推",
@@ -1305,7 +1373,7 @@ export function readinessSyncTimeLines(tip: ReadinessTipData, sync?: ReadinessSy
     `最后成功同步：${instant(sync?.last_success_at)}`,
     `${sync?.status === "running" ? "本次尝试时间" : "上次尝试时间"}：${instant(sync?.last_attempt_at)}`,
   ];
-  if (sync?.stale) lines.push("⚠ 这条建议的数据已超过 24 小时，可能不是今天的状态，请重新同步。");
+  if (sync?.stale) lines.push(`⚠ 这条建议的数据已超过 24 小时，已过期（数据日期 ${tip.advice_date ?? "未知"}，早于洛杉矶的今天${sync.last_success_at ? `；最后成功同步 ${instant(sync.last_success_at)}` : ""}），可能不是今天的状态，请重新同步。`);
   return lines;
 }
 
@@ -1452,14 +1520,18 @@ export function receiptExerciseLines(
 // the retryable 记录暂未读出 state. Retrying re-runs ONLY this read:
 // it never calls completeWorkout again and never reactivates the
 // finished record.
-export type ReceiptReadPhase = "reading" | "unavailable" | "ready";
+export type ReceiptReadPhase = "reading" | "unavailable" | "forbidden" | "ready";
 
-export function receiptReadPhase(input: { isPending: boolean; isError: boolean; receiptFound: boolean }) {
+export function receiptReadPhase(input: { isPending: boolean; isError: boolean; receiptFound: boolean; forbidden?: boolean }) {
+  // L2.4: a forbidden read-back is its own state — it must not pose
+  // as a retryable load failure or an empty record.
   const phase: ReceiptReadPhase = input.isPending
     ? "reading"
-    : input.isError || !input.receiptFound
-      ? "unavailable"
-      : "ready";
+    : input.forbidden
+      ? "forbidden"
+      : input.isError || !input.receiptFound
+        ? "unavailable"
+        : "ready";
   return phase;
 }
 
@@ -1603,13 +1675,13 @@ function CurrentWeekProgress({ workouts, weekSummaries, activeWorkout, onOpenWor
             <span>已保存完成 {summary.totalSessions} 次 · 共 {summary.totalCompletedSets} 组</span>
           ) : null
         ) : summary.detailCount > 0 ? (
-          <span>最近样本内已保存完成 {summary.detailCount} 次 · 共 {summary.detailCompletedSets} 组（全周总数未确认）</span>
+          <span>◐ 部分数据：最近样本内已保存完成 {summary.detailCount} 次 · 共 {summary.detailCompletedSets} 组（全周总数未确认）</span>
         ) : null}
       </div>
       {summary.sessions.length === 0 ? (
         summary.hasFullTotals && summary.totalSessions > 0 ? null : (
           <p className="current-week-empty">
-            {summary.hasFullTotals ? "本周暂无已保存完成记录" : "最近样本内暂无已保存完成记录（全周未确认）"}
+            {summary.hasFullTotals ? "○ 暂无记录：本周暂无已保存完成记录（确实还没练完，不是读取失败）" : "◐ 部分数据：最近样本内暂无已保存完成记录（全周未确认）"}
           </p>
         )
       ) : (
@@ -1637,7 +1709,7 @@ function CurrentWeekProgress({ workouts, weekSummaries, activeWorkout, onOpenWor
         </ul>
       )}
       {summary.hasFullTotals && summary.missingDetailCount > 0 ? (
-        <p className="current-week-note">明细展示最近 {summary.detailCount} 条，其余 {summary.missingDetailCount} 条未在明细中展开</p>
+        <p className="current-week-note">◐ 部分数据：明细展示最近 {summary.detailCount} 条，其余 {summary.missingDetailCount} 条未在明细中展开（总数仍按全周计）</p>
       ) : null}
       {activeWorkout ? (
         <p className="current-week-active">正在记录：{ROUTINE_META[activeWorkout.routine].title}（未计入完成数）</p>
@@ -1690,10 +1762,10 @@ function ThisWeekSection({ plan, workouts, weekSummaries, focus }: {
   const progressText = summary.hasFullTotals
     ? summary.totalSessions > 0
       ? `已保存完成 ${summary.totalSessions} 次 · 共 ${summary.totalCompletedSets} 组`
-      : "本周暂无已保存完成记录"
+      : "○ 暂无记录：本周暂无已保存完成记录（确实还没练，不是读取失败）；按今天的计划开始第一次即可。"
     : summary.detailCount > 0
-      ? `最近样本内已保存完成 ${summary.detailCount} 次 · 共 ${summary.detailCompletedSets} 组（全周总数未确认）`
-      : "最近样本内暂无已保存完成记录（全周未确认）";
+      ? `◐ 部分数据：最近样本内已保存完成 ${summary.detailCount} 次 · 共 ${summary.detailCompletedSets} 组（全周总数未确认，缺本周全周分桶，无法判断全周总量）`
+      : "◐ 部分数据：最近样本内暂无已保存完成记录（全周未确认，缺本周全周分桶，不能断定本周一次没练）";
 
   return (
     <section className="this-week-section" aria-labelledby="this-week-title">
@@ -1762,7 +1834,7 @@ function ThisWeekSection({ plan, workouts, weekSummaries, focus }: {
             </div>
           )}
           {summary.hasFullTotals && summary.missingDetailCount > 0 ? (
-            <p className="current-week-note">明细展示最近 {summary.detailCount} 条，其余 {summary.missingDetailCount} 条未在明细中展开</p>
+            <p className="current-week-note">◐ 部分数据：明细展示最近 {summary.detailCount} 条，其余 {summary.missingDetailCount} 条未在明细中展开（总数仍按全周计）</p>
           ) : null}
         </div>
       ) : null}
@@ -1807,6 +1879,13 @@ function WeeklyReview({ workouts, progressionAdvice, deloadAdvisory }: {
         <span>{week.length} 次 · {sets} 组</span>
       </div>
 
+      {week.length === 0 ? (
+        <StateNote kind="empty">上个完整周确实没有已完成训练，不是读取失败；完成推、拉、腿各一练后，这里才有可复盘的依据。</StateNote>
+      ) : missing.length > 0 || recommendations.some((r) => r.basis == null) ? (
+        <StateNote kind="partial">
+          已有记录照常复盘，但{missing.length > 0 ? `上周缺少 ${missing.map((routine) => ROUTINE_META[routine].label).join("、")}，无法判断完整一轮` : ""}{missing.length > 0 && recommendations.some((r) => r.basis == null) ? "；" : ""}{recommendations.some((r) => r.basis == null) ? `${recommendations.filter((r) => r.basis == null).length} 个动作没有服务器负荷建议条目，这些动作不给增减结论` : ""}。缺失不当 0。
+        </StateNote>
+      ) : null}
       <DeloadAdvisoryCards advisories={deloadAdvisory} />
 
       <details className="review-evidence">
@@ -1982,7 +2061,14 @@ function ReadinessTipSection({ tip, sync }: { tip?: ReadinessTipData; sync?: Rea
     },
     onError: () => setSyncNote("✕ 恢复提示同步没能启动；已显示的建议未改动，请再点「同步恢复提示」重试。"),
   });
-  if (!tip) return null;
+  if (!tip) {
+    return (
+      <section className="readiness-tip" aria-label="恢复提示">
+        <p className="readiness-tip-kicker">恢复提示 · 来自健康看板今日准备度建议</p>
+        <StateNote kind="partial">这次读取没有带回恢复提示，无法判断今天的准备度；训练计划与记录不受影响，刷新页面可再读一次。</StateNote>
+      </section>
+    );
+  }
   const facts: string[] = [readinessTipScoreText(tip)];
   facts.push(tip.confidence != null ? `置信度${tip.confidence}` : "置信度暂无");
   facts.push(tip.signal_count != null ? `可用信号 ${tip.signal_count} 项` : "可用信号数暂无");
@@ -1998,9 +2084,16 @@ function ReadinessTipSection({ tip, sync }: { tip?: ReadinessTipData; sync?: Rea
       <p className="readiness-tip-headline">{tip.headline}</p>
       <p className="readiness-tip-trigger">依据：{tip.trigger}</p>
       {tip.missing_signals.length > 0 ? (
+        <>
+        {tip.score == null && (tip.signal_count ?? 0) === 0 ? (
+          <StateNote kind="empty">健康看板的建议还没有同步到这里，确实没有可用信号，不是读取失败；点下方「同步恢复提示」可同步一次。</StateNote>
+        ) : (
+          <StateNote kind="partial">已有信号照常显示，但下面这些信号缺失，准备度结论因此不完整；缺失不当 0。</StateNote>
+        )}
         <ul className="readiness-tip-missing" aria-label="缺失信号">
           {tip.missing_signals.map((missing) => <li key={missing}>缺失：{missing}</li>)}
         </ul>
+        </>
       ) : null}
       {tip.reasons.length > 1 ? (
         <details className="readiness-tip-reasons">
@@ -2058,13 +2151,25 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
     isPending: query.isPending,
     isError: query.isError,
     receiptFound: receipt != null,
+    forbidden: query.data?.forbidden === true,
   });
 
   if (phase === "reading") {
     return (
       <section className="receipt-card" aria-label="训练完成回执">
-        <p className="receipt-status" role="status">✓ 已保存：训练已结束，正在读取记录…</p>
+        <p className="receipt-status" role="status">⟳ 加载中：✓ 已保存：训练已结束，正在读取记录…</p>
         <p className="receipt-note">组数以读回的已存记录为准。</p>
+      </section>
+    );
+  }
+
+  if (phase === "forbidden") {
+    return (
+      <section className="receipt-card" aria-label="训练完成回执">
+        <StateNote kind="forbidden">无权查看这次训练的回执，没有显示任何训练数据；这不是读取失败，也不是记录不存在。</StateNote>
+        <div className="receipt-actions">
+          <button type="button" onClick={onClose}>关闭回执</button>
+        </div>
       </section>
     );
   }
@@ -2072,7 +2177,11 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
   if (phase === "unavailable" || !receipt) {
     return (
       <section className="receipt-card" aria-label="训练完成回执">
-        <p className="receipt-status" role="alert">记录暂未读出</p>
+        {query.isError ? (
+          <p className="receipt-status" role="alert">✕ 读取失败：记录暂未读出（这次回执的回读请求失败，页面其余数据仍在显示）</p>
+        ) : (
+          <p className="receipt-status" role="status">○ 暂无记录：记录暂未读出（这次读取成功，但没有找到这条训练记录，不是请求错误）</p>
+        )}
         <p className="receipt-note">训练已结束。重新读取只会再读一次这次记录，不会再次结束训练，也不会把记录恢复为进行中。</p>
         <div className="receipt-actions">
           <button
@@ -2141,6 +2250,11 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
           </li>
         ))}
       </ul>
+      {lines.some((line) => line.previous == null || line.suggestion === "数据不足") ? (
+        <StateNote kind="partial">
+          本次记录照常显示，但{lines.some((line) => line.previous == null) ? `${lines.filter((line) => line.previous == null).map((line) => line.name).join("、")}暂无可比记录，无法判断与上次的差别` : ""}{lines.some((line) => line.previous == null) && lines.some((line) => line.suggestion === "数据不足") ? "；" : ""}{lines.some((line) => line.suggestion === "数据不足") ? `${lines.filter((line) => line.suggestion === "数据不足").map((line) => line.name).join("、")}数据不足，不给下次重量建议` : ""}。缺失不当 0。
+        </StateNote>
+      ) : null}
       <DeloadAdvisoryCards advisories={query.data?.receipt_deload_advisory} />
       <div className="receipt-muscles">
         <h3>本次训练肌群事实</h3>
@@ -3575,6 +3689,11 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
         </div>
       </div>
       <div className="exercise-body" hidden={!expanded}>
+        {!previous ? (
+          <StateNote kind="partial">这个动作在最近记录样本里没有上次可比组，无法预填上次重量、也不给对比；重量请按今天状态手填，缺失不当 0。</StateNote>
+        ) : previous.weight == null ? (
+          <StateNote kind="partial">这个动作上次的已完成组没记重量，无法显示上次重量对比；缺失不当 0。</StateNote>
+        ) : null}
         <div className="set-columns" aria-hidden="true">
           <span>组</span><span>重量</span><span>次数</span><span>完成</span>
         </div>
@@ -4989,7 +5108,7 @@ function History({ workouts, focus }: {
       <section className="history-section">
         <div className="section-heading"><h2>最近训练</h2></div>
         <p className="history-boundary">只列本周之前的记录；本周的在「训练」页签的「本周」里。</p>
-        <p className="empty-history">第一次训练完成后，重量和次数会留在这里。</p>
+        <p className="empty-history">○ 暂无记录：本周之前确实没有已完成训练，不是读取失败。第一次训练完成后，重量和次数会留在这里；本周的训练在「训练」页签看。</p>
       </section>
     );
   }
@@ -5041,6 +5160,9 @@ function History({ workouts, focus }: {
           {showAll ? "收起 ▲" : `查看全部 ▼ · 共 ${workouts.length} 条`}
         </button>
       ) : null}
+      {workouts.some((workout) => workout.sets.some((set) => set.completed && (set.weight == null || set.reps == null))) ? (
+        <StateNote kind="partial">记录照常列出，但有 {workouts.reduce((sum, workout) => sum + workout.sets.filter((set) => set.completed && (set.weight == null || set.reps == null)).length, 0)} 个已完成组缺重量或次数，这些组不进总训练量、总量因此偏低且无法补算；缺失不当 0。</StateNote>
+      ) : null}
       <ProvenanceNote id="history" missingNow={`${workouts.reduce((sum, workout) => sum + workout.sets.filter((set) => set.completed && (set.weight == null || set.reps == null)).length, 0)} 个已完成组缺重量或次数（不进总训练量）`} />
     </section>
   );
@@ -5068,8 +5190,10 @@ function ActionTrends({ trends }: { trends?: ActionTrendEntry[] }) {
       <p className="history-boundary">
         按动作汇总全部已保存完成记录（每个训练日最近 20 次内）：完成率 = 已完成工作组 / 计划组数；训练量 = 重量 × 次数总和；不同单位的记录先换算到该动作最近一次的单位再统计。估算 1RM（Epley 公式）只用 1–12 次、重量 &gt; 0 的已完成组，自重组不参与、不生成估算。
       </p>
-      {entries.length === 0 ? (
-        <p className="empty-history">完成训练后，这里会按动作汇总完成率、训练量、最佳组与估算 1RM。</p>
+      {trends === undefined ? (
+        <StateNote kind="partial">这次读取没有带回动作趋势，无法判断各动作的完成率与估算 1RM；这不代表没有训练记录，刷新页面可再读一次。</StateNote>
+      ) : entries.length === 0 ? (
+        <p className="empty-history">○ 暂无记录：还没有可汇总的已完成动作，不是读取失败。完成训练后，这里会按动作汇总完成率、训练量、最佳组与估算 1RM。</p>
       ) : (
         <div className="history-list">
           {entries.map((trend) => {
@@ -5123,6 +5247,9 @@ function ActionTrends({ trends }: { trends?: ActionTrendEntry[] }) {
           })}
         </div>
       )}
+      {entries.some((t) => t.best_set == null || t.estimated_one_rep_max == null) ? (
+        <StateNote kind="partial">已有动作照常汇总，但 {entries.filter((t) => t.best_set == null).length} 个动作无带重量完成的组（无最佳组）、{entries.filter((t) => t.estimated_one_rep_max == null).length} 个动作无 1–12 次带重量组（无估算 1RM），这些结论无法判断；缺失不当 0。</StateNote>
+      ) : null}
       <ProvenanceNote id="actionTrends" missingNow={entries.length === 0 ? "还没有动作记录" : `${entries.filter((t) => t.best_set == null).length} 个动作无最佳组，${entries.filter((t) => t.estimated_one_rep_max == null).length} 个动作无估算 1RM；缺重量/次数的组数接口未提供（未知）`} />
     </section>
   );
@@ -5177,8 +5304,10 @@ function WeekFrequency({ data }: { data?: WeekFrequencyData }) {
         全周训练量（所有动作的重量 × 次数，吨位）仅作为工作量参考，不用于判断是否进步——进步判定看「动作趋势」与每周复盘的渐进负荷建议。
         {weeks.length > 0 ? ` ${weeks.map((week) => `${formatDateKey(week.week_start)} 周 ${Math.round(week.volume_kg).toLocaleString("zh-CN")} kg`).join(" · ")}` : ""}
       </p>
-      {entries.length === 0 ? (
-        <p className="empty-history">完成训练后，这里会按动作列出最近 4 个完整周的完成组数、每周频率与状态。</p>
+      {data === undefined ? (
+        <StateNote kind="partial">这次读取没有带回近 4 周频率，无法判断各动作的周频率；这不代表没有训练记录，刷新页面可再读一次。</StateNote>
+      ) : entries.length === 0 ? (
+        <p className="empty-history">○ 暂无记录：最近 4 个完整周还没有可列的动作，不是读取失败。完成训练后，这里会按动作列出最近 4 个完整周的完成组数、每周频率与状态。</p>
       ) : (
         <div className="history-list">
           {entries.map((entry) => {
@@ -5222,6 +5351,9 @@ function WeekFrequency({ data }: { data?: WeekFrequencyData }) {
           })}
         </div>
       )}
+      {entries.flatMap((e) => e.weeks).some((c) => c.state === "no_record" || c.state === "uncertain") ? (
+        <StateNote kind="partial">已有周照常列出，但 {entries.flatMap((e) => e.weeks).filter((c) => c.state === "no_record").length} 个动作周没记录、{entries.flatMap((e) => e.weeks).filter((c) => c.state === "uncertain").length} 个动作周基线不足无法判断是否减量；缺失不当 0、不编造分类。</StateNote>
+      ) : null}
       <ProvenanceNote id="weekFrequency" missingNow={entries.length === 0 ? "还没有动作行" : `${entries.flatMap((e) => e.weeks).filter((c) => c.state === "no_record").length} 个动作周没记录，${entries.flatMap((e) => e.weeks).filter((c) => c.state === "uncertain").length} 个无法判断，${entries.flatMap((e) => e.weeks).filter((c) => c.baseline_sets == null).length} 个没有基线`} />
     </section>
   );
@@ -5270,8 +5402,10 @@ function MuscleHeatmap({ data, muscleMap, muscleMapVersion }: {
       <p className="history-boundary">
         口径：窗口为最近 7 个自然日（洛杉矶日期，含今天，共 7 天）；组数只计已完成组，一个动作的完成组同时计入它的每个主要肌群与协同肌群（重复归属，各肌群组数不可相加为全身总量）；距上次训练按自然日计，今天练过记 0 天。这里只列事实——组数与天数，不计算恢复百分比、不编造恢复评分。底色深浅与条形长度只复述组数本身，状态以符号＋文字＋数字为准。
       </p>
-      {muscles.length === 0 ? (
-        <p className="empty-history">完成训练后，这里会按肌群列出最近 7 天的完成组数与距上次训练天数。</p>
+      {data === undefined ? (
+        <StateNote kind="partial">这次读取没有带回肌群热力图，无法判断近 7 天各肌群组数；这不代表没有训练记录，刷新页面可再读一次。</StateNote>
+      ) : muscles.length === 0 ? (
+        <p className="empty-history">○ 暂无记录：还没有肌群数据，不是读取失败。完成训练后，这里会按肌群列出最近 7 天的完成组数与距上次训练天数。</p>
       ) : (
         <>
           <div className="muscle-heatmap-grid">
@@ -5306,7 +5440,7 @@ function MuscleHeatmap({ data, muscleMap, muscleMapVersion }: {
           </div>
           {data && data.unmapped_exercises.length > 0 ? (
             <p className="history-boundary muscle-heat-unmapped">
-              尚无映射（未计入任何肌群）：{data.unmapped_exercises.join("、")}
+              ◐ 部分数据：尚无映射（未计入任何肌群，这些动作的组数无法归到肌群）：{data.unmapped_exercises.join("、")}
             </p>
           ) : null}
         </>
@@ -5369,7 +5503,7 @@ function PlanCoverage({ data }: { data?: PlanCoverageData }) {
         口径：按当前计划模板与周安排推算——每个动作的每周计划组数 = 模板组数 × 它所在训练日每周出现的次数；一个动作的组数同时计入它的每个主要肌群与协同肌群（重复归属，各肌群组数不可相加为全身总量）。这里只列计划本身的安排，不看实际完成记录，不计算恢复或疲劳；实际练了多少看「历史」页签的「肌群恢复热力图」。想补上未安排的肌群，在下方「编辑训练计划」里调整即可，这里不改计划。
       </p>
       {muscles.length === 0 ? (
-        <p className="empty-history">计划读出来后，这里会按肌群列出每周计划组数与未安排的肌群。</p>
+        <StateNote kind="partial">肌群覆盖这次没有数据（计划没读到，或服务器未返回覆盖），无法判断哪些肌群未安排；不按每周 0 组计算。计划读出来后，这里会按肌群列出每周计划组数。</StateNote>
       ) : (
         <>
           <div className="plan-coverage-list">
@@ -5817,8 +5951,10 @@ function BodyTrendsSection({ measurements, trends }: {
       <p className="history-boundary">
         口径：以下数据均为你手动记录（体重单位随录入时选择，围度单位为 cm），仅作记录与趋势展示，不给出减重或健康结论。没有记录的日期不出现、未记录的围度留空（—），不补算、不推断。训练量与最佳工作组来自已完成的训练记录，按周一至周日的自然周与测量日期对齐，仅供对照，不与手动记录混合计算。
       </p>
-      {points.length === 0 || !trends ? (
-        <p className="empty-history">尚未记录围度与体重</p>
+      {!trends ? (
+        <StateNote kind="partial">这次读取没有带回围度与体重趋势，无法显示趋势图；这不代表没有记录，下方表单仍可记录，刷新页面可再读一次。</StateNote>
+      ) : points.length === 0 ? (
+        <p className="empty-history">○ 暂无记录：尚未记录围度与体重（近 90 天确实没有，不是读取失败）。在下方表单记录第一次即可。</p>
       ) : (
         <>
           <BodyTrendChart trends={trends} />
@@ -5940,6 +6076,9 @@ function BodyTrendsSection({ measurements, trends }: {
         </button>
         <p className="body-form-note">同一日期只保留一条记录；围度留空即未记录，不会用其他日期的数据填充。</p>
       </form>
+      {points.some((point) => CIRC_SERIES.some((series) => point[series.key] == null)) ? (
+        <StateNote kind="partial">已记录的日期照常显示，但有 {points.reduce((sum, point) => sum + CIRC_SERIES.filter((series) => point[series.key] == null).length, 0)} 个围度格未记录，这些围度的趋势线在缺失处断开、无法判断该段变化；缺失不当 0、不补算。</StateNote>
+      ) : null}
       <ProvenanceNote id="bodyTrends" missingNow={points.length === 0 ? "近 90 天没有测量记录" : `${points.reduce((sum, point) => sum + CIRC_SERIES.filter((series) => point[series.key] == null).length, 0)} 个围度格未记录，${points.filter((point) => point.week_volume == null).length} 条记录所在周无训练对照`} />
     </section>
   );
@@ -5987,6 +6126,9 @@ function DailyChecklist({ plan }: { plan: Plan }) {
         <h2 id="daily-title">每日体态微练 · 5 分钟</h2>
         <span>{doneCount}/{plan.daily_items.length} 已完成</span>
       </div>
+      {plan.daily_items.length === 0 ? (
+        <StateNote kind="empty">当前计划里确实没有每日微练项目，不是读取失败；可在「计划」页签的「编辑训练计划」里添加。</StateNote>
+      ) : null}
       <div className="daily-list">
         {plan.daily_items.map((item) => {
           const done = doneSet.has(item.key);
@@ -6467,7 +6609,9 @@ function PlanEditor({ plan, savedNote, setSavedNote }: {
                 ))}
               </ul>
             </div>
-          ) : null}
+          ) : (
+            <StateNote kind="partial">计划本身照常可编辑，但这次没有模板版本登记，无法列出版本历史；保存一次计划后会生成新版本。</StateNote>
+          )}
         </div>
       </details>
     </section>
@@ -6795,8 +6939,28 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
   useEffect(() => {
     if (freshPlan) setLastGoodPlan(freshPlan);
   }, [freshPlan]);
-  const planData = freshPlan ?? lastGoodPlan;
+  // L2.4: a forbidden answer suppresses even the last good plan —
+  // restricted data is never shown under a 无权限 state.
+  const planData = plan.data?.forbidden ? null : freshPlan ?? lastGoodPlan;
   const planReadFailed = plan.isError || (plan.data != null && !plan.data.forbidden && plan.data.read_error != null);
+  const planPhase = planReadPhase({
+    isPending: plan.isPending,
+    forbidden: plan.data?.forbidden === true,
+    readFailed: planReadFailed,
+    hasPlan: planData != null,
+  });
+  // L2.4: one plan read state, worded per phase, reused by the tabs
+  // that depend on the plan (only one tab is mounted at a time).
+  const planStateNote = planPhase === "loading" ? (
+    <StateNote kind="loading">正在读取训练计划与轮转队列…还没读到，不代表没有计划，也不会先随便推荐一个训练日。</StateNote>
+  ) : planPhase === "forbidden" ? (
+    <StateNote kind="forbidden">无权查看训练计划，没有显示任何计划内容；这不是读取失败，也不是计划为空。</StateNote>
+  ) : planPhase === "error" ? (
+    <StateNote kind="error">
+      训练计划这次没读出来，也没有上次的计划可显示；无法确认队列的下一节与周安排。
+      <button type="button" className="plan-read-retry" onClick={() => plan.refetch()}>重试读取计划</button>
+    </StateNote>
+  ) : null;
   // W4.1: the unit switch starts from the plan's unit for today's
   // routine (the template's per-exercise unit, first exercise) until
   // the user picks a unit manually — after that their choice stands
@@ -6881,9 +7045,9 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
 
       <ReadinessTipSection tip={readinessTip} sync={readinessSync} />
 
-      {planReadFailed ? (
+      {planPhase === "error_with_plan" ? (
         <p className="error-banner" role="alert">
-          {plan.data?.read_error ?? "计划读取失败"}——已保留当前显示的计划与编辑草稿，没有清空；下面的「今天的计划」未经本次核实。
+          ✕ 读取失败：{plan.data?.read_error ?? "计划读取失败"}——已保留当前显示的计划与编辑草稿，没有清空；下面的「今天的计划」是上次读到的，未经本次核实。
           <button type="button" className="plan-read-retry" onClick={() => plan.refetch()}>重试读取</button>
         </p>
       ) : null}
@@ -6904,9 +7068,11 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
       ) : !planData ? (
         <section className="today-plan" aria-label="今天的计划">
           <p className="today-plan-kicker">今天的计划 · 轮转</p>
-          <h2 className="today-plan-title">计划还没读出来</h2>
-          <p className="today-plan-note">无法确认队列的下一节，不会随便推荐一个训练日。可以重试读取，或在「训练」页签里自己选。</p>
-          <button type="button" className="today-plan-retry" onClick={() => plan.refetch()}>重试读取计划</button>
+          <h2 className="today-plan-title">{planPhase === "loading" ? "正在读取计划…" : planPhase === "forbidden" ? "无权查看计划" : "计划还没读出来"}</h2>
+          {planStateNote}
+          {planPhase === "error" ? (
+            <p className="today-plan-note">无法确认队列的下一节，不会随便推荐一个训练日；每日微练也还没显示。可以重试读取，或在「训练」页签里自己选。</p>
+          ) : null}
         </section>
       ) : (() => {
         const todayIndex = todayScheduleIndex();
@@ -6958,7 +7124,7 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
             ) : (
               <>
                 <h2 className="today-plan-title">今天没有排期</h2>
-                <p className="today-plan-note">当前计划里今天这一天没有安排。可以在「训练」页签里自己选，或在「计划」页签的「编辑训练计划」里调整周安排。</p>
+                <p className="today-plan-note">○ 暂无记录：当前计划里今天这一天确实没有安排，不是读取失败。可以在「训练」页签里自己选，或在「计划」页签的「编辑训练计划」里调整周安排。</p>
               </>
             )}
             <ProvenanceNote id="todaySchedule" />
@@ -6979,6 +7145,10 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
             <h2>换个训练</h2>
             <span>其他训练日 · 自己选</span>
           </div>
+          {!planData ? planStateNote : null}
+          {!planData && planPhase !== "forbidden" ? (
+            <StateNote kind="partial">计划未读到时下面各训练日的动作数与星期是内置参考，未经本次核实；开始训练时仍按服务器已存计划排动作。</StateNote>
+          ) : null}
           <section className="routine-selector" aria-label="选择训练日">
             {ALL_ROUTINES.map((routine, index) => {
               const meta = ROUTINE_META[routine];
@@ -7018,6 +7188,13 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
 
       {tab === "plan" ? (
         <div role="tabpanel" id="start-panel-plan" aria-labelledby="start-tab-plan">
+          {!planData ? planStateNote : null}
+          {planPhase === "error_with_plan" ? (
+            <StateNote kind="error">
+              训练计划这次重读失败；下面仍是上次读到的计划与编辑草稿，未经本次核实。
+              <button type="button" className="plan-read-retry" onClick={() => plan.refetch()}>重试读取计划</button>
+            </StateNote>
+          ) : null}
           {planData ? <ScheduleModeSection plan={planData} /> : null}
           <PlanCoverage data={planData?.plan_coverage} />
           {planData ? (
@@ -7065,24 +7242,35 @@ export function App() {
     if (receiptId != null) setScreenNotice(null);
   }, [receiptId]);
 
-  if (dashboard.isPending) {
-    return <main className="loading-shell"><div className="loading-bar" /><p>正在打开训练表…</p></main>;
-  }
-  if (dashboard.isError || !dashboard.data) {
+  const dashboardPhase = dashboardReadPhase({
+    isPending: dashboard.isPending,
+    isError: dashboard.isError,
+    hasData: dashboard.data != null,
+    forbidden: dashboard.data?.forbidden === true,
+  });
+  if (dashboardPhase === "loading") {
     return (
       <main className="loading-shell">
-        <h1>暂时打不开记录</h1>
-        <p>检查网络后再试一次。</p>
+        <div className="loading-bar" />
+        <p role="status">⟳ 加载中：正在打开训练表（进行中训练、历史记录与恢复提示）…还没读到，不代表没有记录。</p>
+      </main>
+    );
+  }
+  if (dashboardPhase === "error" || !dashboard.data) {
+    return (
+      <main className="loading-shell">
+        <h1>✕ 读取失败</h1>
+        <p>暂时打不开记录：训练记录这次没读出来，也没有上次的数据可显示。检查网络后再试一次；这不代表记录被删。</p>
         <button type="button" onClick={() => dashboard.refetch()}>重新加载</button>
       </main>
     );
   }
 
-  if (dashboard.data.forbidden) {
+  if (dashboardPhase === "forbidden") {
     return (
       <main className="loading-shell">
-        <h1>无权访问此训练记录</h1>
-        <p>此页面仅对所有者开放。</p>
+        <h1>⊘ 无权限</h1>
+        <p>无权访问此训练记录，此页面仅对所有者开放；没有显示任何训练数据。这不是读取失败，也不是记录为空。</p>
       </main>
     );
   }
@@ -7090,6 +7278,12 @@ export function App() {
   return (
     <div className="app-root">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
+      {dashboard.isError ? (
+        <p className="error-banner" role="alert">
+          ✕ 读取失败：这次刷新训练记录失败；下面仍是上次成功读到的数据，未经本次核实，没有清空。
+          <button type="button" className="plan-read-retry" onClick={() => dashboard.refetch()}>重试读取训练记录</button>
+        </p>
+      ) : null}
       {screenNotice ? (
         <p className="mutation-saved mutation-saved-screen" role="status">
           {screenNotice}

@@ -1823,3 +1823,51 @@ days. Only push/pull/legs remain as gym templates (plus Home A).
 - **Rollback:** revert `client/src/App.tsx`, `client/src/theme.css`,
   `validate-guided-flow.mjs` marker and drop the new validator;
   nothing stored was touched.
+
+## L2.4 — six distinct data states (2026-12-10)
+
+- **Audit (code-actual surfaces):** read paths getDashboard (App),
+  getPlan (StartScreen), receipt read-back; today = readiness tip +
+  sync, rotation next step / week schedule, daily checklist, plan
+  conflicts (absent by design when none); train = routine selector,
+  this-week progress/schedule/detail; active workout = guided
+  warmup/sets, exercise blocks (previous mark/prefill), compact
+  current week, rest timer, finish gate; history = weekly review +
+  deload cards (only when suggested), recent history, action
+  trends, 4-week frequency, body trends + form, muscle heatmap +
+  map; plan = schedule mode, coverage, editor + template versions.
+- **Taxonomy (client only):** one symbol + Chinese label per state —
+  ⟳ 加载中 / ○ 暂无记录 / ⊘ 无权限 / ◐ 部分数据 / ✕ 读取失败 /
+  ⚠ 已过期 (`dataStateMeta` + `StateNote`; border style/tint only
+  support the text). Pure `dashboardReadPhase` / `planReadPhase`
+  decide the two read paths so pending never flashes a fake empty,
+  forbidden never poses as failure/empty (and suppresses even the
+  last good plan), and a failed re-read with data in hand keeps the
+  last good data visible under an explicit ✕ banner with a
+  read-only retry instead of blanking the app. Receipt read-back
+  gained its own forbidden phase.
+- **Empty vs partial:** empties state truly-none + next step;
+  an undefined payload section (trends/frequency/heatmap/body/
+  readiness) is ◐ partial, not empty. Partials keep the existing
+  data, name what is missing (week bucket, missing routines/advice,
+  no previous set, weight/reps gaps, no best set/1RM, no-record/
+  uncertain weeks, unmapped exercises, coverage absent, missing
+  circumferences, no version registry, no comparable receipt
+  record) and which conclusion is blocked; missing is never 0.
+- **Stale:** only the existing L1.5 readiness rule (advice data
+  date before LA today); the line now names the data date and last
+  successful sync. No other surface has a freshness threshold, so
+  none claims one — existing dates stay as they were. Plan-conflict
+  `stale` outcome and L2.3 mutation three-states unchanged.
+- **No change:** plan/rotation, prefill, progression, autosave/
+  finish gate, formulas, permission semantics, schema, data
+  sources; no migration, no new payload field (existing payloads
+  already distinguish all six), no real mutation probed. Retry
+  controls raised to >= 44px.
+- **Evidence:** `validate-l2-state-designs.mjs` 26/26 (executed
+  taxonomy + phase matrices + stale line, surface inventory, 10
+  mutation flips); typecheck; all 30 existing validators green,
+  same counts as before the change.
+- **Rollback:** revert `client/src/App.tsx`, `client/src/theme.css`
+  and drop the new validator + this section; nothing stored was
+  touched.

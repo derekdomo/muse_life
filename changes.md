@@ -10147,3 +10147,13 @@
 - 局限：按要求禁止真实 mutation 探针，四款三态为静态/合成验证加构建审计，失败与成功路径未在真实所有者数据上实机触发（space-15 位置三态行与提示的实机时序/可见性未经 vivo 验证）；网络无返回时是否落账文案明说无法确认，靠同键原样重试/重新读取兜底；space-3 仓库仍缺 5 个线上独有 action（线上已审计，验证器双树锁定不掩盖分叉）。仅实现方交付，非 PM 验收；owner 实机以本人打开为准。
 - 顺延：`H-FRESH-001` 余项（需真实同步样本，本轮未触发）、`L2.4`，因本轮四 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
 - 回滚：反向应用本轮四款 client/DATA-PLAN 与既有验证器 diff 并删除四份新验证器与两个新组件文件；无 migration、无数据回滚。
+
+## 2026-12-10 18:55 PST plans-sync（muse_life）：L2.4 space-2/space-6 切片
+
+- 任务与队列：基线 `6f8661f757e4ee22797f2b75ea4867895946b693`，export GIT_SSH_COMMAND 后 pull 已是最新、基线至 HEAD 零新提交、无新编号条目/新 PM 评审；接上一轮顺延，推进 P1 `L2.4` 的看房（space-2）与训练记录（space-6）切片。`H-FRESH-001` 余项仍缺改前后同口径真实同步样本，本轮未触发真实同步硬凑；所有权在他人与需用户拍板条目不动；muse_incubator 未碰。
+- 改了什么：(1) space-2 全量审计 10 个代码实际表面（报告头、同步状态、首选、筛选与贷款假设/利率来源、在售短名单、降级分区、判断依据展开区、本人标记、对比、全页壳；唯一读取 getReport），六类状态独立呈现——◐ 加载点名在读内容且分支在错误/空态前、○ 空态明示读取成功确实没有并与筛选无符合项分开、⊘ 无权限只读横幅且受限控件不渲染/本人标记服务端裁剪、◑ 部分数据逐字段点名无法确认的结论且缺失不当 0、✕ 读取失败保留旧报告并只读重试（不触发刷新 mutation）、⚠ stale 仅用既有严格 >7 天服务端判定与真实日期，无既有阈值处只显示真实时间；L1 同步状态机、L2.1 缺失项、L2.3 mutation 三态只核对锁定，无加法 payload 字段。(2) space-6 全量审计今日/训练/进行中/历史/计划表面与 getDashboard、getPlan、回执回读三条读取路径，纯函数相位判定单点区分——⟳ 加载不闪假空态、○ 真空态点名确实没有与下一步、⊘ 无权限独立且计划 forbidden 连 last-good 也抑制、◐ 部分数据照常显示已有部分并点名缺失与无法判断的结论、✕ 错误区分有无旧数据并给只读重试、⚠ stale 仅沿用恢复提示既有 L1.5 口径并点名数据日期与最后成功同步。两款均符号＋中文标签＋具体说明、不只靠颜色、控件 ≥44px；纯呈现层，未改公式/口径、权限语义、同步与保存状态机、计划轮转/预填/渐进、schema，无 migration、无新数据源，未触发任何真实 mutation。
+- 涉及文件：`house-hunting/client/src/{App.tsx,theme.css}`、`house-hunting/DATA-PLAN.md`、`house-hunting/validate-l2-mutation-states.mjs`（两项 forbidden 检查按本条契约维护）、新增 `house-hunting/validate-l2-state-designs.mjs`；`workout-log/client/src/{App.tsx,theme.css}`、`workout-log/DATA-PLAN.md`、新增 `workout-log/validate-l2-state-designs.mjs`；`plans.md`、`changes.md`。构建方原样同步并逐文件 cmp 一致、仓库版无分叉；本人对全部新增行与新文件做敏感扫描（密钥赋值/私钥/UUID/邮箱/本机路径/9 位以上长数字串/app.db 与 .env 提及）零命中，`git diff --check` 通过。未提交 app.db、.env、密钥或真实个人/训练数据。
+- 验证证据：本人仓库实跑 `node house-hunting/validate-l2-state-designs.mjs` 全过（8 项变异翻红）、`node workout-log/validate-l2-state-designs.mjs` 26/26（10 项变异翻红），并实查两份 DATA-PLAN 的 L2.4 章节均在仓（space-6 审计 critic 曾因比较未列 md 文件误报缺失，本人 grep 确认章节存在）。构建方实跑：space-2 typecheck 通过，L0/L1/L2.1/L2.3/L2.2 验证器全部 exit 0、预存失败 0，构建审计通过，非 owner 会话实机看到只读横幅/stale/部分数据与本地筛选空态；space-6 typecheck 通过，既有 30 个验证器全绿且与改动前同数、预存失败 0，构建审计 pass，只读探针实机确认部分数据/暂无记录/无权限。
+- 局限：按要求禁止真实 mutation 探针，加载壳、读取失败、竞态 forbidden、stale 与回执各态等多类状态未实机触发（需断网/空库/过期数据/真实结束训练），以真实执行纯函数矩阵＋源码接线＋变异锁定；space-6 本次无进行中训练未实机看该表面，减量卡/计划冲突无条目时按既有设计不显示。L2.4 仍余 space-3/4/10/12/13/14/15 未全量审计，不整项勾选。仅实现方交付，非 PM 验收；owner 实机以本人打开为准。
+- 顺延：`H-FRESH-001` 余项（需真实同步样本，本轮未触发）、`L2.4` 余款（space-3/4/10/12/13/14/15），因本轮双 app 构建与回灌顺延；需用户拍板/所有权在他人条目不动。
+- 回滚：反向应用本轮两款 client/DATA-PLAN 与 space-2 L2.3 验证器 diff 并删除两份新验证器；无 migration、无数据回滚。

@@ -290,3 +290,12 @@ footer { padding: 26px 0 8px; color: var(--dim); font-size: 11px; line-height: 1
 .mutation-error { color: var(--text); }
 .mutation-retry { min-height: 44px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); padding: 8px 13px; cursor: pointer; font-size: 13px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
 .mutation-retry:disabled { color: var(--dim); cursor: wait; }
+
+/* L2.4 state designs: symbol + words carry each state (◐ 加载中 /
+   ○ 暂无数据·无符合项 / ⊘ 无权限 / ◑ 部分数据 / ✕ 读取失败 /
+   ⚠ stale); these classes only frame them, colour never decides. */
+.state-label { margin: 0 0 6px; font-size: 13px; font-weight: 800; color: var(--text); }
+.state-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--wash); font-size: 13px; line-height: 1.6; text-align: left; }
+.empty-shell .state-banner { max-width: 560px; }
+.empty-shell button, .no-results button { min-height: 44px; }
+.refresh-button { min-height: 44px; }
