@@ -1,0 +1,114 @@
+{
+  "baseHead": "141a573dc4e5a0ed76de21dd24943f6f9232926f",
+  "batch": {
+    "actions": [
+      "getGameState",
+      "allocateAttribute",
+      "buyEquipment",
+      "equipItem",
+      "unequipItem",
+      "getRewards",
+      "getRewardsSnapshot",
+      "saveReward",
+      "setRewardGoal",
+      "redeemReward",
+      "getRedemptionReceipt",
+      "initializeSnapshot",
+      "saveMorningCheckin",
+      "saveStatusPeriod",
+      "deleteStatusPeriod",
+      "saveWeekFocusFeedback",
+      "getRefreshStatus",
+      "logSyncEvent"
+    ],
+    "app": "health-dashboard",
+    "artifact": "space-4",
+    "artifactRepositoryByteIdentical": true,
+    "directNamedHandlerCallsOutsideIdentityValidator": 18,
+    "followUpAfter": 0,
+    "followUpAfterByApp": {},
+    "followUpBefore": 18,
+    "validator": "health-dashboard/validate-audit12-health-handlers.mjs",
+    "validatorBytes": 53256,
+    "validatorLines": 1357,
+    "validatorSha256": "8bb0b18500f93b6931e5df822b86d95d63b570f472233b777f0f558cec979e9d"
+  },
+  "coverage": "Each handler has synthetic success or honest-empty checks plus relevant owner, guard, rejection, zero-write/no-advance, idempotency, missing/corrupt-state, stale, failure-isolation, or boundary checks, as named in the validator check() labels. Returned values, in-memory row state, and recorded db/agent/invalidate counts or parameters are asserted where relevant; final boundary totals were fetch=0 and spawn=0.",
+  "generatedForRun": "2026-12-11 08:55 PST (America/Los_Angeles)",
+  "limitations": [
+    "Fresh in-memory SQLite, a recording database proxy, and a db.batch shim are not the production runtime or production database; they do not prove production data state, platform batch implementation, zod transport-layer validation, or real agent/network backends.",
+    "Synthetic validator evidence is not PM acceptance and not owner runtime evidence.",
+    "The two repository-only old migration copies (0011_add_readiness_tip_cache / 0012_plan_versioning, neither in the journal) remain undeleted pending user confirmation."
+  ],
+  "mutantControls": [
+    "permission isOwner always true: 58 passed / 18 failed",
+    "equipment purchase without gold deduction: 74 passed / 2 failed",
+    "reward edit without revision bump: 75 passed / 1 failed",
+    "rewards snapshot always reconciled: 75 passed / 1 failed",
+    "status-period date guard disabled: 73 passed / 3 failed",
+    "week-feedback same-choice no-op advances: 73 passed / 3 failed",
+    "refresh contract-satisfied inverted: 74 passed / 2 failed",
+    "sync-log category changed to diagnostics: 75 passed / 1 failed"
+  ],
+  "requirement": "AUDIT-12",
+  "runs": [
+    {
+      "command": "bun validate-audit12-health-handlers.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "mutantsFlipped": 8,
+      "mutantsTotal": 8,
+      "passed": 76
+    },
+    {
+      "command": "bun validate-l0-access-logs.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 89
+    },
+    {
+      "command": "bun validate-rewards.mjs",
+      "environment": "artifact",
+      "exitCode": 1,
+      "note": "Pre-existing runtime incompatibility before tests: Bun 1.4.4 does not export stripTypeScriptTypes from node:module; no passed/failed count emitted.",
+      "status": "runtime-incompatible"
+    },
+    {
+      "command": "node validate-rewards.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "note": "Node v24.22.1, correct runtime.",
+      "passed": 122
+    },
+    {
+      "command": "bun validate-refresh-state.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 37
+    },
+    {
+      "command": "bun validate-refresh-telemetry.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 34
+    },
+    {
+      "command": "bun run typecheck",
+      "environment": "artifact",
+      "exitCode": 0
+    },
+    {
+      "command": "bun health-dashboard/validate-audit12-health-handlers.mjs",
+      "environment": "repository",
+      "exitCode": 1,
+      "reason": "missing-package:@hatch/space-sdk",
+      "status": "environment-blocked"
+    }
+  ],
+  "safety": "Validator and evidence only. Builder production baseline covered 42 files (client/src, server/src, drizzle, space.json, package.json); after validation/build/audit the sorted per-file SHA-256 manifest was identical (2caef54b2879079399dd596634af6237c9397744542424c36615c98912bc4194) with an empty diff, while platform-generated/runtime paths were observed separately. Synthetic fixtures ran in fresh in-memory SQLite built from migrations, with recording doubles and fetch/agent boundaries replaced before handlers ran; no real sync/refresh/ingest/mutation/network/deletion and no app.db or real personal/health/training data read. Repository sensitive scan found no private keys, secret assignments, emails, UUIDs, home paths, or long hex strings; the only app.db hit was the validator safety comment and the only .env-pattern hit was process.env."
+}
