@@ -52,3 +52,34 @@ triggered. `validate-l2-mutation-states.mjs` locks the contract
 (inventory re-derived from the server actions, per-mutation three
 states / exact retry / rejection-as-failure / non-optimistic, input
 retention) with in-memory mutation controls.
+
+## L2.4 state designs （六类状态独立设计，2026-12-10）
+
+The only read path is the `getDashboard` query; every surface (nav,
+data-time line, reconciliation, week summary, partial-data section,
+week project cards, this-week entries, accumulation chart, project
+cards + stage ruler, ledger filter/groups, both forms) renders from
+that payload. `dashboardReadState` decides read states once:
+forbidden outranks everything (⊘ 无权限， explicitly not empty and
+not a failure, nothing leaked), pending with no payload is ◐ 正在读取
+naming what is being read (never a fake empty; refetch keeps the
+current data and says so), and ⚠ 读取失败 splits into no-data
+(no numbers, not an empty ledger) vs kept-data (previous payload
+stays, its real read time named), both with a read-only retry.
+True empties （∅ 确实为空） state the read succeeded and are named per
+surface (projects week/projects/form, ledger, this week with the
+all-time total, chart); the ledger filter's ⌕ 筛选无符合项 is separate,
+names the project and the full total, and offers a clear-filter
+control. ◑ 部分数据 renders what exists and names each gap with the
+conclusion it blocks (no entries / no stage marks per named project,
+unfilled milestones, future-dated and all-future records, orphan
+entries; the all-future chart is partial, not empty) — missing is
+never read as 0 progress. There is no sync job and no pre-existing
+freshness threshold, so ◷ 数据时间 shows real timestamps only (read
+time, server today, last entry date) with no invented freshness
+verdict. All controls keep a 44px floor (`theme.css`). Presentation
+only: no formula, threshold, permission, save-state machine, schema
+or stored data changed; no real mutation was triggered. The L2.1
+load-error/chart copy was updated to stay true.
+`validate-l2-state-designs.mjs` executes the real pure chunk, pins
+the wiring, and mutation-controls the decision, notices and floor.

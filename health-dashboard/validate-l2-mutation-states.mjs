@@ -150,8 +150,11 @@ function suite(app, css, h) {
   check("refresh durable states still worded: ● 同步中 / ✓ 同步成功 / ✕ 同步失败，可重试",
     has('"同步失败，可重试"', '"同步成功"', "refreshStatusSymbol"));
   check("reads checked: dashboard/game/rewards errors worded ⚠ with refetch retry",
-    has("⚠ 暂时无法读取数据", "dashboard.refetch()", "⚠ 角色与经验数据暂时读不出来", "game.refetch()",
-      "⚠ 奖励清单暂时读不出来", "rewards.refetch()"));
+    // L2.4: the ⚠ design now comes from readErrorStateLine (symbol +
+    // 读取失败 label locked in validate-l2-state-designs.mjs); each
+    // read still words its failure and retries by read-only refetch.
+    has('readErrorStateLine("健康看板", false)', "dashboard.refetch()", 'readErrorStateLine("角色与经验数据", false)', "game.refetch()",
+      'readErrorStateLine("奖励清单", false)', "rewards.refetch()"));
 
   // --- retention / honesty guards ---
   const onErrorLines = app.split("\n").filter((l) => l.includes("onError:"));

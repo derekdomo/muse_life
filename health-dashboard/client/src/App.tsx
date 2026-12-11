@@ -129,6 +129,179 @@ function MutationStatus({ pending, pendingText, outcome, retryLabel = "重试" }
   );
 }
 
+// --- L2.4: one independent design per surface state ---
+// Presentation only: nothing below changes a formula, a threshold, a
+// stored value, a permission, or any sync/save state machine. The six
+// states of plans.md L2.4 — 空态 / 加载 / 无权限 / 部分数据 / 错误 /
+// stale — each carry their OWN symbol + Chinese label + specific
+// detail, never colour alone and never one vague generic prompt;
+// 筛选无符合项 is a seventh, separate design so a filtered-out list
+// is never painted as "no data". Symbols already in use keep their
+// meaning where they had one: ◐ is the in-flight mark of L2.3, ▲ is
+// the existing freshness "已过期" mark (freshnessSymbol / the server's
+// staleNote), ⚠ is the existing failure mark. Domain marks inside
+// charts and controls （○ 缺失段， ✓/○ selection, band shapes) are not
+// surface states and stay untouched; a surface state always shows
+// its label in words next to the symbol, so the two never collide.
+//   loading     names what is being read; it only renders while no
+//               data exists yet, so no fake empty state can flash.
+//   empty       says the read SUCCEEDED and there really is nothing.
+//   filterEmpty names the filter and the unfiltered total.
+//   forbidden   is its own state — never an empty state, never a
+//               failure — and shows no restricted data at all.
+//   partial     keeps the existing part on screen, names each missing
+//               item and each conclusion that therefore cannot be
+//               drawn; missing is never 0.
+//   error       distinguishes "old data kept below" from "nothing to
+//               show", and its retry is a read-only refetch — it
+//               never starts a refresh/sync mutation.
+//   stale       only ever restates the EXISTING server freshness
+//               verdict (freshness === "stale", the ≤120 分钟 / ≤24
+//               小时 thresholds in actions.ts) with the real snapshot
+//               timestamp; surfaces without an existing threshold
+//               (game settlement date, receipts) show the real time
+//               only and gain no freshness conclusion here.
+export type SurfaceStateKind = "loading" | "empty" | "filterEmpty" | "forbidden" | "partial" | "error" | "stale";
+
+export const SURFACE_STATE_DESIGNS: Record<SurfaceStateKind, { symbol: string; label: string }> = {
+  loading: { symbol: "◐", label: "加载中" },
+  empty: { symbol: "○", label: "暂无数据" },
+  filterEmpty: { symbol: "∅", label: "筛选无符合项" },
+  forbidden: { symbol: "⊘", label: "无权限" },
+  partial: { symbol: "◑", label: "部分数据" },
+  error: { symbol: "⚠", label: "读取失败" },
+  stale: { symbol: "▲", label: "数据已过期" },
+};
+
+export function surfaceStateLine(kind: SurfaceStateKind, detail: string): string {
+  const design = SURFACE_STATE_DESIGNS[kind];
+  return `${design.symbol} ${design.label}：${detail}`;
+}
+
+export function loadingStateLine(what: string): string {
+  return surfaceStateLine("loading", `正在读取${what}…读到之前不显示空态，也不下任何结论。`);
+}
+
+// A true empty state is only reachable after a successful read, and
+// says so: "nothing there" must never be confusable with "could not
+// read it" or "still loading".
+export function emptyStateLine(detail: string): string {
+  return surfaceStateLine("empty", `读取成功，${detail}`);
+}
+
+export function filterEmptyStateLine(filterLabel: string, totalCount: number, totalLabel: string): string {
+  return surfaceStateLine("filterEmpty", `当前筛选「${filterLabel}」没有符合项；未筛选时共有 ${totalCount} ${totalLabel}，这不是没有数据，换回「全部」即可看到。`);
+}
+
+export function forbiddenStateLine(what: string): string {
+  return surfaceStateLine("forbidden", `${what}仅所有者可查看，当前访问身份无权查看；这里不显示任何受限数据。这不是没有数据，也不是读取失败。`);
+}
+
+// Partial data: the existing part stays on screen (the caller keeps
+// rendering it), every missing item is named, every conclusion that
+// cannot be drawn is named, and missing is never counted as 0.
+export function partialStateLine(missing: string[], undecidable: string[], shown?: string): string {
+  const head = shown ? `已有部分照常显示（${shown}）` : "已有部分照常显示";
+  const tail = undecidable.length ? `；因此无法判断：${undecidable.join("、")}` : "";
+  return surfaceStateLine("partial", `${head}；缺失：${missing.join("、")}${tail}。缺失不按 0 计。`);
+}
+
+// A read failure says which of the two situations the reader is in.
+// The retry beside it is always the query's own read-only refetch.
+export function readErrorStateLine(what: string, hasOldData: boolean): string {
+  return surfaceStateLine("error", hasOldData
+    ? `这次没能重新读到${what}；下面保留上次成功读到的数据，没有被改动。可以只读重试读取，不会触发同步。`
+    : `暂时读不到${what}，也没有上次成功读到的数据可显示；已存数据没有被改动。可以只读重试读取，不会触发同步。`);
+}
+
+// Stale is never invented here: only the server's existing freshness
+// verdict "stale" (snapshot version older than the 24-hour expected
+// cycle, or an unparseable version time) produces this line, with the
+// real snapshot timestamp attached. Any other freshness — and every
+// surface with no existing threshold — returns null and shows its
+// real time without a freshness conclusion.
+export function staleStateLine(freshness: string, sourceLabel: string, updatedText: string | null, ageText: string | null): string | null {
+  if (freshness !== "stale") return null;
+  const when = updatedText ? `快照版本 ${updatedText}${ageText ? `（${ageText}）` : ""}` : "快照版本时刻不可解析";
+  return surfaceStateLine("stale", `${sourceLabel}${when}，已超过 24 小时预期刷新周期；页面上仍是这份已存数据，不代表现在的状态。`);
+}
+
+// One adjudication for every query-backed surface (dashboard, game,
+// rewards, next-reward goal), so the states cannot be merged back
+// together at a call site: forbidden outranks everything (a refused
+// read must not leak, and must not pose as empty or failed); loading
+// only while nothing has been read yet (no fake empty flash); an
+// error keeps any previously read data on screen; a surface with no
+// data and no error is still loading, never empty.
+export type ReadSurfaceState = "loading" | "forbidden" | "error-no-data" | "error-with-data" | "ready";
+
+export function readSurfaceState(input: { isPending: boolean; isError: boolean; hasData: boolean; forbidden: boolean }): ReadSurfaceState {
+  if (input.forbidden) return "forbidden";
+  if (input.isError) return input.hasData ? "error-with-data" : "error-no-data";
+  if (input.isPending || !input.hasData) return "loading";
+  return "ready";
+}
+
+// The strength source's own verdict (getDashboard's existing
+// strengthState: ok / missing / corrupt) decides the design where a
+// panel has no training to show. A corrupt snapshot is a read
+// failure of that source — never the empty state, even though the
+// server's honest placeholder carries no workouts; missing and
+// ok-but-no-workouts are true empties with different details. The
+// snapshot's own note stays attached verbatim.
+export function strengthSourceState(state: string, note: string): { kind: SurfaceStateKind; text: string } {
+  if (state === "corrupt") {
+    return { kind: "error", text: surfaceStateLine("error", `训练快照已损坏，暂时读不出来；这不是没有训练，健康数据不受影响、照常显示。${note}`) };
+  }
+  if (state === "missing") {
+    return { kind: "empty", text: emptyStateLine(`确实还没有同步过训练记录。${note}`) };
+  }
+  return { kind: "empty", text: emptyStateLine(`已存训练快照里确实还没有训练。${note}`) };
+}
+
+// The muscle distribution's no-workouts branch reads the SAME source
+// verdict: the server's corrupt placeholder carries no workouts, so
+// "workouts.length === 0" alone can never say 读取成功，确实尚无记录 —
+// a corrupt snapshot is a read failure of that source, not an absence
+// of training. Only missing (never synced) and ok (snapshot read fine,
+// really no sessions) are true empties, with different details.
+export function muscleSourceState(state: string, note: string): { kind: SurfaceStateKind; text: string } {
+  if (state === "corrupt") {
+    return { kind: "error", text: surfaceStateLine("error", `训练快照已损坏，暂时读不出来，肌群分布无法显示；这不是没有训练，健康数据不受影响、照常显示。${note}`) };
+  }
+  if (state === "missing") {
+    return { kind: "empty", text: emptyStateLine(`确实还没有同步过训练记录，肌群分布尚无可显示的训练。完成训练并同步后，这里会按肌群显示最近训练日期与近 7 天完成组数。${note}`) };
+  }
+  return { kind: "empty", text: emptyStateLine("已存快照里确实尚无力量训练记录。完成训练并同步后，这里会按肌群显示最近训练日期与近 7 天完成组数。") };
+}
+
+// Sleep regularity with no usable night: the sleep field's own
+// coverage label (H0.2) decides. 当天没戴表 is the one label a
+// COMPLETE sleep query produces, so only it may claim the true empty
+// （读取成功，窗口里确实没有可用记录）. 还没同步完 / 来源不可用 /
+// 覆盖未确认 cannot rule out records the sync never confirmed, so
+// they are partial data: the window and night count stay on screen,
+// the missing records and both undecidable standard deviations are
+// named, and nothing is counted as 0.
+export function sleepRegularityEmptyState(missingLabel: string | null): { kind: SurfaceStateKind; text: string } {
+  if (missingLabel === "当天没戴表") {
+    return { kind: "empty", text: emptyStateLine("本窗口确实没有可用睡眠记录（睡眠查询覆盖已确认完整，当天没戴表）；同步到睡眠记录后自动计算。") };
+  }
+  const label = missingLabel ?? "覆盖未确认";
+  return { kind: "partial", text: partialStateLine([`本窗口可用睡眠记录（${label}，不能断定确实没有睡眠）`], ["睡眠中点标准差", "开始时刻（代理）标准差"], "窗口与有效晚数") };
+}
+
+function StateNotice({ kind, text, retry, retryLabel = "重试读取", retryAriaLabel }: {
+  kind: SurfaceStateKind; text: string; retry?: () => void; retryLabel?: string; retryAriaLabel?: string;
+}) {
+  return (
+    <div className={`state-notice state-${kind}`} role={kind === "error" ? "alert" : kind === "loading" ? "status" : undefined}>
+      {text}
+      {retry ? <> <button type="button" className="state-retry-btn" aria-label={retryAriaLabel ?? retryLabel} onClick={retry}>{retryLabel}</button></> : null}
+    </div>
+  );
+}
+
 // --- L2.1: provenance beside every conclusion / derived value ---
 // Presentation only: nothing below computes a health verdict, changes
 // a formula, or reads/writes data. Each spec restates the source,
@@ -843,7 +1016,7 @@ function SleepPanel({ sleep, sessionDate, readinessDate }: { sleep: Snapshot["sl
             <span><i className="dot core" />浅睡 <b>{(sleep.coreHours ?? 0).toFixed(1)}h</b></span><span><i className="dot deep" />深睡 <b>{Math.round((sleep.deepHours ?? 0) * 60)}m</b></span><span><i className="dot rem" />REM <b>{(sleep.remHours ?? 0).toFixed(1)}h</b></span><span><i className="dot awake" />清醒 <b>{Math.round(sleep.awakeMinutes ?? 0)}m</b></span>
           </div>
         </>
-      ) : <p className="empty-inline">本次同步暂未返回睡眠分期。</p>}
+      ) : <StateNotice kind="partial" text={partialStateLine(["睡眠分期（本次同步暂未返回）"], ["浅睡/深睡/REM 的构成"], "入睡、起床与总时长")} />}
       <div className="sleep-stats"><div><span>质量</span><strong>{numberLabel(sleep.quality)}</strong></div><div><span>效率</span><strong>{sleep.efficiency === null ? "—" : `${sleep.efficiency.toFixed(1)}%`}</strong></div><div><span>醒来</span><strong>{sleep.awakenings === null ? "—" : `${sleep.awakenings} 次`}</strong></div></div>
       <ProvenanceNote id="sleepPanel" missingNow={[hasStages ? null : "睡眠分期不全", sleep.efficiency === null ? "效率" : null, sleep.awakenings === null ? "醒来次数" : null, sleep.quality === null ? "质量" : "质量公式未记录", sessionDate === readinessDate ? null : "今晨主睡眠"].filter(Boolean).join("；")} />
     </section>
@@ -1476,7 +1649,7 @@ export function muscleStatus(
   };
 }
 
-function StrengthPanel({ strength, onSync, syncing }: { strength: Snapshot["strengthTraining"]; onSync: () => void; syncing: boolean }) {
+function StrengthPanel({ strength, onSync, syncing, sourceState = "ok" }: { strength: Snapshot["strengthTraining"]; onSync: () => void; syncing: boolean; sourceState?: DashboardResponse["strengthState"] }) {
   const workouts = [...strength.workouts].sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   const latest = workouts[0];
   const currentWeek = strength.weeklyTrend[strength.weeklyTrend.length - 1];
@@ -1523,7 +1696,7 @@ function StrengthPanel({ strength, onSync, syncing }: { strength: Snapshot["stre
             <p className="strength-note">{comparisonReason ?? "仅计算已完成且同时填写重量与次数的组。"}</p>
           </details>
         </>
-      ) : <p className="empty-inline">{strength.note}</p>}
+      ) : <StateNotice {...strengthSourceState(sourceState, strength.note)} />}
       <ProvenanceNote id="strengthPanel" missingNow={[strength.updatedAt ? null : "训练快照尚未同步", currentWeek ? null : "本周周汇总", previousWeek ? null : "上周周汇总", comparisonReason].filter(Boolean).join("；") || "无已知的（20 场样本外未知）"} />
     </section>
   );
@@ -1608,7 +1781,7 @@ function MuscleRow({ group, volumeUnit, expanded, onToggle }: { group: MuscleGro
   );
 }
 
-function MuscleStatusPanel({ strength }: { strength: StrengthTraining }) {
+function MuscleStatusPanel({ strength, strengthState }: { strength: StrengthTraining; strengthState: DashboardResponse["strengthState"] }) {
   const status = muscleStatus(strength.workouts, laTodayDateString());
   const [expandedMuscle, setExpandedMuscle] = useState<MuscleGroup | null>(null);
   const [unseenOpen, setUnseenOpen] = useState(false);
@@ -1670,9 +1843,9 @@ function MuscleStatusPanel({ strength }: { strength: StrengthTraining }) {
           ) : null}
         </>
       ) : strength.workouts.length === 0 ? (
-        <p className="empty-inline">尚无力量训练记录。完成训练并同步后，这里会按肌群显示最近训练日期与近 7 天完成组数。</p>
+        <StateNotice {...muscleSourceState(strengthState, strength.note)} />
       ) : (
-        <p className="empty-inline">快照中尚无已完成的训练（进行中的训练与没有完成组的动作不计入）。完成一次训练并同步后，这里会显示各肌群的训练分布。</p>
+        <StateNotice kind="empty" text={emptyStateLine("快照中确实尚无已完成的训练（进行中的训练与没有完成组的动作不计入）。完成一次训练并同步后，这里会显示各肌群的训练分布。")} />
       )}
     </section>
   );
@@ -3642,9 +3815,9 @@ function heroSourceStatus(snapshot: Snapshot, readiness: Readiness | null, dataS
       .map(([key, entry]) => `${fieldLabels[key] ?? key}${entry.status === "partial" ? "还没同步完" : "来源不可用"}`)
     : [];
   const coverageLine = snapshot.fieldCoverage
-    ? (gappedFields.length ? `○ ${gappedFields.join(" · ")}` : null)
+    ? (gappedFields.length ? `◑ 部分数据：${gappedFields.join(" · ")}；缺失不按 0 计` : null)
     : snapshot.coverageIncomplete
-      ? "○ 覆盖不完整（逐字段未确认）"
+      ? "◑ 部分数据：覆盖不完整（逐字段未确认）；缺失不按 0 计"
       : null;
   const healthStale = dataStatus === null || dataStatus.health.freshness === "missing" || dataStatus.health.freshness === "stale";
   const strengthStale = dataStatus !== null && (dataStatus.strength.freshness === "missing" || dataStatus.strength.freshness === "stale");
@@ -3980,8 +4153,9 @@ function SevenDayFacts({ snapshot, statusMode }: { snapshot: Snapshot; statusMod
 // score. No 好坏等级 and no health score is attached. Meaning is
 // carried by symbol + text label + number together, never by color
 // alone (owner is color-vision deficient): ◑ marks the midpoint row,
-// ◐ the start-time row, ○ the insufficient-sample state, and — the
-// no-record state.
+// ◐ the start-time row; the surface states are the L2.4 designs
+// (◑ 部分数据 for an insufficient sample or unconfirmed coverage,
+// ○ 暂无数据 only when sleep coverage is confirmed complete).
 //
 // Presentation (PM): the card defaults to ONE line — 有效 n/14 晚 plus
 // the two usable SDs, or the 样本不足 state. Tapping the card expands
@@ -4016,11 +4190,17 @@ function SleepRegularityPanel({ snapshot }: { snapshot: Snapshot }) {
     return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
   };
   const sdLabel = (sd: number | null): string => (sd === null ? "—" : `${Math.round(sd)} 分钟`);
+  // L2.4: no usable night is adjudicated by the sleep field's own
+  // coverage label — confirmed-complete coverage is the true empty,
+  // anything unconfirmed is partial data — in the collapsed summary
+  // and the expanded detail alike.
+  const emptyState = sleepRegularityEmptyState(result.missingLabel);
+  const emptyDesign = SURFACE_STATE_DESIGNS[emptyState.kind];
   const summaryLine = result.status === "ok"
     ? `中点 SD ${sdLabel(result.midpointSdMinutes)} · 开始 SD ${sdLabel(result.onsetSdMinutes)}${result.partial ? " · partial" : ""}`
     : result.status === "insufficient"
       ? "样本不足，暂不显示标准差"
-      : result.missingLabel ?? "覆盖未确认";
+      : `${emptyDesign.symbol} ${emptyDesign.label} · ${result.missingLabel ?? "覆盖未确认"}`;
   return (
     <div className="sleep-reg" aria-label="睡眠规律性参考指标">
       <button
@@ -4057,9 +4237,9 @@ function SleepRegularityPanel({ snapshot }: { snapshot: Snapshot }) {
               </div>
             </div>
           ) : result.status === "insufficient" ? (
-            <p className="sleep-reg-warn"><span aria-hidden="true">○</span> 样本不足：目前可用 {result.sampleCount} 晚（至少需要 {result.requiredSamples} 晚才计算标准差），暂不显示标准差数值。</p>
+            <StateNotice kind="partial" text={partialStateLine([`样本不足（目前可用 ${result.sampleCount} 晚，至少需要 ${result.requiredSamples} 晚）`], ["就寝/起床标准差数值"], "已有晚数")} />
           ) : (
-            <p className="sleep-reg-warn"><span aria-hidden="true">—</span> 暂无可用睡眠记录 · {result.missingLabel ?? "覆盖未确认"}，同步到睡眠记录后自动计算。</p>
+            <StateNotice {...emptyState} />
           )}
           {outOfWindowLatest && result.windowStart && result.windowEnd ? (
             <p className="sleep-reg-note">窗口外最近一条睡眠记录在 {outOfWindowLatest}，早于本窗口（{result.windowStart} – {result.windowEnd}，以快照日期为锚），不计入本窗口：本窗口仍为 {result.sampleCount}/{result.windowDays} 晚，上面的数字不拿旧窗口顶替。</p>
@@ -5061,12 +5241,12 @@ function WeekReviewPanel({ snapshot, focusFeedback, focusReadFailed, onViewTrain
     <section className="week-review" id="week-review-panel" aria-labelledby="week-review-title">
       <h2 id="week-review-title" className="week-review-title">上周复盘 · 滚动 7 天</h2>
       <ProvenanceNote id="weekReview" missingNow={review.valid ? [review.coverageIncomplete === false ? null : review.coverageStatusNote, ...review.metrics.filter((m) => m.reviewValue === null || !m.baselineSufficient).map((m) => `${m.label}${m.reviewValue === null ? "复盘值未知" : ""}${m.baselineSufficient ? "" : "基线不足/未确认"}`), focusReadFailed ? "反馈读取失败" : null].filter(Boolean).join("；") || "无已知的（快照上限外未知）" : "数据日期不合法，窗口无法确定"} />
-      {!review.valid ? <p className="week-review-warn">{review.note}</p> : null}
+      {!review.valid ? <StateNotice kind="partial" text={partialStateLine([review.note ?? "数据日期不合法，窗口无法确定"], ["复盘窗、基线对比与下周重点"])} /> : null}
       {review.valid && review.coverageIncomplete === true ? (
-        <p className="week-review-warn">来源覆盖不完整：以下为已存事实，完整性未确认。</p>
+        <StateNotice kind="partial" text={partialStateLine(["来源覆盖不完整：以下为已存事实，完整性未确认。"], ["复盘数字是否完整"], "已存事实")} />
       ) : null}
       {review.valid && review.coverageIncomplete === null ? (
-        <p className="week-review-note">来源完整性未确认：以下为已存事实，完整性未经确认。</p>
+        <StateNotice kind="partial" text={partialStateLine(["来源完整性未确认：以下为已存事实，完整性未经确认。"], ["复盘数字是否完整"], "已存事实")} />
       ) : null}
       {review.valid ? (
         <>
@@ -5176,7 +5356,7 @@ function WeekReviewPanel({ snapshot, focusFeedback, focusReadFailed, onViewTrain
             <details className="week-review-previous">
               <summary>上次已反馈重点 · {dateLabel(shownPrevious.windowStart)}–{dateLabel(shownPrevious.windowEnd)} · {shownPrevious.feedback}</summary>
               {focusReadFailed ? (
-                <p className="week-review-previous-readnote">读取失败：暂时读不到最新状态，下面是上次成功读到的回看。</p>
+                <StateNotice kind="error" text={surfaceStateLine("error", "暂时读不到最新状态，下面保留上次成功读到的回看。")} />
               ) : null}
               {shownPrevious.windowEnd === review.reviewWindow.end ? (
                 <p className="week-review-previous-same-window">同一复盘窗的较早依据</p>
@@ -5448,7 +5628,14 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
     },
     onError: () => setDiagnoseOutcome(failedMutationOutcome("体检请求没有送达，页面保留上次结果。", () => diagnose.mutate(), "重试体检")),
   });
-  if (!dataStatus) return null;
+  if (!dataStatus) {
+    return (
+      <section className="data-status-panel" id="data-status-panel" aria-labelledby="data-status-title">
+        <div className="section-heading"><div><p className="section-kicker">数据一体 · 状态</p><h2 id="data-status-title">数据状态</h2></div></div>
+        <StateNotice kind="partial" text={partialStateLine(["逐源数据状态（这次读取没有带回）"], ["两个来源的新鲜度与同步状态"], "页面上已存的健康与训练数据")} />
+      </section>
+    );
+  }
   const rows = [dataStatus.health, dataStatus.strength];
   return (
     <section className="data-status-panel" id="data-status-panel" aria-labelledby="data-status-title">
@@ -5468,7 +5655,7 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
                 <div><dt>本次尝试</dt><dd>{row.refresh.lastAttemptAt ? updatedLabel(row.refresh.lastAttemptAt) : "未记录"}</dd></div>
                 <div><dt>快照版本</dt><dd>{row.updatedAt ? `${updatedLabel(row.updatedAt)} · ${ageLabel(row.ageMinutes)}` : "暂无"}</dd></div>
               </dl>
-              {row.staleNote ? <span className="refresh-stale-note">{row.staleNote}</span> : null}
+              {staleStateLine(row.freshness, row.label, row.updatedAt ? updatedLabel(row.updatedAt) : null, row.ageMinutes === null ? null : ageLabel(row.ageMinutes)) ? <span className="refresh-stale-note">{staleStateLine(row.freshness, row.label, row.updatedAt ? updatedLabel(row.updatedAt) : null, row.ageMinutes === null ? null : ageLabel(row.ageMinutes))}</span> : null}
               {row.refresh.error ? <span className="refresh-error-note" role="status">✕ {row.refresh.error}</span> : row.refresh.result ? <span role="status">✓ {row.refresh.result}</span> : null}
               {row.refresh.taskId ? <small className="refresh-task-id">任务 {row.refresh.taskId.slice(0, 8)}</small> : null}
             </div>
@@ -5503,7 +5690,7 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
             ))}
           </div>
         </details>
-      ) : <p className="empty-inline">暂无同步记录。</p>}
+      ) : <StateNotice kind="empty" text={emptyStateLine("同步台账里确实还没有任何记录；同步或体检跑过之后会记在这里。")} />}
       {unifiedTimeline.length ? (
         <div className="unified-timeline" aria-label="统一时间线">
           <h3>统一时间线 · 最近 {Math.min(unifiedTimeline.length, 7)} 天</h3>
@@ -5526,7 +5713,7 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
             })}
           </div>
         </div>
-      ) : null}
+      ) : <StateNotice kind="empty" text={emptyStateLine("统一时间线里确实还没有任何有记录的日子；健康或训练同步到数据后会按天合在一起显示。")} />}
     </section>
   );
 }
@@ -5598,7 +5785,7 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
             </div>
           ))}
         </div>
-      ) : <p className="empty-inline">尚未设置任何状态期。</p>}
+      ) : <StateNotice kind="empty" text={emptyStateLine("确实尚未设置任何状态期；不设置时所有结论照常计算。")} />}
       <MutationStatus pending={remove.isPending} pendingText="正在删除状态期…" outcome={deleteOutcome} retryLabel="重试删除状态期" />
       <form
         className="status-mode-form"
@@ -5683,7 +5870,7 @@ function ReadinessAdviceCard({ advice }: { advice: ReadinessAdvice }) {
   );
 }
 
-function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, behaviorImpact, statusMode, onSyncHealth, onSyncStrength, healthSyncing, strengthSyncing, dataStatus, onGoToWeekReview, onGoToDataStatus }: { snapshot: Snapshot; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; behaviorImpact: BehaviorImpact; statusMode: StatusModeData; onSyncHealth: () => void; onSyncStrength: () => void; healthSyncing: boolean; strengthSyncing: boolean; dataStatus: DataStatus | null; onGoToWeekReview?: () => void; onGoToDataStatus?: () => void }) {
+function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, behaviorImpact, statusMode, onSyncHealth, onSyncStrength, healthSyncing, strengthSyncing, dataStatus, onGoToWeekReview, onGoToDataStatus, strengthState }: { snapshot: Snapshot; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; behaviorImpact: BehaviorImpact; statusMode: StatusModeData; onSyncHealth: () => void; onSyncStrength: () => void; healthSyncing: boolean; strengthSyncing: boolean; dataStatus: DataStatus | null; onGoToWeekReview?: () => void; onGoToDataStatus?: () => void; strengthState: DashboardResponse["strengthState"] }) {
   const [readinessOpen, setReadinessOpen] = useState(false);
   const openReadinessBasis = () => {
     setReadinessOpen(true);
@@ -5718,9 +5905,9 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
   return (
     <div className="today-view">
       <WhoopHero snapshot={snapshot} readiness={readiness} statusMode={statusMode} dataStatus={dataStatus} onSyncHealth={onSyncHealth} onSyncStrength={onSyncStrength} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} onViewReadiness={openReadinessBasis} onViewWeekReview={onGoToWeekReview} onViewDataStatus={onGoToDataStatus} />
-      {missing ? <div className="missing-note"><span aria-hidden="true" />{snapshot.dataDate} {missing}</div> : null}
+      {missing ? <StateNotice kind="partial" text={partialStateLine([`${snapshot.dataDate} ${missing}`], ["缺失信号当天的判断"], "其余指标")} /> : null}
       <WeekLoadBlock snapshot={snapshot} readiness={readiness} readinessHistory={readinessHistory} statusMode={statusMode} />
-      {readiness ? <ReadinessPanel readiness={readiness} behaviorImpact={behaviorImpact} statusMode={statusMode} compact open={readinessOpen} onOpenChange={setReadinessOpen} /> : null}
+      {readiness ? <ReadinessPanel readiness={readiness} behaviorImpact={behaviorImpact} statusMode={statusMode} compact open={readinessOpen} onOpenChange={setReadinessOpen} /> : <StateNotice kind="partial" text={partialStateLine([missing || "至少两项具备历史基线的信号"], ["身体准备度分数", "今日训练建议"], "已存的步数、睡眠与训练事实")} />}
       {readinessAdvice ? <ReadinessAdviceCard advice={readinessAdvice} /> : null}
       <StatusModePanel statusMode={statusMode} />
       <section className="kpi-board" aria-label="关键健康指标">
@@ -5736,7 +5923,7 @@ function TodayView({ snapshot, readiness, readinessAdvice, readinessHistory, beh
         ) : null}
         <ProvenanceNote id="kpi" missingNow={[snapshot.steps.value === null ? `步数（${fieldMissingLabel(snapshot, "steps")}）` : null, snapshot.restingHr.value === null ? `静息心率（${fieldMissingLabel(snapshot, "restingHr")}）` : null, snapshot.hrv.value === null ? `HRV（${fieldMissingLabel(snapshot, "hrv")}）` : null, snapshot.steps.baseline === null ? "步数基线" : null, snapshot.morningReference ? null : "今晨参考", "正常/偏低/偏高阈值未记录"].filter(Boolean).join("；")} />
       </section>
-      <StrengthPanel strength={snapshot.strengthTraining} onSync={onSyncStrength} syncing={strengthSyncing} />
+      <StrengthPanel strength={snapshot.strengthTraining} onSync={onSyncStrength} syncing={strengthSyncing} sourceState={strengthState} />
       <div className="dark-panel">
         <SevenDayFacts snapshot={snapshot} statusMode={statusMode} />
       </div>
@@ -5788,7 +5975,7 @@ function RecentWorkouts({ snapshot }: { snapshot: Snapshot }) {
             </article>
           ))}
         </div>
-      ) : <p className="empty-inline">近30天没有 HealthKit 运动记录。</p>}
+      ) : <StateNotice kind="empty" text={emptyStateLine("已存快照里近30天确实没有 HealthKit 运动记录。")} />}
     </div>
   );
 }
@@ -5809,7 +5996,7 @@ function AcwrPanel({ acwr }: { acwr: Acwr }) {
     return (
       <section className="acwr-panel" aria-labelledby="acwr-title">
         <div className="history-intro"><p className="section-kicker">训练记录</p><h2 id="acwr-title">训练负荷平衡（ACWR）</h2></div>
-        <p className="empty-inline">训练记录同步后，这里会显示近 7 天急性负荷与近 28 天慢性负荷之比。</p>
+        <StateNotice kind="empty" text={emptyStateLine("已存数据里还没有可算 ACWR 的训练记录；训练记录同步后，这里会显示近 7 天急性负荷与近 28 天慢性负荷之比。")} />
         <ProvenanceNote id="acwr" missingNow="训练快照或已完成场次" />
       </section>
     );
@@ -5825,10 +6012,10 @@ function AcwrPanel({ acwr }: { acwr: Acwr }) {
         <p>截至 {fullDateLabel(acwr.asOf)} · 急性窗 {dateLabel(acwr.acuteWindowStart)}–{dateLabel(acwr.acuteWindowEnd)}（{acwr.acuteDays} 天）· 慢性窗 {dateLabel(acwr.chronicWindowStart)}–{dateLabel(acwr.chronicWindowEnd)}（{acwr.chronicDays} 天）· 完成训练 急性 {acwr.sessionsAcute} 次 / 慢性 {acwr.sessionsChronic} 次</p>
       </div>
       {acwr.historyNote ? (
-        <p className="acwr-history-note"><span aria-hidden="true">▲</span> {acwr.historyNote}：历史不足 28 天，慢性负荷按已有 {acwr.chronicDays} 天平均，未以 0 填充缺失天数。</p>
+        <StateNotice kind="partial" text={partialStateLine([`${acwr.historyNote}，历史不足 28 天`], ["满 28 天口径的慢性负荷"], `慢性负荷按已有 ${acwr.chronicDays} 天平均`)} />
       ) : null}
       {!acwr.hasData ? (
-        <p className="empty-inline">近 28 天内还没有已完成的训练记录，暂不计算 ACWR；有记录后会按下面的口径显示。</p>
+        <StateNotice kind="empty" text={emptyStateLine("近 28 天内确实还没有已完成的训练记录，暂不计算 ACWR；有记录后会按下面的口径显示。")} />
       ) : (
         <div className="acwr-rows">
           <div className="acwr-row">
@@ -5868,7 +6055,7 @@ function SleepDebtPanel({ sleepDebt }: { sleepDebt: SleepDebt }) {
     return (
       <section className="sleep-debt-panel" aria-labelledby="sleep-debt-title">
         <div className="history-intro"><p className="section-kicker">睡眠 · 近14天</p><h2 id="sleep-debt-title">睡眠债与今晚睡眠需求</h2></div>
-        <p className="empty-inline">睡眠记录同步后，这里会显示近 14 天累计睡眠债与今晚的建议睡眠。</p>
+        <StateNotice kind="empty" text={emptyStateLine("已存数据里还没有睡眠记录；睡眠记录同步后，这里会显示近 14 天累计睡眠债与今晚的建议睡眠。")} />
         <ProvenanceNote id="sleepDebt" missingNow="睡眠记录" />
       </section>
     );
@@ -5882,12 +6069,12 @@ function SleepDebtPanel({ sleepDebt }: { sleepDebt: SleepDebt }) {
         <p>窗口 {dateLabel(sleepDebt.windowStart)}–{dateLabel(sleepDebt.windowEnd)}（共 {sleepDebt.windowDays} 天）· 有睡眠记录 {sleepDebt.recordedNights} 晚 · 缺失 {sleepDebt.missingNights} 晚 · 个人基线基于近 {sleepDebt.baselineNights} 晚</p>
       </div>
       {sleepDebt.missingNights > 0 ? (
-        <p className="sleep-debt-note"><span aria-hidden="true">▲</span> 窗口内有 {sleepDebt.missingNights} 晚无睡眠记录（{sleepDebt.missingDates.map((date) => dateLabel(date)).join("、")}），已按缺失处理：不计入睡眠债、不按 0 小时填充，也不用更早日期的记录补齐；当前只按已有 {sleepDebt.recordedNights} 晚展示。</p>
+        <StateNotice kind="partial" text={partialStateLine([`窗口内 ${sleepDebt.missingNights} 晚无睡眠记录（${sleepDebt.missingDates.map((date) => dateLabel(date)).join("、")}）`], ["这几晚的睡眠债（不计入、不按 0 小时填充，也不用更早日期的记录补齐）"], `已有 ${sleepDebt.recordedNights} 晚`)} />
       ) : null}
       {!sleepDebt.sufficient ? (
-        <p className="empty-inline">{sleepDebt.baselineHours === null
-          ? `个人睡眠基线需要至少 8 晚睡眠记录，目前只有 ${sleepDebt.baselineNights} 晚，暂不计算睡眠债与今晚建议。`
-          : "近 14 天窗口内没有睡眠记录，暂不计算睡眠债与今晚建议。"}</p>
+        sleepDebt.baselineHours === null
+          ? <StateNotice kind="partial" text={partialStateLine([`个人睡眠基线（需要至少 8 晚睡眠记录，目前只有 ${sleepDebt.baselineNights} 晚）`], ["睡眠债", "今晚建议睡眠"], "窗口与已有晚数")} />
+          : <StateNotice kind="empty" text={emptyStateLine("近 14 天窗口内确实没有睡眠记录，暂不计算睡眠债与今晚建议。")} />
       ) : (
         <div className="sleep-debt-rows">
           <div className="sleep-debt-row">
@@ -5938,7 +6125,7 @@ function BehaviorImpactPanel({ behaviorImpact }: { behaviorImpact: BehaviorImpac
         <p>每种行为取其有标签日的次日 HRV 与次日准备度均值，与未贴该标签的晨检日次日均值比较。仅相关性、非因果——这里只呈现关联与样本量，不下因果结论，也不是医疗判断。</p>
       </div>
       {!items.length ? (
-        <p className="empty-inline">还没有晨检行为记录。在今日页的晨检里选上当天的行为标签后，这里会按下面的口径累计对照。</p>
+        <StateNotice kind="empty" text={emptyStateLine("确实还没有晨检行为记录。在今日页的晨检里选上当天的行为标签后，这里会按下面的口径累计对照。")} />
       ) : (
         <div className="behavior-rows">
           {items.map((item: BehaviorImpactItem) => (
@@ -5948,7 +6135,7 @@ function BehaviorImpactPanel({ behaviorImpact }: { behaviorImpact: BehaviorImpac
                 {item.sufficient ? (
                   <strong>● 已记录 {item.taggedDays} 天</strong>
                 ) : (
-                  <strong>○ 样本不足 · 已记录 {item.taggedDays} 天（需 ≥ {threshold} 天）</strong>
+                  <strong>◑ 部分数据：样本不足 · 已记录 {item.taggedDays} 天（需 ≥ {threshold} 天），暂不显示差值</strong>
                 )}
               </div>
               {item.sufficient ? (
@@ -6002,7 +6189,7 @@ function SleepTrainingPanel({ sleepTraining }: { sleepTraining: SleepTraining })
     return (
       <section className="sleep-training-panel" aria-labelledby="sleep-training-title">
         <div className="history-intro"><p className="section-kicker">训练记录 · 前一晚睡眠</p><h2 id="sleep-training-title">睡眠与训练表现的关联</h2></div>
-        <p className="empty-inline">力量训练与睡眠记录同步后，这里会把每次训练与前一晚的睡眠配对，探索两者的关联。</p>
+        <StateNotice kind="empty" text={emptyStateLine("已存数据里还没有已完成的力量训练可配对；力量训练与睡眠记录同步后，这里会把每次训练与前一晚的睡眠配对，探索两者的关联。")} />
         <ProvenanceNote id="sleepTraining" missingNow="已完成力量训练或睡眠记录" />
       </section>
     );
@@ -6026,12 +6213,12 @@ function SleepTrainingPanel({ sleepTraining }: { sleepTraining: SleepTraining })
       </div>
       {!sufficient ? (
         <>
-          <p className="empty-inline">样本不足（当前 {pairedCount}/{threshold}）：有效配对满 {threshold} 次后才呈现分组对比，目前不渲染任何关联分析、不下任何结论。</p>
+          <StateNotice kind="partial" text={partialStateLine([`样本不足（当前 ${pairedCount}/${threshold}，有效配对未满 ${threshold} 次）`], ["睡眠与训练表现的分组对比（目前不渲染任何关联分析、不下任何结论）"], "配对计数")} />
           <p className="sleep-training-sample-note">样本说明：已完成训练共 {totalWorkouts} 次，其中 {unpairedCount} 次缺前一晚主睡眠记录、未进入配对（缺失按缺失处理，不按 0 小时计）。</p>
         </>
       ) : baselineHours === null || !goodGroup || !poorGroup ? (
         <>
-          <p className="empty-inline">已配对 {pairedCount} 次，达到样本门槛；但个人睡眠基线需要至少 8 晚记录（目前 {baselineNights} 晚），基线未成立，暂不分组比较。</p>
+          <StateNotice kind="partial" text={partialStateLine([`个人睡眠基线（需要至少 8 晚记录，目前 ${baselineNights} 晚，基线未成立）`], ["按基线分组的比较"], `已配对 ${pairedCount} 次，达到样本门槛`)} />
           <p className="sleep-training-sample-note">样本说明：已完成训练共 {totalWorkouts} 次，其中 {unpairedCount} 次缺前一晚主睡眠记录、未进入配对（缺失按缺失处理，不按 0 小时计）。</p>
         </>
       ) : (
@@ -6086,7 +6273,7 @@ function MonthReviewPanel({ monthReview }: { monthReview: MonthReview }) {
     return (
       <section className="month-review-panel" aria-labelledby="month-review-title">
         <div className="history-intro"><p className="section-kicker">月度回顾 · 长期基线</p><h2 id="month-review-title">月度回顾与长期基线漂移</h2></div>
-        <p className="empty-inline">健康数据同步后，这里会显示上一个完整自然月的月均值与长期基线的偏移。</p>
+        <StateNotice kind="partial" text={partialStateLine(["合法的数据日期（月度窗口的锚点）"], ["上一个完整自然月的月均值与长期基线的偏移"])} />
         <ProvenanceNote id="monthReview" missingNow="健康快照" />
       </section>
     );
@@ -6171,7 +6358,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
               <button key={days} type="button" className={windowDays === days ? "selected" : ""} aria-pressed={windowDays === days} onClick={() => setWindowDays(days)}>近 {days} 天</button>
             ))}
           </div>
-          {activeWindow?.historyNote ? <span className="trend-history-note">{activeWindow.historyNote}（窗口 {activeWindow.days} 天，实际覆盖 {activeWindow.observedDays} 天）</span> : null}
+          {activeWindow?.historyNote ? <span className="trend-history-note">◑ 部分数据：{activeWindow.historyNote}（窗口 {activeWindow.days} 天，实际覆盖 {activeWindow.observedDays} 天；缺失天不按 0 计）</span> : null}
         </div>
         {trendHasStatusDay ? <p className="trend-status-note trend-wide">带符号 + 状态名的日期为状态期：数值只作记录，不进入基线与趋势结论。</p> : null}
         {activeWindow && stepsSeries && restingSeries && hrvSeries && sleepSeries ? (
@@ -6186,6 +6373,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
           </>
         ) : (
           <>
+            <StateNotice kind="partial" text={partialStateLine(["服务端趋势窗口"], ["7/30 天切换、睡眠与 readiness 趋势、日期标记"], "快照自带的步数、静息心率与 HRV 趋势")} />
             <MetricBars title="步数" unit="步" points={snapshot.trends} getValue={(point) => point.stepCount} baseline={snapshot.steps.baseline} formatValue={(value) => Math.round(value).toLocaleString("zh-CN")} marks={marks} />
             <MetricBars title="静息心率" unit="bpm" points={snapshot.trends} getValue={(point) => point.restingHrBpm} baseline={snapshot.restingHr.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
             <MetricBars title="HRV" unit="ms" points={snapshot.trends} getValue={(point) => point.hrvMs} baseline={snapshot.hrv.baseline} formatValue={(value) => value.toFixed(value % 1 === 0 ? 0 : 1)} marks={marks} />
@@ -6200,7 +6388,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
           <ChartPanel eyebrow={`总训练量 · ${snapshot.strengthTraining.displayUnit}`} title="周训练趋势">
             <ResponsiveContainer width="100%" height="100%"><BarChart data={snapshot.strengthTraining.weeklyTrend.map((week) => ({ ...week, label: dateLabel(week.weekStart) }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><CartesianGrid stroke="var(--grid)" vertical={false} /><XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><YAxis domain={[0, "auto"]} width={50} tickLine={false} axisLine={false} tick={{ fill: "var(--dim)", fontSize: 10 }} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="volume" name="训练量" unit={` ${snapshot.strengthTraining.displayUnit}`} fill="var(--strength)" radius={[3,3,0,0]} /></BarChart></ResponsiveContainer>
           </ChartPanel>
-        ) : <p className="empty-inline">完成训练记录并同步后，这里会按周显示训练量趋势。</p>}
+        ) : <StateNotice kind="empty" text={emptyStateLine("已存训练快照里确实还没有周汇总；完成训练记录并同步后，这里会按周显示训练量趋势。")} />}
         <ProvenanceNote id="strengthTrend" missingNow={snapshot.strengthTraining.weeklyTrend.length ? `${snapshot.strengthTraining.weeklyTrend.filter((w) => w.coverageComplete !== true).length}/${snapshot.strengthTraining.weeklyTrend.length} 周无整周覆盖确认` : "周汇总为空"} />
       </section>
 
@@ -6241,7 +6429,7 @@ function TrendsView({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, 
           </div>
           <ProvenanceNote id="dailyCharts" missingNow={`窗内已有行 ${history.length} 天；步数缺 ${history.filter((r) => r.steps === null).length}、HRV 缺 ${history.filter((r) => r.hrvMs === null).length}、体重缺 ${history.filter((r) => r.weightKg === null).length}（无行日期不占横轴）`} />
         </details>
-      ) : <p className="empty-inline">完成一次同步后，这里会显示每日趋势。</p>}
+      ) : <StateNotice kind="empty" text={emptyStateLine("这个窗口内确实没有已存的每日明细行；同步到每日数据后，这里会显示每日趋势。")} />}
     </div>
   );
 }
@@ -6372,14 +6560,14 @@ function SeasonSwimView({ snapshot }: { snapshot: Snapshot }) {
                         </table>
                       </details>
                     ) : (
-                      <p className="season-laps-missing">逐趟明细未同步：这一次的快照还没有逐趟数据，下次同步后补齐（不会用总数推算）。</p>
+                      <StateNotice kind="partial" text={partialStateLine(["逐趟明细（这一次的快照还没有逐趟数据，下次同步后补齐，不会用总数推算）"], ["逐趟配速与划水"], "这一次的总数")} />
                     )}
                   </article>
                 );
               })}
             </div>
           </>
-        ) : <p className="empty-inline">完成一次游泳并同步 Apple 健康后，这里会按次显示游泳卡、趋势与逐趟明细。</p>}
+        ) : <StateNotice kind="empty" text={emptyStateLine("已存快照里确实还没有游泳记录；完成一次游泳并同步 Apple 健康后，这里会按次显示游泳卡、趋势与逐趟明细。")} />}
       </section>
     </div>
   );
@@ -6394,7 +6582,7 @@ function allWorkoutsList(historyWorkouts: HistoryWorkout[]): HistoryWorkout[] {
   });
 }
 
-function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, currentFocusKey, onReturnToFocus, onViewCurrentFocus, onClearFocusRange, dataStatus, focusFeedback, focusReadFailed, onViewTraining, statusMode }: {
+function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, currentFocusKey, onReturnToFocus, onViewCurrentFocus, onClearFocusRange, dataStatus, focusFeedback, focusReadFailed, onViewTraining, statusMode, strengthState }: {
   snapshot: Snapshot;
   unifiedTimeline?: UnifiedDay[];
   focusRange?: { start: string; end: string } | null;
@@ -6408,6 +6596,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
   focusReadFailed?: boolean;
   onViewTraining?: (range: { start: string; end: string }) => void;
   statusMode?: StatusModeData;
+  strengthState?: DashboardResponse["strengthState"];
 }) {
   const marks = statusMode ? statusMarkMap(statusMode) : undefined;
   const [showAllUnified, setShowAllUnified] = useState(false);
@@ -6547,11 +6736,11 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
                   <i aria-hidden="true">›</i>
                 </summary>
                 <div className="strength-exercise-list">
-                  {workout.exercises.length ? workout.exercises.map((exercise) => <div key={exercise.key}><span>{exercise.name}</span><strong>{volumeLabel(exercise.volume)} {workout.unit}</strong><small>{exercise.sets.filter((set) => set.completed).map((set) => `${set.weight ?? "自重"}×${set.reps ?? "—"}`).join(" / ") || "未完成"}</small></div>) : <p className="empty-inline">该条未收录动作明细。</p>}
+                  {workout.exercises.length ? workout.exercises.map((exercise) => <div key={exercise.key}><span>{exercise.name}</span><strong>{volumeLabel(exercise.volume)} {workout.unit}</strong><small>{exercise.sets.filter((set) => set.completed).map((set) => `${set.weight ?? "自重"}×${set.reps ?? "—"}`).join(" / ") || "未完成"}</small></div>) : <StateNotice kind="partial" text={partialStateLine(["动作明细（该条未收录动作明细）"], ["每个动作的组数与重量"], "该条的日期与汇总")} />}
                 </div>
               </details>
             ))}</div>
-          ) : <p className="empty-inline">{strengthEmptyKind === "rolled-out" ? "当时明细未保留（已存样本只覆盖最近一段，这段时间的明细已滚出）。" : "这段时间没有已存的力量训练明细。"}</p>}
+          ) : strengthEmptyKind === "rolled-out" ? <StateNotice kind="partial" text={partialStateLine(["当时明细未保留（已存样本只覆盖最近一段，这段时间的明细已滚出）"], ["这段时间练了什么"], "复盘窗的汇总数字")} /> : <StateNotice kind="empty" text={emptyStateLine("这段时间确实没有已存的力量训练明细。")} />}
           <p className="unified-note">力量明细是快照内已存明细样本（仅最近若干次），可能少于完整周汇总；完整周次数以复盘卡的周汇总为准，两者缺口分开呈现，不用样本冒充全量。</p>
           <div className="history-focus-weeks">
             <h3 className="history-focus-subtitle">相关自然周汇总 · 周一–周日</h3>
@@ -6574,7 +6763,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
                 <dl><div><dt>时长</dt><dd>{workout.durationMinutes === null ? "—" : `${workout.durationMinutes.toFixed(1)} 分`}</dd></div><div><dt>平均心率</dt><dd>{workout.averageHr === null ? "—" : `${workout.averageHr.toFixed(0)} bpm`}</dd></div><div><dt>消耗</dt><dd>{workout.energyKcal === null ? "—" : `${workout.energyKcal.toFixed(0)} kcal`}</dd></div></dl>
               </article>
             ))}</div>
-          ) : <p className="empty-inline">{hkEmptyKind === "rolled-out" ? "当时明细未保留（已存样本只覆盖最近一段，这段时间的明细已滚出）。" : "这段时间没有已存的 HealthKit 运动记录。"}</p>}
+          ) : hkEmptyKind === "rolled-out" ? <StateNotice kind="partial" text={partialStateLine(["当时明细未保留（已存样本只覆盖最近一段，这段时间的明细已滚出）"], ["这段时间有哪些运动"], "复盘窗的汇总数字")} /> : <StateNotice kind="empty" text={emptyStateLine("这段时间确实没有已存的 HealthKit 运动记录。")} />}
         </section>
       ) : null}
       {fullHistoryVisible ? (<>
@@ -6634,7 +6823,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
               {workout.exercises.map((exercise) => <div key={exercise.key}><span>{exercise.name}</span><strong>{volumeLabel(exercise.volume)} {workout.unit}</strong><small>{exercise.sets.filter((set) => set.completed).map((set) => `${set.weight ?? "自重"}×${set.reps ?? "—"}`).join(" / ") || "未完成"}</small></div>)}
             </div>
           </details>
-        ))}</div> : <p className="empty-inline">{snapshot.strengthTraining.note}</p>}
+        ))}</div> : <StateNotice {...strengthSourceState(strengthState ?? "ok", snapshot.strengthTraining.note)} />}
       </section>
       </details>
 
@@ -6644,7 +6833,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
           <span>{muscleSummary.groups.length} 个肌群 · 近7天有记录 {muscleSummary.sections.recent.length} 个</span>
           <span>展开</span>
         </summary>
-        <MuscleStatusPanel strength={snapshot.strengthTraining} />
+        <MuscleStatusPanel strength={snapshot.strengthTraining} strengthState={strengthState ?? "ok"} />
       </details>
 
       <details className="history-section history-fold all-workouts-fold">
@@ -6660,7 +6849,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
           <button type="button" aria-pressed={workoutFilter === "swim"} aria-label="只看游泳记录" className={workoutFilter === "swim" ? "selected" : ""} onClick={() => setWorkoutFilter("swim")}>只看游泳</button>
         </div>
         <ProvenanceNote id="allWorkouts" missingNow={allWorkouts.length ? `${allWorkouts.filter((w) => w.distanceMeters === null).length} 次缺距离、${allWorkouts.filter((w) => w.averageHr === null).length} 次缺平均心率；场次起止时刻未记录` : "已存 HealthKit 运动"} />
-        {filteredWorkouts.length ? <div className="record-list">{filteredWorkouts.map((workout) => <article className="record-row" key={workout.id}><div><strong>{dateLabel(workout.date)} · {workoutTypeLabel(workout.type)}</strong><span>{workout.distanceMeters === null ? "—" : workout.distanceMeters === 0 ? "0 米" : `${numberLabel(workout.distanceMeters)} 米`}</span></div><dl><div><dt>时长</dt><dd>{workout.durationMinutes === null ? "—" : `${workout.durationMinutes.toFixed(1)} 分`}</dd></div><div><dt>平均心率</dt><dd>{workout.averageHr === null ? "—" : `${workout.averageHr.toFixed(0)} bpm`}</dd></div><div><dt>消耗</dt><dd>{workout.energyKcal === null ? "—" : `${workout.energyKcal.toFixed(0)} kcal`}</dd></div></dl></article>)}</div> : <p className="empty-inline">{workoutFilter === "swim" ? "近30天没有游泳 workout 记录。" : "近30天没有 HealthKit 运动记录。"}</p>}
+        {filteredWorkouts.length ? <div className="record-list">{filteredWorkouts.map((workout) => <article className="record-row" key={workout.id}><div><strong>{dateLabel(workout.date)} · {workoutTypeLabel(workout.type)}</strong><span>{workout.distanceMeters === null ? "—" : workout.distanceMeters === 0 ? "0 米" : `${numberLabel(workout.distanceMeters)} 米`}</span></div><dl><div><dt>时长</dt><dd>{workout.durationMinutes === null ? "—" : `${workout.durationMinutes.toFixed(1)} 分`}</dd></div><div><dt>平均心率</dt><dd>{workout.averageHr === null ? "—" : `${workout.averageHr.toFixed(0)} bpm`}</dd></div><div><dt>消耗</dt><dd>{workout.energyKcal === null ? "—" : `${workout.energyKcal.toFixed(0)} kcal`}</dd></div></dl></article>)}</div> : workoutFilter === "swim" && allWorkouts.length ? <StateNotice kind="filterEmpty" text={filterEmptyStateLine("只看游泳", allWorkouts.length, "次 HealthKit 运动记录")} /> : <StateNotice kind="empty" text={emptyStateLine("已存快照里近30天确实没有 HealthKit 运动记录。")} />}
       </section>
       </details>
 
@@ -6673,7 +6862,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
       <section aria-labelledby="weight-history-title">
         <div className="section-heading"><div><p className="section-kicker">近30天</p><h2 id="weight-history-title">体重记录</h2></div><span className="record-count">{weights.length} 次</span></div>
         <ProvenanceNote id="weightHistory" missingNow={weights.length ? "称重时刻与当日次数未记录" : "体重记录"} />
-        {weights.length ? <div className="weight-list">{weights.map((row) => <div key={row.date}><span>{dateLabel(row.date)}</span><strong>{row.weightKg.toFixed(2)} kg</strong></div>)}</div> : <p className="empty-inline">近30天没有体重记录。</p>}
+        {weights.length ? <div className="weight-list">{weights.map((row) => <div key={row.date}><span>{dateLabel(row.date)}</span><strong>{row.weightKg.toFixed(2)} kg</strong></div>)}</div> : <StateNotice kind="empty" text={emptyStateLine("已存快照里近30天确实没有体重记录。")} />}
       </section>
       </details>
 
@@ -6686,7 +6875,7 @@ function HistoryView({ snapshot, unifiedTimeline, focusRange, focusContext, curr
       <section aria-labelledby="sleep-history-title">
         <div className="section-heading"><div><p className="section-kicker">最近记录</p><h2 id="sleep-history-title">睡眠历史</h2></div><span className="record-count">{sleeps.length} 晚</span></div>
         <ProvenanceNote id="sleepHistory" missingNow={sleeps.length ? "质量公式未记录；35 晚之前已滚出" : "睡眠历史"} />
-        {sleeps.length ? <div className="sleep-list">{sleeps.map((sleep) => <article key={`${sleep.date}-${sleep.start}`}><div><strong>{dateLabel(sleep.date)}</strong><span>{sleep.start}–{sleep.end}</span></div><div><strong>{sleep.totalHours.toFixed(1)} 小时</strong><span>质量 {numberLabel(sleep.quality)}</span></div></article>)}</div> : <p className="empty-inline">暂无睡眠历史记录。</p>}
+        {sleeps.length ? <div className="sleep-list">{sleeps.map((sleep) => <article key={`${sleep.date}-${sleep.start}`}><div><strong>{dateLabel(sleep.date)}</strong><span>{sleep.start}–{sleep.end}</span></div><div><strong>{sleep.totalHours.toFixed(1)} 小时</strong><span>质量 {numberLabel(sleep.quality)}</span></div></article>)}</div> : <StateNotice kind="empty" text={emptyStateLine("已存快照里确实暂无睡眠历史记录。")} />}
       </section>
       </details>
       </>) : null}
@@ -6874,10 +7063,10 @@ function scrollToRewardsPanel() {
 // verified (a stored 0 is a true zero), unreconciled → 余额暂不可核实
 // with the stored goal, list, and receipts all still shown, and a
 // failed read keeps whatever the panel already shows.
-async function recheckStoredRewards(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
+async function recheckStoredRewards(queryClient: ReturnType<typeof useQueryClient>): Promise<boolean> {
   try {
     const snap = await api.getRewardsSnapshot({});
-    if (snap.forbidden) return;
+    if (snap.forbidden) return false;
     queryClient.setQueryData<RewardsState>(["rewards"], {
       forbidden: snap.forbidden,
       ok: snap.ok,
@@ -6890,7 +7079,8 @@ async function recheckStoredRewards(queryClient: ReturnType<typeof useQueryClien
       rewards: snap.rewards,
       receipts: snap.receipts,
     });
-  } catch { /* a failed recheck leaves the last known state on screen */ }
+    return true;
+  } catch { return false; /* a failed recheck leaves the last known state on screen; the caller words it */ }
 }
 
 // 下一奖励目标 on the character first screen (S3 余项): the owner's
@@ -6918,8 +7108,13 @@ function NextRewardGoal() {
   const queryClient = useQueryClient();
   const rewards = useQuery({ queryKey: ["rewards"], queryFn: () => api.getRewards({}) });
   const data = rewards.data;
+  // L2.4: forbidden is its own state (it used to pose as a read
+  // failure here), and a failed re-read keeps the last goal shown.
+  const surface = readSurfaceState({ isPending: rewards.isPending, isError: rewards.isError, hasData: data !== undefined, forbidden: data?.forbidden === true });
   const goalReward = data && data.goalRewardId !== null ? data.rewards.find((reward) => reward.id === data.goalRewardId) ?? null : null;
   const [pendingIntent, setPendingIntent] = useState<RedeemDraft | null>(null);
+  const [recheckFailed, setRecheckFailed] = useState(false);
+  const recheck = () => { void recheckStoredRewards(queryClient).then((ok) => setRecheckFailed(!ok)); };
   useEffect(() => {
     const sync = () => setPendingIntent(loadPendingRedemption());
     sync();
@@ -6943,7 +7138,7 @@ function NextRewardGoal() {
   };
   return (
     <>
-      {pendingIntent ? (
+      {pendingIntent && surface !== "forbidden" ? (
         <div className="game-goal-pending" role="alert">
           <strong><span aria-hidden="true">▲</span> 先确认这笔兑换</strong>
           <p className="game-note">{pendingIntent.name} · {numberLabel(pendingIntent.price)} 金币 · ▲ 结果未确认：它可能已经入账，也可能没有。确认出权威结果之前，不要发起新的兑换。</p>
@@ -6955,23 +7150,30 @@ function NextRewardGoal() {
         <strong><span aria-hidden="true">◎</span> 下一奖励</strong>
         <button type="button" className="game-btn game-btn-ghost" aria-label="查看奖励清单" onClick={scrollToRewardsPanel}>查看奖励</button>
       </div>
-      {rewards.isPending ? (
-        <p className="game-note">正在读取下一奖励目标…</p>
-      ) : rewards.isError || !data || data.forbidden ? (
-        <p className="game-note">下一奖励目标暂时读不出来，稍后重试即可。</p>
-      ) : goalReward ? (
+      {surface === "loading" ? (
+        <StateNotice kind="loading" text={loadingStateLine("下一奖励目标与已保存金币")} />
+      ) : surface === "forbidden" ? (
+        <StateNotice kind="forbidden" text={forbiddenStateLine("下一奖励目标")} />
+      ) : surface === "error-no-data" || !data ? (
+        <StateNotice kind="error" text={readErrorStateLine("下一奖励目标", false)} retry={() => void rewards.refetch()} retryAriaLabel="重试读取下一奖励目标" />
+      ) : (
+        <>
+          {surface === "error-with-data" ? <StateNotice kind="error" text={readErrorStateLine("下一奖励目标", true)} retry={() => void rewards.refetch()} retryAriaLabel="重试读取下一奖励目标" /> : null}
+          {goalReward ? (
         <>
           <p className="game-goal-main">{goalReward.name} · 当前价格 {numberLabel(goalReward.price)} 金币</p>
           {!data.ok ? (
-            <p className="game-note">余额暂不可核实：目标与清单都保留着，核实后会显示还差多少。<button type="button" className="game-btn game-btn-ghost" aria-label="只读重查金币余额" disabled={rewards.isFetching} onClick={() => void recheckStoredRewards(queryClient)}>只读重查</button></p>
+            <p className="game-note">{partialStateLine(["可核实的金币余额（余额暂不可核实）"], ["还差多少金币"], "目标与清单都保留着，核实后会显示还差多少")}<button type="button" className="game-btn game-btn-ghost" aria-label="只读重查金币余额" disabled={rewards.isFetching} onClick={recheck}>只读重查</button>{recheckFailed ? <StateNotice kind="error" text={readErrorStateLine("金币余额的只读重查", true)} retry={recheck} retryLabel="重试只读重查" retryAriaLabel="重试只读重查金币余额" /> : null}</p>
           ) : data.balance >= goalReward.price ? (
             <p className="game-note"><span aria-hidden="true">✓</span> 可兑换 · 已保存金币 {numberLabel(data.balance)} 金币，去奖励清单按当前版本预览确认。</p>
           ) : (
             <p className="game-note">已保存金币 {numberLabel(data.balance)} 金币 · 还差 {numberLabel(goalReward.price - data.balance)} 金币</p>
           )}
         </>
-      ) : (
-        <p className="game-note">选一项你想先实现的奖励：在下方奖励清单里点「设为下一奖励」。</p>
+          ) : (
+            <StateNotice kind="empty" text={emptyStateLine("确实还没有设下一奖励目标（或目标奖励已不在清单）。选一项你想先实现的奖励：在下方奖励清单里点「设为下一奖励」。")} />
+          )}
+        </>
       )}
     </div>
       <ProvenanceNote id="rewards" missingNow={[data && !data.ok ? "可核实金币余额" : null, goalReward ? null : "下一奖励目标未设或目标奖励已不在清单"].filter(Boolean).join("；") || "无"} />
@@ -7011,6 +7213,8 @@ function RewardsPanel() {
   // requestId, same fixed content) — offered as a recovery entry,
   // never silently re-keyed.
   const [pendingRecovery, setPendingRecovery] = useState<RedeemDraft | null>(null);
+  const [recheckFailed, setRecheckFailed] = useState(false);
+  const recheck = () => { void recheckStoredRewards(queryClient).then((ok) => setRecheckFailed(!ok)); };
   useEffect(() => { setPendingRecovery(loadPendingRedemption()); }, []);
 
   // The character screen's pending strip asks this panel to open
@@ -7192,6 +7396,12 @@ function RewardsPanel() {
   const lookup = useMutation({
     mutationFn: (requestId: string) => api.getRedemptionReceipt({ requestId }),
     onSuccess: (result, requestId) => {
+      if (result.forbidden) {
+        // L2.4: a refused lookup is the forbidden design, never
+        // "还没有查到回执" — it proves nothing about the receipt.
+        setStage((prev) => prev.kind === "unconfirmed" ? { ...prev, lookupNote: forbiddenStateLine("兑换回执") } : prev);
+        return;
+      }
       if (result.receipt) {
         clearPending(requestId);
         setLastReceipt(result.receipt);
@@ -7214,6 +7424,10 @@ function RewardsPanel() {
   });
 
   const data = rewards.data;
+  // L2.4: forbidden is its own state (never a read failure, and the
+  // header claims no balance verdict for it); a failed re-read keeps
+  // the last list/receipts on screen under a worded error line.
+  const surface = readSurfaceState({ isPending: rewards.isPending, isError: rewards.isError, hasData: data !== undefined, forbidden: data?.forbidden === true });
   const balance = data?.balance ?? 0;
   // Balance three-state gate: only a verified read (ok:true) may
   // present a balance as spendable. ok:false keeps the list and
@@ -7308,25 +7522,29 @@ function RewardsPanel() {
 
   return (
     <section className="game-panel" id="game-rewards-panel" aria-labelledby="game-rewards-title">
-      <div className="section-line"><h3 id="game-rewards-title">奖励</h3><span>{balanceVerified ? `已保存金币 ${numberLabel(balance)} · 自设清单` : "金币余额暂不可核实 · 自设清单"}</span></div>
-      {rewards.isPending ? (
-        <p className="game-note" role="status">正在读取奖励清单…</p>
-      ) : rewards.isError || !data || data.forbidden ? (
-        <p className="game-note" role="alert">⚠ 奖励清单暂时读不出来；已发出的回执不会受影响。 <button type="button" className="mutation-retry-btn" aria-label="重试读取奖励清单" onClick={() => void rewards.refetch()}>重试读取</button></p>
+      <div className="section-line"><h3 id="game-rewards-title">奖励</h3><span>{surface !== "ready" && surface !== "error-with-data" ? "自设清单" : balanceVerified ? `已保存金币 ${numberLabel(balance)} · 自设清单` : "金币余额暂不可核实 · 自设清单"}</span></div>
+      {surface === "loading" ? (
+        <StateNotice kind="loading" text={loadingStateLine("奖励清单、下一奖励目标与兑换回执")} />
+      ) : surface === "forbidden" ? (
+        <StateNotice kind="forbidden" text={forbiddenStateLine("奖励清单与兑换回执")} />
+      ) : surface === "error-no-data" || !data ? (
+        <StateNotice kind="error" text={`${readErrorStateLine("奖励清单", false)}已发出的回执不会受影响。`} retry={() => void rewards.refetch()} retryAriaLabel="重试读取奖励清单" />
       ) : (
         <>
+          {surface === "error-with-data" ? <StateNotice kind="error" text={readErrorStateLine("奖励清单", true)} retry={() => void rewards.refetch()} retryAriaLabel="重试读取奖励清单" /> : null}
           {!balanceVerified ? (
-            <p className="game-note">金币余额暂不可核实：奖励清单、下一奖励目标与历史回执仍可查看，但暂时不能发起新的兑换。
-              <button type="button" className="game-btn game-btn-ghost" aria-label="只读重查金币余额" disabled={rewards.isFetching} onClick={() => void recheckStoredRewards(queryClient)}>只读重查</button>
+            <p className="game-note">{partialStateLine(["可核实的金币余额（余额暂不可核实）"], ["能否发起新的兑换（暂时不能）"], "奖励清单、下一奖励目标与历史回执仍可查看")}
+              <button type="button" className="game-btn game-btn-ghost" aria-label="只读重查金币余额" disabled={rewards.isFetching} onClick={recheck}>只读重查</button>
+              {recheckFailed ? <StateNotice kind="error" text={readErrorStateLine("金币余额的只读重查", true)} retry={recheck} retryLabel="重试只读重查" retryAriaLabel="重试只读重查金币余额" /> : null}
             </p>
           ) : null}
           {data.healthState !== "ok" ? (
-            <p className="game-note">健康数据{data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}{data.healthDataDate ? `（来源日期 ${fullDateLabel(data.healthDataDate)}）` : ""}：奖励清单与历史回执照常可看{balanceVerified ? "，已入账的真实金币仍可兑换" : ""}。</p>
+            <StateNotice kind="partial" text={partialStateLine([`健康数据（${data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}${data.healthDataDate ? `，来源日期 ${fullDateLabel(data.healthDataDate)}` : ""}）`], ["新的健康结算"], `奖励清单与历史回执照常可看${balanceVerified ? "，已入账的真实金币仍可兑换" : ""}`)} />
           ) : data.coverageIncomplete ? (
             // H0.1: derived multi-field aggregate — some field is still
             // partial/unavailable, so unsettled preview XP may exist;
             // which field is gapped is named on the health surfaces.
-            <p className="game-note">今日健康数据尚未完整{data.healthDataDate ? `（来源日期 ${fullDateLabel(data.healthDataDate)}）` : ""}：清单与回执照常可看；当天未结算的预览经验不是可消费金币，余额只含已入账金币。</p>
+            <StateNotice kind="partial" text={partialStateLine([`今日健康数据的完整覆盖（尚未完整${data.healthDataDate ? `，来源日期 ${fullDateLabel(data.healthDataDate)}` : ""}；缺哪个字段在健康页逐项写明）`], ["当天未结算的预览经验能换多少金币（它不是可消费金币，余额只含已入账金币）"], "清单与回执照常可看")} />
           ) : null}
           <p className="game-note">余额只计算已结算入账的金币；当天未结算的预览经验不在可兑换余额内。兑换只记个人回执，不代购、不下单，不动任何真实账户。</p>
           <ProvenanceNote id="rewards" missingNow={[balanceVerified ? null : "可核实金币余额", data.rewards.length ? null : "自设奖励", data.goalRewardId === null ? "下一奖励目标未设" : null, data.receipts.filter((r) => r.verification !== "verified").length ? `${data.receipts.filter((r) => r.verification !== "verified").length} 张回执未核实` : null].filter(Boolean).join("；") || "无"} />
@@ -7438,7 +7656,7 @@ function RewardsPanel() {
                     </div>
                   );
                 }) : (
-                  <p className="game-note">还没有自设奖励。用下面的表单添加第一条：名称 + 所需金币。</p>
+                  <StateNotice kind="empty" text={emptyStateLine("确实还没有自设奖励。用下面的表单添加第一条：名称 + 所需金币。")} />
                 )}
               </div>
               <form className="reward-form" onSubmit={(event) => { event.preventDefault(); submitNew(); }}>
@@ -7468,7 +7686,7 @@ function RewardsPanel() {
               <p className="game-note">标「✓ 已完成」的回执只证明金币已兑换，不证明现实奖励已经享用；标「▲ 未核实」的历史回执没有逐笔完成证明，不能确认扣账已经完成。来源迟到修订或改价不会删除回执，也不会按今天的价格改动旧回执金额。</p>
             </>
           ) : (
-            <p className="game-note">还没有兑换回执。兑换成功后，回执会留在这里，之后改价也不会改动它。</p>
+            <StateNotice kind="empty" text={emptyStateLine("确实还没有兑换回执。兑换成功后，回执会留在这里，之后改价也不会改动它。")} />
           )}
         </>
       )}
@@ -7518,15 +7736,36 @@ function GameView() {
     onError: (_error, slot) => failGame("equip", "卸下装备", () => unequip.mutate(slot)),
   });
   const mutating = allocate.isPending || buy.isPending || equip.isPending || unequip.isPending;
-  if (game.isPending) {
-    return <div className="loading" role="status"><span /><p>正在读取角色数据…</p></div>;
+  // L2.4: the four situations this read used to merge into one
+  // "暂时不可用" are now separate designs. Forbidden shows none of
+  // the server's empty defaults (they are not the owner's character);
+  // a server-side settlement failure (ok === false) is a read
+  // failure with nothing usable to show, never a Lv 1 character with
+  // 0 XP; a failed re-read keeps the last character on screen.
+  const surface = readSurfaceState({
+    isPending: game.isPending,
+    isError: game.isError || (game.data !== undefined && !game.data.forbidden && !game.data.ok),
+    hasData: game.data?.ok === true,
+    forbidden: game.data?.forbidden === true,
+  });
+  if (surface === "loading") {
+    return <div className="loading" role="status"><span /><p>{loadingStateLine("角色、经验、金币与结算账本")}</p></div>;
   }
-  if (game.isError || !game.data || game.data.forbidden || !game.data.ok) {
+  if (surface === "forbidden") {
+    return (
+      <section className="game-panel" aria-labelledby="game-forbidden-title">
+        <p className="section-kicker">人生游戏</p>
+        <h2 id="game-forbidden-title">⊘ 无权限</h2>
+        <StateNotice kind="forbidden" text={forbiddenStateLine("角色、经验与结算账本")} />
+      </section>
+    );
+  }
+  if (surface === "error-no-data" || !game.data) {
     return (
       <section className="game-panel" aria-labelledby="game-error-title">
         <p className="section-kicker">人生游戏</p>
         <h2 id="game-error-title">游戏结算暂时不可用</h2>
-        <p className="game-note" role="alert">⚠ 角色与经验数据暂时读不出来；健康看板的其他视图不受影响。 <button type="button" className="mutation-retry-btn" aria-label="重试读取角色数据" onClick={() => void game.refetch()}>重试读取</button></p>
+        <StateNotice kind="error" text={`${readErrorStateLine("角色与经验数据", false)}健康看板的其他视图不受影响。`} retry={() => void game.refetch()} retryAriaLabel="重试读取角色数据" />
       </section>
     );
   }
@@ -7544,6 +7783,7 @@ function GameView() {
   const bonusFor = (domain: GameState["domainBonuses"][number]["domain"]) => data.domainBonuses.find((bonus) => bonus.domain === domain);
   return (
     <div className="game-view">
+      {surface === "error-with-data" ? <StateNotice kind="error" text={readErrorStateLine("角色与经验数据", true)} retry={() => void game.refetch()} retryAriaLabel="重试读取角色数据" /> : null}
       <section className="game-panel" aria-labelledby="game-character-title">
         <div className="section-line"><p className="section-kicker">人生游戏 · 角色</p><span>经验规则 v{data.ruleVersion}</span></div>
         <div className="game-level-row">
@@ -7563,7 +7803,7 @@ function GameView() {
           <p className="game-rules">数据完整后才结算；来源修订会自动按差额修正账本。</p>
         </details>
         <ProvenanceNote id="gameCharacter" missingNow={[data.healthState === "ok" ? null : `健康数据${data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}`, data.previews.length ? `待结算/缺失 ${data.previews.length} 条（见下方）` : null].filter(Boolean).join("；") || "无已知的"} />
-        {data.healthState !== "ok" ? <p className="game-note">健康数据{data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}：步行与睡眠经验暂时无法结算，已入账的经验与金币不受影响。</p> : null}
+        {data.healthState !== "ok" ? <StateNotice kind="partial" text={partialStateLine([`健康数据（${data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}）`], ["步行与睡眠经验的结算"], "已入账的经验与金币不受影响")} /> : null}
       </section>
 
       <details className="game-panel game-fold">
@@ -7763,7 +8003,7 @@ function GameView() {
             })}
           </div>
         ) : (
-          <p className="game-note">暂无结算记录。步行、主睡眠或力量训练的数据完整入账后，打开这一页就会自动结算到这里。</p>
+          <StateNotice kind="empty" text={emptyStateLine("确实暂无结算记录。步行、主睡眠或力量训练的数据完整入账后，打开这一页就会自动结算到这里。")} />
         )}
       </section>
       </details>
@@ -7771,7 +8011,7 @@ function GameView() {
   );
 }
 
-function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, monthReview, trendRanges, statusMode, readiness, readinessAdvice, readinessHistory, dataStatus, unifiedTimeline, focusFeedback, focusReadFailed }: { snapshot: Snapshot; acwr: Acwr; behaviorImpact: BehaviorImpact; sleepDebt: SleepDebt; sleepTraining: SleepTraining; monthReview: MonthReview; trendRanges: TrendRanges; statusMode: StatusModeData; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; focusFeedback: FocusFeedbackData; focusReadFailed: boolean }) {
+function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, monthReview, trendRanges, statusMode, readiness, readinessAdvice, readinessHistory, dataStatus, unifiedTimeline, focusFeedback, focusReadFailed, strengthState }: { snapshot: Snapshot; acwr: Acwr; behaviorImpact: BehaviorImpact; sleepDebt: SleepDebt; sleepTraining: SleepTraining; monthReview: MonthReview; trendRanges: TrendRanges; statusMode: StatusModeData; readiness: Readiness | null; readinessAdvice: ReadinessAdvice | null; readinessHistory: ReadinessHistoryPoint[]; dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; focusFeedback: FocusFeedbackData; focusReadFailed: boolean; strengthState: DashboardResponse["strengthState"] }) {
   const [tab, setTab] = useState<Tab>("today");
   // H3.5 training entry: the review window the owner asked to inspect
   // from the week-review focus card. Set when they tap 查看这段训练
@@ -7900,7 +8140,7 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, m
         <button type="button" className={tab === "game" ? "selected" : ""} aria-current={tab === "game" ? "page" : undefined} onClick={() => setTab("game")}>角色</button>
         <button type="button" className={tab === "season" ? "selected" : ""} aria-current={tab === "season" ? "page" : undefined} onClick={() => setTab("season")}>季节专项</button>
       </nav>
-      {tab === "today" ? <TodayView snapshot={snapshot} readiness={readiness} readinessAdvice={readinessAdvice} readinessHistory={readinessHistory} behaviorImpact={behaviorImpact} statusMode={statusMode} onSyncHealth={() => healthRefresh.mutate()} onSyncStrength={() => strengthRefresh.mutate()} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} dataStatus={dataStatus} onGoToWeekReview={() => goToHistoryPanel("week-review-panel")} onGoToDataStatus={() => goToHistoryPanel("data-status-panel")} /> : tab === "trends" ? <TrendsView snapshot={snapshot} acwr={acwr} behaviorImpact={behaviorImpact} sleepDebt={sleepDebt} sleepTraining={sleepTraining} monthReview={monthReview} statusMode={statusMode} trendRanges={trendRanges} /> : tab === "game" ? <GameView /> : tab === "season" ? <SeasonSwimView snapshot={snapshot} /> : <HistoryView snapshot={snapshot} unifiedTimeline={unifiedTimeline} focusRange={historyFocusRange} focusContext={historyFocusContext} currentFocusKey={currentFocusKey} onReturnToFocus={backToFocus} onViewCurrentFocus={() => goToHistoryPanel("week-review-panel")} onClearFocusRange={clearHistoryFocusRange} dataStatus={dataStatus} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={viewTrainingRange} statusMode={statusMode} />}
+      {tab === "today" ? <TodayView snapshot={snapshot} readiness={readiness} readinessAdvice={readinessAdvice} readinessHistory={readinessHistory} behaviorImpact={behaviorImpact} statusMode={statusMode} onSyncHealth={() => healthRefresh.mutate()} onSyncStrength={() => strengthRefresh.mutate()} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} dataStatus={dataStatus} onGoToWeekReview={() => goToHistoryPanel("week-review-panel")} onGoToDataStatus={() => goToHistoryPanel("data-status-panel")} strengthState={strengthState} /> : tab === "trends" ? <TrendsView snapshot={snapshot} acwr={acwr} behaviorImpact={behaviorImpact} sleepDebt={sleepDebt} sleepTraining={sleepTraining} monthReview={monthReview} statusMode={statusMode} trendRanges={trendRanges} /> : tab === "game" ? <GameView /> : tab === "season" ? <SeasonSwimView snapshot={snapshot} /> : <HistoryView snapshot={snapshot} unifiedTimeline={unifiedTimeline} focusRange={historyFocusRange} focusContext={historyFocusContext} currentFocusKey={currentFocusKey} onReturnToFocus={backToFocus} onViewCurrentFocus={() => goToHistoryPanel("week-review-panel")} onClearFocusRange={clearHistoryFocusRange} dataStatus={dataStatus} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={viewTrainingRange} statusMode={statusMode} strengthState={strengthState} />}
     </>
   );
 }
@@ -7908,8 +8148,8 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, m
 // Shown when the health snapshot is missing or corrupt but a standalone
 // strength snapshot exists (H-SOURCE-001): the training data is real and
 // must stay visible instead of being swallowed by the health empty state.
-function StrengthOnlyView({ strength, healthState, dataStatus, unifiedTimeline, onSyncHealth, healthSyncing, onSyncStrength, strengthSyncing }: {
-  strength: StrengthTraining; healthState: SourceState; dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[];
+function StrengthOnlyView({ strength, healthState, strengthState, dataStatus, unifiedTimeline, onSyncHealth, healthSyncing, onSyncStrength, strengthSyncing }: {
+  strength: StrengthTraining; healthState: SourceState; strengthState: DashboardResponse["strengthState"]; dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[];
   onSyncHealth: () => void; healthSyncing: boolean; onSyncStrength: () => void; strengthSyncing: boolean;
 }) {
   const corrupt = healthState === "corrupt";
@@ -7928,13 +8168,13 @@ function StrengthOnlyView({ strength, healthState, dataStatus, unifiedTimeline, 
           <section className="source-notice" aria-labelledby="strength-only-title">
             <p className="section-kicker">只有训练数据</p>
             <h1 id="strength-only-title">{corrupt ? "健康快照损坏" : "健康数据尚未同步"}</h1>
-            <p>{corrupt
-              ? "保存的健康快照已损坏，暂时读不出来；训练记录是独立保存的，不受影响，照常显示在下面。重新同步 Apple 健康后健康数据会恢复。"
-              : "还没有同步过 Apple 健康，所以步数、心率与睡眠暂时看不到；训练记录是独立同步的，已有训练照常显示在下面。"}</p>
+            <StateNotice kind="partial" text={corrupt
+              ? partialStateLine(["Apple 健康（保存的健康快照已损坏，暂时读不出来；这不是没有健康数据，重新同步后恢复）"], ["步数", "心率", "HRV", "睡眠", "准备度"], "独立保存的训练记录，不受影响，照常显示在下面")
+              : partialStateLine(["Apple 健康（还没有同步过）"], ["步数", "心率", "HRV", "睡眠", "准备度"], "独立同步的训练记录，已有训练照常显示在下面")} />
             <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={onSyncHealth} disabled={healthSyncing}>{healthSyncing ? "◐ 同步中…" : "同步 Apple 健康"}</button>
           </section>
           <StrengthPanel strength={strength} onSync={onSyncStrength} syncing={strengthSyncing} />
-          <MuscleStatusPanel strength={strength} />
+          <MuscleStatusPanel strength={strength} strengthState={strengthState} />
           <DataStatusPanel dataStatus={dataStatus} unifiedTimeline={unifiedTimeline} displayUnit={strength.displayUnit} />
         </>
       )}
@@ -7980,12 +8220,20 @@ export function App() {
   // tab stays visible and reachable next to the 总览 empty state, the
   // same independent tab the main dashboard nav carries.
   const [emptyView, setEmptyView] = useState<"health" | "game">("health");
+  // L2.4: a failed re-read (the 4-second sync poll, a refetch after
+  // a save) no longer replaces the whole dashboard with an error
+  // page — the last successfully read data stays under a worded
+  // error line with a read-only retry. Forbidden keeps its own
+  // design and shows no restricted data; loading names what is
+  // being read and can never flash a fake empty state.
+  const surface = readSurfaceState({ isPending: dashboard.isPending, isError: dashboard.isError, hasData: dashboard.data !== undefined, forbidden: dashboard.data?.forbidden === true });
   return (
     <div className="app-shell"><SafeAreaTopScrim backgroundColor="var(--bg)" /><main>
-      {dashboard.isPending ? <div className="loading" role="status"><span /><p>正在读取健康数据…</p></div> : dashboard.isError ? <div className="empty-state" role="alert"><h1>⚠ 暂时无法读取数据</h1><p>已存数据没有被改动。</p><button className="sync-button" type="button" aria-label="重试读取健康数据" onClick={() => void dashboard.refetch()}>重试读取</button></div> : dashboard.data.forbidden ? <div className="empty-state"><h1>健康数据仅所有者可查看</h1><p>此看板包含所有者的个人健康记录，当前访问身份无权查看。</p></div> : dashboard.data.snapshot ? <Dashboard snapshot={dashboard.data.snapshot} acwr={dashboard.data.acwr} behaviorImpact={dashboard.data.behaviorImpact} sleepDebt={dashboard.data.sleepDebt} sleepTraining={dashboard.data.sleepTraining} monthReview={dashboard.data.monthReview} trendRanges={dashboard.data.trendRanges} statusMode={dashboard.data.statusMode} readiness={dashboard.data.readiness} readinessAdvice={dashboard.data.readinessAdvice} readinessHistory={dashboard.data.readinessHistory} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} focusFeedback={dashboard.data.focusFeedback} focusReadFailed={dashboard.data.focusFeedback.readFailed} /> : dashboard.data.strength ? (
+      {surface === "error-with-data" ? <StateNotice kind="error" text={readErrorStateLine("健康看板", true)} retry={() => void dashboard.refetch()} retryAriaLabel="重试读取健康数据" /> : null}
+      {surface === "loading" ? <div className="loading" role="status"><span /><p>{loadingStateLine("健康看板（Apple 健康快照、训练记录、准备度与数据状态）")}</p></div> : surface === "error-no-data" || !dashboard.data ? <div className="empty-state" role="alert"><h1>⚠ 读取失败</h1><StateNotice kind="error" text={readErrorStateLine("健康看板", false)} retry={() => void dashboard.refetch()} retryAriaLabel="重试读取健康数据" /></div> : surface === "forbidden" ? <div className="empty-state"><h1>⊘ 无权限</h1><StateNotice kind="forbidden" text={forbiddenStateLine("此看板的所有者个人健康记录")} /></div> : dashboard.data.snapshot ? <Dashboard snapshot={dashboard.data.snapshot} acwr={dashboard.data.acwr} behaviorImpact={dashboard.data.behaviorImpact} sleepDebt={dashboard.data.sleepDebt} sleepTraining={dashboard.data.sleepTraining} monthReview={dashboard.data.monthReview} trendRanges={dashboard.data.trendRanges} statusMode={dashboard.data.statusMode} readiness={dashboard.data.readiness} readinessAdvice={dashboard.data.readinessAdvice} readinessHistory={dashboard.data.readinessHistory} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} focusFeedback={dashboard.data.focusFeedback} focusReadFailed={dashboard.data.focusFeedback.readFailed} strengthState={dashboard.data.strengthState} /> : dashboard.data.strength ? (
         <>
           <MutationStatus pending={firstSync.isPending || strengthRefresh.isPending} pendingText="正在启动同步…" outcome={syncOutcome} retryLabel="重试同步" />
-          <StrengthOnlyView strength={dashboard.data.strength} healthState={dashboard.data.healthState} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} onSyncHealth={() => firstSync.mutate()} healthSyncing={firstSyncing} onSyncStrength={() => strengthRefresh.mutate()} strengthSyncing={strengthSyncing} />
+          <StrengthOnlyView strength={dashboard.data.strength} healthState={dashboard.data.healthState} strengthState={dashboard.data.strengthState} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} onSyncHealth={() => firstSync.mutate()} healthSyncing={firstSyncing} onSyncStrength={() => strengthRefresh.mutate()} strengthSyncing={strengthSyncing} />
         </>
       ) : (
         <>
@@ -7996,8 +8244,11 @@ export function App() {
           {emptyView === "game" ? <GameView /> : (
             <>
               <div className="empty-state">
-                <h1>还没有健康数据</h1>
-                <p>尚未同步过 Apple 健康。点击下方按钮，从 HealthKit 同步最近的完整日数据后，这里会显示步数、心率、HRV 与睡眠。</p>
+                <h1>{dashboard.data.healthState === "corrupt" ? "健康快照损坏" : "还没有健康数据"}</h1>
+                {dashboard.data.healthState === "corrupt"
+                  ? <StateNotice kind="error" text={surfaceStateLine("error", "保存的健康快照已损坏，暂时读不出来；这不是没有健康数据。重新同步 Apple 健康后，步数、心率、HRV 与睡眠会恢复。")} />
+                  : <StateNotice kind="empty" text={emptyStateLine("确实尚未同步过 Apple 健康。点击下方按钮，从 HealthKit 同步最近的完整日数据后，这里会显示步数、心率、HRV 与睡眠。")} />}
+                {dashboard.data.strengthState === "corrupt" ? <StateNotice kind="error" text={surfaceStateLine("error", "训练快照也已损坏，暂时读不出来；这不是没有训练，重新同步训练记录后恢复。")} /> : null}
                 <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={() => firstSync.mutate()} disabled={firstSyncing}>{firstSyncing ? "◐ 同步中…" : "同步 Apple 健康"}</button>
                 <MutationStatus pending={firstSync.isPending || strengthRefresh.isPending} pendingText="正在启动同步…" outcome={syncOutcome} retryLabel="重试同步" />
               </div>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -145,6 +145,194 @@ function useSavedNotice(): string | null {
   );
 }
 
+/* ---------------- L2.4 state designs ---------------- */
+
+// L2.4: empty, loading, forbidden, partial, error and data-time
+// (stale) each have their own symbol + Chinese label + specific
+// wording — no shared vague prompt, never colour alone. The only
+// read path in this app is the getDashboard query; every surface
+// (week summary / week projects / this-week entries / chart /
+// project cards + ruler / ledger / reconciliation / both forms)
+// renders from that one payload, so read states are decided once
+// here and surface empties are named per surface. There is no sync
+// job and no pre-existing freshness threshold anywhere in the code,
+// so data-time shows real timestamps only and invents no freshness
+// verdict. Pure presentation: no formula, permission, save-state or
+// schema change.
+export type StateKind = "loading" | "empty" | "noMatch" | "forbidden" | "partial" | "error" | "dataTime";
+
+export const STATE_MARKS: Record<StateKind, { symbol: string; label: string }> = {
+  loading: { symbol: "◐", label: "正在读取" },
+  empty: { symbol: "∅", label: "确实为空" },
+  noMatch: { symbol: "⌕", label: "筛选无符合项" },
+  forbidden: { symbol: "⊘", label: "无权限" },
+  partial: { symbol: "◑", label: "部分数据" },
+  error: { symbol: "⚠", label: "读取失败" },
+  dataTime: { symbol: "◷", label: "数据时间" },
+};
+
+export type StateNotice = { kind: StateKind; symbol: string; label: string; title: string; detail: string };
+
+export function stateNotice(kind: StateKind, title: string, detail: string): StateNotice {
+  const mark = STATE_MARKS[kind];
+  return { kind, symbol: mark.symbol, label: mark.label, title, detail };
+}
+
+// One decision for the single read path. Forbidden outranks
+// everything (a refused payload must never render as empty or as a
+// failure); pending with no payload is loading, never a fake empty;
+// an error keeps any payload already on screen.
+export type DashboardReadState = "loading" | "forbidden" | "errorNoData" | "errorWithData" | "ready";
+
+export function dashboardReadState(q: {
+  isPending: boolean;
+  isError: boolean;
+  hasData: boolean;
+  forbidden: boolean;
+}): DashboardReadState {
+  if (q.forbidden) return "forbidden";
+  if (!q.hasData) return q.isPending && !q.isError ? "loading" : "errorNoData";
+  return q.isError ? "errorWithData" : "ready";
+}
+
+export function formatReadTime(ms: number): string {
+  if (!ms) return "时间未知";
+  return new Intl.DateTimeFormat("zh-CN", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(ms));
+}
+
+export function loadingNotice(refetching: boolean): StateNotice {
+  return refetching
+    ? stateNotice("loading", "正在重新读取创造账本", "项目、阶段标尺、推进账本与积累曲线重新读取中；下面先保留上一次读到的数据，读完自动换新。")
+    : stateNotice("loading", "正在读取创造账本", "正在读项目、阶段标尺、推进账本与积累曲线。读取完成之前不显示数字，也不显示空态——现在还不知道账本里有什么。");
+}
+
+export function forbiddenNotice(): StateNotice {
+  return stateNotice(
+    "forbidden",
+    "创造数据仅所有者可查看",
+    "当前访问身份无权查看这个账本，也不能写入或删除任何记录。这不是空账本、也不是读取失败：数据是否存在、有多少，都不返回。",
+  );
+}
+
+export function readErrorNotice(hasData: boolean, updatedAtMs: number): StateNotice {
+  return hasData
+    ? stateNotice(
+        "error",
+        "重新读取失败，下面的数据先保留",
+        `下面仍是 ${formatReadTime(updatedAtMs)} 那次读到的项目、阶段与推进记录，一条也没有清掉；失败期间账本有没有变化，现在无从确认。点「只读重试」重新请求同一个只读接口，不写任何数据。`,
+      )
+    : stateNotice(
+        "error",
+        "创造账本没读出来",
+        "项目、阶段标尺与推进记录这次都没有读到，所以不显示数字、也不冒充空账本。失败原因（网络还是服务端）页面不知道。点「只读重试」重新请求同一个只读接口，不写任何数据。",
+      );
+}
+
+export function emptyProjectsNotice(where: "week" | "projects" | "form"): StateNotice {
+  const next =
+    where === "week"
+      ? "去「项目」添加第一个自有产品 / 项目，账本从那里开始。"
+      : where === "projects"
+        ? "点上面的「＋ 新增项目」添加第一个 — 名称、当前阶段、下一里程碑都从它开始。"
+        : "先在「项目」里添加一个自有产品 / 项目，再回来记它的推进。";
+  return stateNotice("empty", "还没有任何项目", `账本读取成功，确实一个项目都没有，不是没读出来。${next}`);
+}
+
+export function emptyLedgerNotice(): StateNotice {
+  return stateNotice(
+    "empty",
+    "账本还是空的",
+    "读取成功，确实还没有任何推进记录。用上面的「记一条产出」记下第一个项目的第一次推进。",
+  );
+}
+
+export function emptyThisWeekNotice(totalEntries: number): StateNotice {
+  return stateNotice(
+    "empty",
+    "本周还没有记下产出",
+    totalEntries > 0
+      ? `读取成功：本周（周一至周日）确实是 0 条，账本里累计的 ${totalEntries} 条都在别的周。没推进还是忘了记，页面不知道。`
+      : "读取成功：本周确实是 0 条，账本里也还没有任何推进记录。没推进还是忘了记，页面不知道。",
+  );
+}
+
+export function noMatchLedgerNotice(projectName: string | null, totalEntries: number): StateNotice {
+  return stateNotice(
+    "noMatch",
+    projectName ? `项目「${projectName}」没有推进记录` : "所选项目没有推进记录",
+    `这是筛选结果，不是空账本：账本读取成功，全部共 ${totalEntries} 条，只是没有一条属于这个项目。点「看全部项目」清除筛选。`,
+  );
+}
+
+// Chart: a truly empty ledger and an all-future ledger are different
+// states — the second has records the week axis cannot draw yet.
+export function chartStateNotice(seriesLength: number, totalEvents: number): StateNotice | null {
+  if (seriesLength > 0) return null;
+  if (totalEvents > 0) {
+    return stateNotice(
+      "partial",
+      "有记录，但曲线还画不出来",
+      `读取成功，账本里有 ${totalEvents} 项记录，只是日期全在本周之后的未来周，曲线窗口（到本周为止）里一个点都没有。这不是空账本；总数照常含这些记录，到了那一周曲线自然出现。`,
+    );
+  }
+  return stateNotice("empty", "还没有记录。标下第一个阶段、或记第一条产出，积累曲线从这里开始。", "读取成功，确实还没有推进记录、也没有阶段标记可画。");
+}
+
+// Partial data: what exists renders as usual; each missing piece is
+// named with the conclusion it blocks. Missing is never read as 0
+// progress, and an unfilled plan is never passed off as a plan.
+export function partialDataItems(input: {
+  projectCount: number;
+  totalEntries: number;
+  totalStages: number;
+  seriesLength: number;
+  totalEvents: number;
+  futureCount: number;
+  orphanCount: number;
+  projectsWithoutEntries: string[];
+  projectsWithoutStages: string[];
+  projectsWithoutMilestone: string[];
+}): string[] {
+  if (input.projectCount === 0) return [];
+  const items: string[] = [];
+  if (input.totalEntries === 0) {
+    items.push("缺推进记录：一个项目都还没记过产出——无法判断本周是否推进、积累曲线也没有产出线可画；未记录不等于没推进。");
+  } else if (input.projectsWithoutEntries.length > 0) {
+    items.push(`这些项目还没有推进记录：${input.projectsWithoutEntries.map((n) => `「${n}」`).join("、")}——无法判断它们本周是否推进，未记录不等于 0 进展。`);
+  }
+  if (input.totalStages === 0) {
+    items.push("缺阶段标记：五级标尺一格都还没标——阶段 0 / 5 只表示未标记，无法判断项目实际走到哪一步。");
+  } else if (input.projectsWithoutStages.length > 0) {
+    items.push(`这些项目还没有阶段标记：${input.projectsWithoutStages.map((n) => `「${n}」`).join("、")}——它们的阶段 0 / 5 只表示未标记，实际进度无法判断。`);
+  }
+  if (input.projectsWithoutMilestone.length > 0) {
+    items.push(`下一里程碑未填：${input.projectsWithoutMilestone.map((n) => `「${n}」`).join("、")}——卡片上显示的是标尺派生值，不是你定的计划。`);
+  }
+  if (input.seriesLength === 0 && input.totalEvents > 0) {
+    items.push("记录全在未来周：积累曲线暂时画不出来（见曲线处说明），总数仍含这些记录。");
+  } else if (input.futureCount > 0) {
+    items.push(`有 ${input.futureCount} 项记录日期在今天之后：计入总数，但本周之后的周不进曲线，曲线末端可能低于上方总数。`);
+  }
+  if (input.orphanCount > 0) {
+    items.push(`有 ${input.orphanCount} 条推进记录的项目已不存在：账本里显示为「（已删除项目）」，仍计入总数，无法归到任何项目。`);
+  }
+  return items;
+}
+
+// Data time, not a freshness verdict: this app has no sync job and
+// no pre-existing staleness threshold, so only real timestamps show.
+export function dataTimeLine(updatedAtMs: number, today: string, lastEntryDate: string | null): string {
+  const mark = STATE_MARKS.dataTime;
+  return `${mark.symbol} ${mark.label}：本次读取于 ${formatReadTime(updatedAtMs)} · 服务端今天 ${today} · ${lastEntryDate ? `最近一条推进记录 ${lastEntryDate}` : "尚无推进记录"}。全部手动自记、没有同步任务，也没有既定的新旧阈值，所以只报真实时间、不判断新旧。`;
+}
+
 /* ---------------- L2.1 provenance notes ---------------- */
 
 // L2.1: beside every conclusion, count, judgement, chart and status
@@ -210,7 +398,7 @@ export const PROVENANCE_SPECS: Record<string, ProvenanceSpec> = {
     formula:
       "事件按其记录日期所在的周一分桶，两条线各数各的、分别累计：实线 = 推进记录条数，虚线 = 阶段日期行数；+N 是当周新增，只在新增大于 0 的周标注。纵轴从 0 到两线累计的最大值（中线刻度四舍五入），横轴按周序等距、首尾标那周的周一日期。撤销阶段标记会删掉那一行，虚线随之回落；删推进记录同理回落。同一周内哪天发生不区分。",
     missing:
-      "没有新增的周两条线都走平，不补数据。本周之后的未来周不画（但总数含未来日期的记录，所以曲线末端可能低于上方总数）；全部事件都在未来周时曲线为空、会显示「还没有记录」的空态文案，尽管总数不是 0。最早事件距今超过 520 周时只画从最早起的 520 周，可能到不了本周。重复行清理前照样进曲线。",
+      "没有新增的周两条线都走平，不补数据。本周之后的未来周不画（但总数含未来日期的记录，所以曲线末端可能低于上方总数）；全部事件都在未来周时曲线为空、会单独显示「部分数据」说明（有记录但画不出来），不冒充空账本。最早事件距今超过 520 周时只画从最早起的 520 周，可能到不了本周。重复行清理前照样进曲线。",
   },
   projectCard: {
     kind: "原始记录＋计划值＋派生值",
@@ -278,10 +466,10 @@ export const PROVENANCE_SPECS: Record<string, ProvenanceSpec> = {
   },
   loadError: {
     kind: "加载状态",
-    values: "【派生值】加载失败这一状态；失败时本页不显示任何记录或数字。",
+    values: "【派生值】读取失败这一状态；一次都没读到时不显示任何记录或数字，重新读取失败时保留上一次读到的数据并标明它的读取时间。",
     source: "只读接口 getDashboard 的请求结果：请求出错、或没有返回数据。",
     formula:
-      "服务端内部失败只抛一个固定类别，页面只显示固定的「加载失败」，不显示上游错误原文；「重试」是重新请求同一个只读接口，不写任何数据。出错时整页换成失败提示，不拿缓存的旧数据冒充新数据。",
+      "服务端内部失败只抛一个固定类别，页面只显示固定的「加载失败」，不显示上游错误原文；「重试」是重新请求同一个只读接口，不写任何数据。一次都没读到时整页换成失败提示；已有数据时保留它、标明上次读取时间，不拿旧数据冒充新数据。",
     missing: "失败原因（网络还是服务端）页面不知道（未知）；失败期间数据是否变化也无从确认。",
   },
 };
@@ -318,19 +506,16 @@ function ProvenanceNote({ id, missingNow }: { id: string; missingNow?: string })
 
 /* ---------------- accumulation chart ---------------- */
 
-function AccumulationChart({ series }: { series: WeekPoint[] }) {
+function AccumulationChart({ series, totalEvents }: { series: WeekPoint[]; totalEvents: number }) {
   const W = 660;
   const H = 230;
   const padL = 36;
   const padR = 12;
   const padT = 16;
   const padB = 24;
-  if (series.length === 0) {
-    return (
-      <p className="py-8 text-center text-sm text-[var(--dim)]">
-        还没有记录。标下第一个阶段、或记第一条产出，积累曲线从这里开始。
-      </p>
-    );
+  const chartState = chartStateNotice(series.length, totalEvents);
+  if (chartState) {
+    return <StateNoticeBlock notice={chartState} />;
   }
   // Two fact lines on one week axis, distinguished by line style AND
   // marker shape AND legend text — never by color alone (色弱合规):
@@ -446,6 +631,37 @@ function AccumulationChart({ series }: { series: WeekPoint[] }) {
           两条线各数各的：一条阶段标记只是项目推进的记号，不等于真实用户或收入增长；没有新增的周两条线都走平，不补数据。
         </p>
       </div>
+    </div>
+  );
+}
+
+/* ---------------- L2.4 state notice block ---------------- */
+
+// One block, six distinct designs: the symbol + label come from
+// STATE_MARKS, the wording is specific to the surface, and colour
+// only supports the text. Retry/clear controls passed as children
+// keep the 44px floor from theme.css.
+function StateNoticeBlock({
+  notice,
+  children,
+}: {
+  notice: StateNotice;
+  children?: ReactNode;
+}) {
+  const warn = notice.kind === "error" || notice.kind === "partial";
+  return (
+    <div
+      data-state={notice.kind}
+      role={notice.kind === "loading" ? "status" : undefined}
+      aria-busy={notice.kind === "loading" ? true : undefined}
+      className={`rounded-[var(--radius)] border bg-[var(--surface)] p-4 ${warn ? "border-[var(--accent-2)]" : "border-[var(--border)]"}`}
+    >
+      <p className="text-xs font-semibold text-[var(--dim)]">
+        {notice.symbol} {notice.label}
+      </p>
+      <p className="mt-1 text-sm font-medium leading-relaxed">{notice.title}</p>
+      <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{notice.detail}</p>
+      {children}
     </div>
   );
 }
@@ -1006,7 +1222,7 @@ function AddProgressForm({
     return (
       <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
         <h2 className="font-display text-lg font-bold">记一条产出</h2>
-        <p className="mt-1 text-sm text-[var(--dim)]">先在「项目」里添加一个自有产品 / 项目，再回来记它的推进。</p>
+        <div className="mt-2"><StateNoticeBlock notice={emptyProjectsNotice("form")} /></div>
         <MutationStatusLine
           pending={add.isPending}
           pendingText="◐ 正在保存产出…"
@@ -1208,11 +1424,26 @@ function Ledger({ data, projectFilter, onFilterChange }: { data: Dashboard; proj
         }
       />
       {data.entries.length === 0 ? (
-        <p className="mt-6 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--dim)]">
-          账本还是空的。用上面的「记一条产出」记下第一个项目的第一次推进。
-        </p>
+        <div className="mt-6">
+          <StateNoticeBlock notice={emptyLedgerNotice()} />
+        </div>
       ) : filtered.length === 0 ? (
-        <p className="mt-6 text-center text-sm text-[var(--dim)]">这个项目还没有推进记录。</p>
+        <div className="mt-6">
+          <StateNoticeBlock
+            notice={noMatchLedgerNotice(
+              data.projects.find((p) => p.id === Number(projectFilter))?.name ?? null,
+              data.entries.length,
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => onFilterChange("all")}
+              className="mt-3 min-h-11 rounded-lg border border-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent)]"
+            >
+              看全部项目
+            </button>
+          </StateNoticeBlock>
+        </div>
       ) : (
         groups.map((g) => (
           <div key={g.date} className="mt-5">
@@ -1356,6 +1587,12 @@ export function App() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => api.getDashboard({}) });
   const savedBanner = useSavedNotice();
   const data = dashboard.data;
+  const readState = dashboardReadState({
+    isPending: dashboard.isPending,
+    isError: dashboard.isError,
+    hasData: data != null,
+    forbidden: data?.forbidden === true,
+  });
 
   const tabs: Array<{ key: Tab; label: string }> = [
     { key: "week", label: "本周" },
@@ -1371,16 +1608,15 @@ export function App() {
 
   // Owner-only data: a refused dashboard renders no creation data and
   // no write entry points at all — just the permission notice.
-  if (data?.forbidden) {
+  if (readState === "forbidden") {
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         <main className="mx-auto w-full max-w-3xl px-4 pb-10">
-          <div className="py-16 text-center">
-            <h1 className="font-display text-xl font-bold">创造数据仅所有者可查看</h1>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
-              这里记录的是所有者的自有产品推进账本，当前访问身份无权查看，也不能写入或删除任何记录。
-            </p>
+          <div className="py-16">
+            <div className="mx-auto max-w-sm text-left">
+              <StateNoticeBlock notice={forbiddenNotice()} />
+            </div>
             <div className="mx-auto max-w-sm text-left">
               <ProvenanceNote id="forbidden" missingNow="数据是否存在、有多少，对当前身份未知" />
             </div>
@@ -1429,6 +1665,35 @@ export function App() {
             </button>
           </div>
         ) : null}
+        {data ? (
+          <p className="tnum mt-3 text-xs leading-relaxed text-[var(--faint)]">
+            {dataTimeLine(
+              dashboard.dataUpdatedAt,
+              data.today,
+              data.entries.reduce<string | null>(
+                (max, e) => (max == null || e.date > max ? e.date : max),
+                null,
+              ),
+            )}
+          </p>
+        ) : null}
+        {readState === "errorWithData" ? (
+          <div className="mt-3">
+            <StateNoticeBlock notice={readErrorNotice(true, dashboard.dataUpdatedAt)}>
+              <button
+                type="button"
+                onClick={() => void dashboard.refetch()}
+                className="mt-3 min-h-11 rounded-lg border border-[var(--accent-2)] px-4 py-2 text-sm font-medium text-[var(--accent-2)]"
+              >
+                只读重试
+              </button>
+            </StateNoticeBlock>
+          </div>
+        ) : dashboard.isFetching && data ? (
+          <div className="mt-3">
+            <StateNoticeBlock notice={loadingNotice(true)} />
+          </div>
+        ) : null}
         {data && data.reconciliation.length > 0 ? (
           <section
             aria-label="重复记录对账"
@@ -1468,18 +1733,21 @@ export function App() {
           </section>
         ) : null}
 
-        {dashboard.isPending ? (
-          <p className="py-16 text-center text-sm text-[var(--dim)]">加载中…</p>
-        ) : dashboard.isError || !data ? (
-          <div className="py-16 text-center">
-            <p className="text-sm text-[var(--dim)]">加载失败。</p>
-            <button
-              type="button"
-              onClick={() => void dashboard.refetch()}
-              className="mt-3 rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
-            >
-              重试
-            </button>
+        {readState === "loading" ? (
+          <div className="py-10">
+            <StateNoticeBlock notice={loadingNotice(false)} />
+          </div>
+        ) : readState === "errorNoData" || !data ? (
+          <div className="py-10">
+            <StateNoticeBlock notice={readErrorNotice(false, dashboard.dataUpdatedAt)}>
+              <button
+                type="button"
+                onClick={() => void dashboard.refetch()}
+                className="mt-3 min-h-11 rounded-lg border border-[var(--accent-2)] px-4 py-2 text-sm font-medium text-[var(--accent-2)]"
+              >
+                只读重试
+              </button>
+            </StateNoticeBlock>
             <div className="mx-auto max-w-sm text-left">
               <ProvenanceNote id="loadError" missingNow="失败原因未知；失败期间数据是否变化无从确认" />
             </div>
@@ -1537,13 +1805,45 @@ export function App() {
               />
             </section>
 
+            {(() => {
+              const items = partialDataItems({
+                projectCount: data.projects.length,
+                totalEntries: data.totals.totalEntries,
+                totalStages: data.totals.totalStagesReached,
+                seriesLength: data.series.length,
+                totalEvents: data.totals.totalEvents,
+                futureCount:
+                  data.entries.filter((e) => e.date > data.today).length +
+                  data.projects.flatMap((p) => p.stages).filter((st) => st.date > data.today).length,
+                orphanCount: data.entries.filter((e) => e.projectName === "(已删除项目)").length,
+                projectsWithoutEntries: data.projects.filter((p) => p.entryCount === 0).map((p) => p.name),
+                projectsWithoutStages: data.projects.filter((p) => p.stages.length === 0).map((p) => p.name),
+                projectsWithoutMilestone: data.projects.filter((p) => !p.nextMilestone).map((p) => p.name),
+              });
+              return items.length > 0 ? (
+                <section aria-label="部分数据" className="mt-6">
+                  <StateNoticeBlock
+                    notice={stateNotice(
+                      "partial",
+                      "已有部分照常显示，下面逐项点名缺的",
+                      "缺失不按 0 算、也不补估；每一项都写明它挡住哪个结论。",
+                    )}
+                  >
+                    <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[var(--dim)]">
+                      {items.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </StateNoticeBlock>
+                </section>
+              ) : null;
+            })()}
+
             <section aria-label="本周各项目" className="mt-6">
               <h2 className="font-display text-xl font-bold">本周各项目</h2>
               {data.projects.length === 0 ? (
                 <div className="mt-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6">
-                  <p className="text-center text-sm text-[var(--dim)]">
-                    还没有任何项目。去「项目」添加第一个自有产品 / 项目，账本从那里开始。
-                  </p>
+                  <StateNoticeBlock notice={emptyProjectsNotice("week")} />
                   <ProvenanceNote id="weekProject" missingNow="还没有项目，本节没有可数的行" />
                 </div>
               ) : (
@@ -1593,9 +1893,14 @@ export function App() {
               )}
             </section>
 
-            {data.thisWeekEntries.length > 0 ? (
+            {(
               <section aria-label="本周产出明细" className="mt-6">
                 <h2 className="font-display text-xl font-bold">本周产出明细</h2>
+                {data.thisWeekEntries.length === 0 ? (
+                  <div className="mt-3">
+                    <StateNoticeBlock notice={emptyThisWeekNotice(data.totals.totalEntries)} />
+                  </div>
+                ) : null}
                 <div className="mt-3 space-y-3">
                   {data.thisWeekEntries.slice(0, 5).map((row) => (
                     <EntryCard key={row.id} row={row} today={data.today} />
@@ -1624,20 +1929,20 @@ export function App() {
                   }
                 />
               </section>
-            ) : null}
+            )}
 
             <section aria-label="积累曲线" className="mt-6">
               <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
                 <h2 className="font-display text-base font-bold">积累曲线（按周）：成果记录 × 阶段里程碑</h2>
                 <div className="mt-2">
-                  <AccumulationChart series={data.series} />
+                  <AccumulationChart series={data.series} totalEvents={data.totals.totalEvents} />
                 </div>
                 <ProvenanceNote
                   id="chart"
                   missingNow={
                     [
                       data.series.length === 0 && data.totals.totalEvents > 0
-                        ? "记录全在未来周，曲线为空（上面的空态文案不代表没有记录）"
+                        ? "记录全在未来周，曲线为空（上面已按部分数据说明，不代表没有记录）"
                         : null,
                       data.series.length === 0 && data.totals.totalEvents === 0 ? "还没有任何事件可画" : null,
                       data.series.filter((w) => w.newCount === 0).length > 0
@@ -1669,9 +1974,7 @@ export function App() {
             </div>
             {data.projects.length === 0 ? (
               <div className="mt-4">
-                <p className="text-center text-sm text-[var(--dim)]">
-                  还没有项目。点上面的「＋ 新增项目」添加第一个 — 名称、当前阶段、下一里程碑都从它开始。
-                </p>
+                <StateNoticeBlock notice={emptyProjectsNotice("projects")} />
                 <ProvenanceNote id="projectCard" missingNow="还没有项目，本页没有可数的行" />
               </div>
             ) : null}

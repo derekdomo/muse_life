@@ -138,6 +138,178 @@ function MutationStatus({
   );
 }
 
+/* ---------------- L2.4 六类读取状态 ----------------
+   The app has exactly one read path (getDashboard); every surface
+   below (tabs, totals, curve, 挑一条去用 + receipt, skill rows/card,
+   cohort fold/view, ledger, quick-add skill list, skill manager)
+   renders from that one response. Six states, each its own symbol +
+   Chinese label + specific copy, never color alone and never one
+   vague shared prompt: ⟳ 加载中 (names what is being read, shown
+   before any data so no fake empty flashes), ○ 确实没有 (the read
+   succeeded and there really is nothing; ⊘ 筛选无符合项 is the
+   separate filter/search outcome), ⛔ 无权限 (its own screen, no
+   data, no write entry points), ◑ 部分数据 (what exists still
+   shows; each gap and the conclusion it blocks is named, missing
+   is never 0), ⚠ 读取失败 (with vs without earlier data; earlier
+   data stays on screen, retry is read-only), and ◷ 读取时间 —
+   this app has no pre-existing freshness threshold, so only the
+   real read timestamp is shown and no stale/fresh verdict is
+   invented. Presentation only; locked by
+   validate-l2-state-designs.mjs. */
+
+// L2.4-PURE-START
+export type ReadStateKind =
+  | "loading" | "empty" | "noMatch" | "forbidden" | "partial" | "error" | "readAt";
+
+export const STATE_DESIGNS: Record<ReadStateKind, { symbol: string; label: string }> = {
+  loading: { symbol: "⟳", label: "加载中" },
+  empty: { symbol: "○", label: "确实没有" },
+  noMatch: { symbol: "⊘", label: "筛选无符合项" },
+  forbidden: { symbol: "⛔", label: "无权限" },
+  partial: { symbol: "◑", label: "部分数据" },
+  error: { symbol: "⚠", label: "加载失败" },
+  readAt: { symbol: "◷", label: "读取时间" },
+};
+
+// Which screen the single read is in. Loading wins before any data
+// (no fake empty); a refusal is its own screen; a failed read with
+// earlier data keeps that data ("data", plus the error banner).
+export function readPhase(q: {
+  isPending: boolean; isError: boolean; hasData: boolean; forbidden: boolean;
+}): "loading" | "forbidden" | "errorNoData" | "data" {
+  if (q.isPending && !q.hasData) return "loading";
+  if (q.forbidden) return "forbidden";
+  if (!q.hasData) return "errorNoData";
+  return "data";
+}
+
+export function loadingCopy(refetch: boolean): string {
+  return refetch
+    ? "正在重新读取学习账本、技能与转化统计；下面先保留上一次读到的数据。"
+    : "正在读取学习账本、技能与转化统计。读完之前不下「没有记录」的结论。";
+}
+
+export function readErrorCopy(hasOldData: boolean): string {
+  return hasOldData
+    ? "⚠ 加载失败。这次重新读取没成功；下面保留的是上一次成功读到的数据，没有被清掉，也不当作最新。重试只重新读取，不写入任何记录。"
+    : "⚠ 加载失败。学习账本、技能与转化统计这次没读到，手边也没有旧数据可显示；这不等于账本是空的。重试只重新读取，不写入任何记录。";
+}
+
+export function forbiddenCopy(): string {
+  return "这里记录的是所有者的个人学习账本与技能资产，当前访问身份无权查看，也不能写入或删除任何记录。这不是账本为空，也不是读取失败；受限数据不在本页显示。";
+}
+
+// True empties: the read succeeded and the named thing really is
+// absent. Filter/search misses are noMatch, never this.
+export const EMPTY_COPY: Record<string, string> = {
+  totals: "读取成功，账本里确实还没有任何学习输入；连续天数与条数是 0，总转化率无从计算（显示「—」，不是 0%）。",
+  curve: "读取成功，确实还没有记录可画。记下第一笔输入，积累曲线从这里开始。",
+  sparkline: "确实没有输入，暂无积累曲线",
+  skillCard: "读取成功，这个技能确实还没有输入记录；转化率与曲线无从计算，不是 0%。",
+  skillsOverview: "读取成功，确实还没有技能。去「技能管理」添加第一个在学的技能。",
+  skillManager: "读取成功，技能表确实是空的。用上面的表单添加第一个技能；账本记录不受影响。",
+  quickAddSkills: "读取成功，确实还没有技能可选；这条会先记为未关联技能。",
+  cohort: "读取成功，窗口内确实没有有效输入；批次转化率无法计算，不是 0% 或 100%。",
+  ledger: "读取成功，账本确实还是空的。用上面的「记一笔输入」记下今天的第一条学习输入。",
+  actionNoInputs: "读取成功，账本确实还是空的，所以没有可挑的输入。先去记一笔输入吧。",
+  actionAllConverted: "读取成功，确实没有待转化的输入了——记下的都已转化。",
+};
+
+export function ledgerListState(total: number, filtered: number): { kind: ReadStateKind; text: string } | null {
+  if (total === 0) return { kind: "empty", text: EMPTY_COPY.ledger ?? "" };
+  if (filtered === 0)
+    return { kind: "noMatch", text: `账本共 ${total} 条，但当前状态、技能与搜索条件下没有符合的记录；账本本身不是空的。放宽或清掉筛选即可看到。` };
+  return null;
+}
+
+export function actionEmptyState(q: {
+  totalInputs: number; totalPending: number; filterActive: boolean; hasConverted: boolean;
+}): { kind: ReadStateKind; text: string } {
+  // The recent-converted list is only promised when it exists.
+  const tail = q.hasConverted ? "下面是最近的已转化记录，可以回看当时的产出：" : "";
+  if (q.totalInputs === 0) return { kind: "empty", text: EMPTY_COPY.actionNoInputs ?? "" };
+  if (q.filterActive && q.totalPending > 0)
+    return { kind: "noMatch", text: `账本里还有 ${q.totalPending} 条待转化，但当前技能筛选下没有符合的；换「全部技能」即可看到。${tail}` };
+  return { kind: "empty", text: `${EMPTY_COPY.actionAllConverted ?? ""}${tail}` };
+}
+
+// Partial data: one line per gap, naming what is missing and which
+// conclusion cannot be drawn. Missing durations are never counted
+// as 0 minutes; uncomputable rates are never 0%.
+export function totalsPartialGaps(q: {
+  totalInputs: number; unknownMinutes: number; zeroMinutes: number;
+  unlinked: number; futureRows: number; bareConverted: number; emptySkills: number;
+}): string[] {
+  if (q.totalInputs === 0) return [];
+  const gaps: string[] = [];
+  if (q.unknownMinutes > 0) gaps.push(`${q.unknownMinutes} 条时长未知，未计入已知时长（不当 0 分钟）——总投入时长无法判断，只能报已知合计`);
+  if (q.zeroMinutes > 0) gaps.push(`${q.zeroMinutes} 条时长 0 分钟（来源不明）——这几条实际花了多久无法判断`);
+  if (q.unlinked > 0) gaps.push(`${q.unlinked} 条未关联技能——它们不进任何技能行，各技能的条数与转化率可能偏低`);
+  if (q.futureRows > 0) gaps.push(`${q.futureRows} 条输入日期在今天之后——总账含、曲线与批次窗口不含，两处条数对不上时以窗口口径为准`);
+  if (q.bareConverted > 0) gaps.push(`${q.bareConverted} 条已转化但没有产出类型——产出构成无法判断`);
+  if (q.emptySkills > 0) gaps.push(`${q.emptySkills} 个技能还没有输入记录——这些技能的转化率无法计算，不是 0%`);
+  return gaps;
+}
+
+export function skillPartialGaps(q: {
+  inputCount: number; unknownMinutes: number; days30Eligible: number;
+}): string[] {
+  if (q.inputCount === 0) return [];
+  const gaps: string[] = [];
+  if (q.unknownMinutes > 0) gaps.push(`${q.unknownMinutes} 条时长未知，未计入已知时长（不当 0 分钟）——这个技能的总投入无法判断`);
+  if (q.days30Eligible === 0) gaps.push("近 30 天窗口内没有输入——批次转化率无法计算，不是 0%");
+  return gaps;
+}
+
+export function cohortPartialGaps(q: {
+  totalInputs: number; eligibleAll: number; emptySkills: number; futureRows: number;
+}): string[] {
+  if (q.totalInputs === 0 || q.eligibleAll === 0) return [];
+  const gaps: string[] = [];
+  if (q.emptySkills > 0) gaps.push(`${q.emptySkills} 个技能在全部时间窗口内没有有效输入——它们的转化率无法计算，不是 0%`);
+  if (q.futureRows > 0) gaps.push(`${q.futureRows} 条输入日期在今天之后、被批次窗口排除——批次条数小于总账，不是丢数据`);
+  return gaps;
+}
+
+// The real instant the shown response was read (America/Los_Angeles),
+// or null when nothing has been read yet. No threshold exists in
+// this app, so no fresh/stale verdict is derived from it.
+export function formatReadAt(ms: number): string | null {
+  if (!ms) return null;
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "America/Los_Angeles",
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(new Date(ms));
+}
+
+export function readAtCopy(ms: number): string | null {
+  const at = formatReadAt(ms);
+  return at ? `本页数据读取于 ${at}（洛杉矶时间）。本页没有新鲜度阈值，不据此下过期或最新的结论。` : null;
+}
+// L2.4-PURE-END
+
+function StateNote({ kind, text, className }: { kind: ReadStateKind; text: string; className?: string }) {
+  const d = STATE_DESIGNS[kind];
+  return (
+    <p role="status" data-state={kind} className={`text-sm leading-relaxed text-[var(--dim)] ${className ?? ""}`}>
+      <span className="font-semibold text-[var(--text)]">{d.symbol} {d.label}：</span>{text}
+    </p>
+  );
+}
+
+function PartialNote({ gaps }: { gaps: string[] }) {
+  if (gaps.length === 0) return null;
+  const d = STATE_DESIGNS.partial;
+  return (
+    <div data-state="partial" className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5">
+      <p className="text-sm font-semibold">{d.symbol} {d.label}：已有的照常显示，缺的逐项如下</p>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-relaxed text-[var(--dim)]">
+        {gaps.map((g) => <li key={g}>{g}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 /* ---------------- L2.1 来源、公式与缺失项 ----------------
    Every conclusion / summary / chart / status surface carries one of
    these specs in an adjacent expandable note. The copy restates the
@@ -263,9 +435,7 @@ function CompoundChart({ series }: { series: SeriesPoint[] }) {
   const padB = 24;
   if (series.length === 0) {
     return (
-      <p className="py-8 text-center text-sm text-[var(--dim)]">
-        还没有记录。记下第一笔输入，积累曲线从这里开始。
-      </p>
+      <StateNote kind="empty" text={EMPTY_COPY.curve ?? ""} className="py-8 text-center" />
     );
   }
   const maxY = Math.max(1, ...series.map((p) => Math.max(p.inputs, p.converted)));
@@ -333,7 +503,7 @@ function Sparkline({ series }: { series: SeriesPoint[] }) {
   const H = 40;
   const pad = 3;
   if (series.length === 0) {
-    return <p className="text-xs text-[var(--faint)]">暂无积累曲线</p>;
+    return <p data-state="empty" className="text-xs text-[var(--faint)]">{STATE_DESIGNS.empty.symbol} {EMPTY_COPY.sparkline}</p>;
   }
   const maxY = Math.max(1, ...series.map((p) => Math.max(p.inputs, p.converted)));
   const n = series.length;
@@ -401,6 +571,11 @@ function SkillCard({ skill }: { skill: SkillStat }) {
         </p>
         <Sparkline series={skill.series} />
       </div>
+      {skill.inputCount === 0 ? (
+        <StateNote kind="empty" text={EMPTY_COPY.skillCard ?? ""} className="mt-3" />
+      ) : (
+        <PartialNote gaps={skillPartialGaps({ inputCount: skill.inputCount, unknownMinutes: skill.unknownMinutesCount, days30Eligible: skill.cohorts.days30.eligibleInputs })} />
+      )}
       <ProvenanceNote
         id="skillCard"
         missingNow={joinMissing([
@@ -511,6 +686,7 @@ function QuickAdd({ data }: { data: Dashboard }) {
           <input {...FIELDS.recordLearningInput.minutes} id="qa-minutes" aria-label="时长（分钟）" type="number" inputMode="numeric" className={inputCls} placeholder="留空 = 未知" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
         </div>
       </div>
+      {data.skills.length === 0 ? <StateNote kind="empty" text={EMPTY_COPY.quickAddSkills ?? ""} className="mt-3" /> : null}
       <MutationStatus
         notice={notice}
         onRetry={failedVars ? () => add.mutate(failedVars) : undefined}
@@ -859,9 +1035,15 @@ function ActionCard({ data }: { data: Dashboard }) {
         </div>
       ) : (
         <div className="mt-4 border-t border-[var(--border)] pt-3">
-          <p className="text-sm text-[var(--dim)]">
-            这个范围里没有待转化的输入了。下面是最近的已转化记录，可以回看当时的产出：
-          </p>
+          {(() => {
+            const st = actionEmptyState({
+              totalInputs: data.inputs.length,
+              totalPending: data.inputs.filter((r) => !r.converted).length,
+              filterActive: skillSel !== "all",
+              hasConverted: recentConverted.length > 0,
+            });
+            return <StateNote kind={st.kind} text={st.text} />;
+          })()}
           {recentConverted.length > 0 ? (
             <ul className="mt-3 space-y-2">
               {recentConverted.map((r) => (
@@ -876,7 +1058,7 @@ function ActionCard({ data }: { data: Dashboard }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-sm text-[var(--dim)]">还没有任何已转化记录。先去记一笔输入吧。</p>
+            data.inputs.length > 0 ? <p className="mt-3 text-sm text-[var(--dim)]">○ 确实没有：读取成功，还没有任何已转化记录。</p> : null
           )}
         </div>
       )}
@@ -1016,6 +1198,11 @@ function CohortFold({ data }: { data: Dashboard }) {
             ▾ 收起批次转化率
           </button>
         </div>
+      )}
+      {all.eligibleInputs === 0 ? (
+        <StateNote kind="empty" text={EMPTY_COPY.cohort ?? ""} className="mt-3" />
+      ) : (
+        <PartialNote gaps={cohortPartialGaps({ totalInputs: data.inputs.length, eligibleAll: all.eligibleInputs, emptySkills, futureRows })} />
       )}
       <ProvenanceNote
         id="cohort"
@@ -1408,12 +1595,13 @@ function Ledger({ data }: { data: Dashboard }) {
         />
       </div>
 
-      {data.inputs.length === 0 ? (
-        <p className="mt-6 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--dim)]">
-          账本还是空的。用上面的「记一笔输入」记下今天的第一条学习输入。
-        </p>
-      ) : filtered.length === 0 ? (
-        <p className="mt-6 text-center text-sm text-[var(--dim)]">没有符合筛选条件的记录。</p>
+      {ledgerListState(data.inputs.length, filtered.length) ? (
+        <div className="mt-6 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6">
+          <StateNote
+            kind={ledgerListState(data.inputs.length, filtered.length)?.kind ?? "empty"}
+            text={ledgerListState(data.inputs.length, filtered.length)?.text ?? ""}
+          />
+        </div>
       ) : (
         groups.map((g) => (
           <div key={g.date} className="mt-5">
@@ -1582,6 +1770,7 @@ function SkillManager({ data }: { data: Dashboard }) {
           />
         </div>
       ) : null}
+      {data.skills.length === 0 ? <StateNote kind="empty" text={EMPTY_COPY.skillManager ?? ""} className="mt-4" /> : null}
       <div className="mt-4 space-y-3">
         {data.skills.map((skill) => (
           <section key={skill.id} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -1684,17 +1873,24 @@ export function App() {
 
   const loggedToday = data ? data.inputs.some((r) => r.date === data.today) : false;
 
+  const phase = readPhase({
+    isPending: dashboard.isPending,
+    isError: dashboard.isError,
+    hasData: data != null,
+    forbidden: data?.forbidden === true,
+  });
+
   // Owner-only data: a refused dashboard renders no learning data and
   // no write entry points at all — just the permission notice.
-  if (data?.forbidden) {
+  if (phase === "forbidden") {
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         <main className="mx-auto w-full max-w-3xl px-4 pb-10">
           <div className="py-16 text-center">
-            <h1 className="font-display text-xl font-bold">学习数据仅所有者可查看</h1>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
-              这里记录的是所有者的个人学习账本与技能资产，当前访问身份无权查看，也不能写入或删除任何记录。
+            <h1 className="font-display text-xl font-bold">{STATE_DESIGNS.forbidden.symbol} {STATE_DESIGNS.forbidden.label}：学习数据仅所有者可查看</h1>
+            <p data-state="forbidden" className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
+              {forbiddenCopy()}
             </p>
           </div>
         </main>
@@ -1725,18 +1921,43 @@ export function App() {
           </div>
         </nav>
 
-        {dashboard.isPending ? (
-          <p className="py-16 text-center text-sm text-[var(--dim)]">加载中…</p>
-        ) : dashboard.isError || !data ? (
-          <div className="py-16 text-center">
-            <p className="text-sm text-[var(--dim)]">⚠ 加载失败。</p>
-            <button
-              type="button"
-              onClick={() => void dashboard.refetch()}
-              className="mt-3 rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
-            >
-              重试
-            </button>
+        {phase === "data" && data ? (
+          <div className="mt-2 space-y-2">
+            {dashboard.isError ? (
+              <div className="rounded-[var(--radius)] border border-[var(--accent-2)] bg-[var(--surface)] p-4">
+                <p data-state="error" role="status" className="text-sm leading-relaxed">{readErrorCopy(true)}</p>
+                <button
+                  type="button"
+                  onClick={() => void dashboard.refetch()}
+                  className="mt-3 min-h-[44px] rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
+                >
+                  ↻ 只读重试（重新读取）
+                </button>
+              </div>
+            ) : dashboard.isFetching ? (
+              <StateNote kind="loading" text={loadingCopy(true)} />
+            ) : null}
+            {readAtCopy(dashboard.dataUpdatedAt) ? (
+              <StateNote kind="readAt" text={readAtCopy(dashboard.dataUpdatedAt) ?? ""} />
+            ) : null}
+          </div>
+        ) : null}
+        {phase === "loading" ? (
+          <div className="py-16">
+            <StateNote kind="loading" text={loadingCopy(false)} className="text-center" />
+          </div>
+        ) : phase === "errorNoData" || !data ? (
+          <div className="py-16">
+            <p data-state="error" role="status" className="mx-auto max-w-sm text-sm leading-relaxed text-[var(--dim)]">{readErrorCopy(false)}</p>
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => void dashboard.refetch()}
+                className="mt-4 min-h-[44px] rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium"
+              >
+                ↻ 只读重试（重新读取）
+              </button>
+            </div>
           </div>
         ) : tab === "overview" ? (
           <div>
@@ -1772,6 +1993,19 @@ export function App() {
                   时长口径：已知合计 {formatMinutes(data.totals.totalMinutes)} · 另有 {data.totals.unknownMinutesCount} 条时长未知（未计入合计）
                 </p>
               ) : null}
+              {data.totals.totalInputs === 0 ? (
+                <StateNote kind="empty" text={EMPTY_COPY.totals ?? ""} className="mt-3" />
+              ) : (
+                <PartialNote gaps={totalsPartialGaps({
+                  totalInputs: data.totals.totalInputs,
+                  unknownMinutes: data.totals.unknownMinutesCount,
+                  zeroMinutes: data.inputs.filter((r) => r.minutes === 0).length,
+                  unlinked: data.inputs.filter((r) => r.skillId == null).length,
+                  futureRows: data.inputs.filter((r) => r.date > data.today).length,
+                  bareConverted: data.inputs.filter((r) => r.converted && r.outputType == null).length,
+                  emptySkills: data.skills.filter((sk) => sk.inputCount === 0).length,
+                })} />
+              )}
               <ProvenanceNote
                 id="totals"
                 missingNow={joinMissing([
@@ -1843,7 +2077,7 @@ export function App() {
                 ))}
               </div>
               {data.skills.length === 0 ? (
-                <p className="mt-3 text-sm text-[var(--dim)]">还没有技能。去「技能管理」添加第一个在学的技能。</p>
+                <StateNote kind="empty" text={EMPTY_COPY.skillsOverview ?? ""} className="mt-3" />
               ) : null}
             </section>
 

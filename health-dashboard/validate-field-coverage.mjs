@@ -235,7 +235,7 @@ check('server: save and read both normalize coverage; readiness labels per field
     && hero.coverageLine.includes('睡眠来源不可用') && !hero.coverageLine.includes('HRV'), String(hero.coverageLine));
   check('client source chip: all complete/missing -> no chip; legacy incomplete -> unconfirmed chip',
     C.heroSourceStatus(F.normalizeCoverageSnapshot(snap(coverage({ hrv: 'missing' }))), null, null).coverageLine === null
-    && C.heroSourceStatus(snap(null, true), null, null).coverageLine === '○ 覆盖不完整（逐字段未确认）');
+    && C.heroSourceStatus(snap(null, true), null, null).coverageLine === '◑ 部分数据：覆盖不完整（逐字段未确认）；缺失不按 0 计'); // L2.4 partial design, same verdict
 }
 
 // ------------------------------------------------------------ mutation sensitivity (executed)

@@ -80,3 +80,11 @@ summary:focus-visible,
 [role="group"] > button:focus-visible {
   outline-offset: -3px;
 }
+
+/* L2.4: every control is at least 44px tall (tabs, segmented
+   buttons, row actions, inputs, selects, read-only retries). */
+button,
+input,
+select {
+  min-height: 44px;
+}

@@ -477,7 +477,7 @@ check('scope: history range landing exposes 返回本次重点 / 查看全部历
 check('scope: full history is gated behind the show-all toggle while a range is active',
   clientSrc.includes('const fullHistoryVisible = !focusRange || showAllHistory;'));
 check('scope: strength rows in the range expand per workout id with exercise detail, missing detail stated honestly',
-  clientSrc.includes('key={`focus-${workout.id}`}') && clientSrc.includes('该条未收录动作明细。'));
+  clientSrc.includes('key={`focus-${workout.id}`}') && clientSrc.includes('partialStateLine(["动作明细（该条未收录动作明细）"]')); // L2.4 partial design
 check('scope: natural-week totals come only from coverage-complete weeklyTrend buckets, absence stated plainly',
   clientSrc.includes('focusWeeks') && clientSrc.includes('本页未取得全量周汇总'));
 

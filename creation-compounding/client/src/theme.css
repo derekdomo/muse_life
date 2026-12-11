@@ -123,3 +123,11 @@ button:disabled {
 .provenance-note li {
   overflow-wrap: anywhere;
 }
+
+/* L2.4: every control keeps a 44px touch floor — state retries and
+   filter clears included, not just the provenance summaries. */
+button,
+select,
+input {
+  min-height: 44px;
+}

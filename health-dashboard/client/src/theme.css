@@ -929,3 +929,14 @@ details[open] > :is(.acwr-method-summary, .sleep-debt-method-summary, .month-rev
 .mutation-status { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: var(--text); }
 .mutation-status.mutation-error { color: var(--text); }
 .mutation-retry-btn { min-height: 44px; padding: 6px 14px; margin-left: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+
+/* L2.4 surface states: each state has its own symbol + Chinese label
+   in the text itself; these rules only give the line a readable size
+   and keep the read-only retry a 44px touch target. Colour is
+   inherited from the panel (light or dark) and never carries the
+   meaning alone — the owner is colour-vision deficient. */
+.state-notice { margin: 14px 0 0; font-size: 13px; font-weight: 650; line-height: 1.65; color: inherit; overflow-wrap: anywhere; }
+.state-notice.state-error, .state-notice.state-stale { font-weight: 750; }
+.state-retry-btn { min-height: 44px; min-width: 44px; padding: 6px 16px; margin-left: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.empty-state .state-notice { max-width: 420px; }
+.empty-state .sync-button, .source-notice .sync-button { min-height: 44px; padding: 10px 6px; }
