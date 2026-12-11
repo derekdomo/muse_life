@@ -1,0 +1,55 @@
+{
+  "item": "L0.4",
+  "scope": "health first-launch honest empty state (source-shape gate)",
+  "runLabel": "2026-12-11 15:55 PST (America/Los_Angeles)",
+  "baselineHead": "9e7caa1623cfd73a6c95cbe598d4e714f02dc014",
+  "file": "health-dashboard/client/src/App.tsx",
+  "checks": [
+    {
+      "id": "loading_never_empty",
+      "ok": true,
+      "detail": "pending or no read yet adjudicates to loading, after forbidden"
+    },
+    {
+      "id": "empty_requires_successful_read",
+      "ok": true,
+      "detail": "the empty line itself states the read succeeded"
+    },
+    {
+      "id": "branch_order",
+      "ok": true,
+      "detail": "loading, error, forbidden, snapshot, and strength-only all precede the empty branch"
+    },
+    {
+      "id": "first_launch_empty_copy",
+      "ok": true,
+      "detail": "empty branch names the never-synced state and what sync will show"
+    },
+    {
+      "id": "sync_action_wired",
+      "ok": true,
+      "detail": "the empty branch button starts the health refresh and disables while syncing"
+    },
+    {
+      "id": "corrupt_not_empty",
+      "ok": true,
+      "detail": "corrupt health and strength snapshots are errors, not absence"
+    },
+    {
+      "id": "forbidden_not_empty",
+      "ok": true,
+      "detail": "forbidden keeps its own heading and wording"
+    },
+    {
+      "id": "error_not_empty",
+      "ok": true,
+      "detail": "a failed first read is an error with a read-only retry"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Source-shape gate over the repository copy; not a rendered page or owner runtime evidence.",
+    "Does not inspect stored data, trigger a sync, or verify the live artifact copy.",
+    "Exact-copy assertions will need updating with any deliberate wording change."
+  ]
+}

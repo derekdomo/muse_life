@@ -10336,3 +10336,13 @@
 - 局限：仓库副本源码形状门禁，不是 PM 验收、不是 owner 运行证据；不检存储数据、散文语义、图片像素或 git 历史；写入若藏进改名 helper 须扩 token 清单。12:55 发现的 5 处非验证器本地绝对路径与两份仓库旧迁移副本处置仍需用户确认，本轮未改。`L0.4` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
 - 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
 - 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 15:55 PST plans-sync（muse_life）：L0.4 健康首次启动诚实空态门禁
+
+- 任务与队列：基线 `9e7caa1623cfd73a6c95cbe598d4e714f02dc014`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 9e7caa1623cfd73a6c95cbe598d4e714f02dc014..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审。开放 28 个编号条目逐项复核：`F-DASH-P0-3/4/5` 所有权在协调员、`F0.5` 本体与 L1.x 财务逐源台账归原 Muse/主聊天 job、多项只剩 owner/平台运行证据、LIFE-DESIGN/CWEB-LEVEL/W6.2-PM-IMG 等需用户或 PM 输入、`H-FRESH-001` 待真实样本自然积累；本轮按 P0 数据安全优先，把 `L0.4` 明文要求「首次启动显示诚实空态并引导同步」钉成可复跑门禁。muse_incubator 未碰。用户可见增量 0 组（安全证据）；开放条目无统一 actualStartedAt/入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增只读门禁、合成自测与证据并登记，未改生产代码、UI、公式、口径、权限、schema、迁移、同步/刷新/ingest 路径、定时器或存储数据，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除、脱敏或剥离任何既有文件。门禁检查健康客户端八件事：pending/未读判 loading 且不闪空态；空态文案自明读取成功；loading/读取失败/无权限/有快照/仅训练分支均在空态之前；空态明示尚未同步及同步后显示什么；同步按钮接线健康刷新且同步中禁用；健康/训练快照损坏、无权限、读取失败各有独立标题与措辞、不冒充没有数据。
+- 涉及文件：`scripts/audit-l04-first-launch.mjs`（新）、`scripts/validate-l04-first-launch.mjs`（新）、`regression-evidence/2026-12-11-1555-l04-first-launch.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-l04-first-launch.mjs` 12 passed/0 failed（干净合成、检查数，及删 loading 门禁、空态去「读取成功」、空态分支提前、删未同步文案、同步按钮脱线、按钮不禁用、损坏并入缺失、删无权限标题、删读取失败标题、缺 App 反例）。`node scripts/audit-l04-first-launch.mjs --run-label "2026-12-11 15:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-11-1555-l04-first-launch.json` 于基线 `9e7caa1623cfd73a6c95cbe598d4e714f02dc014` 实跑：8/8 检查通过、0 failures。提交身份经 git config 核对与任务书指定一致。
+- 局限：仓库副本源码形状门禁，不是渲染页面、PM 验收或 owner 运行证据；未触发同步、未核线上 artifact 副本、不检存储数据；精确文案断言须随有意改文案同步更新。12:55 发现的 5 处非验证器本地绝对路径与两份仓库旧迁移副本处置仍需用户确认，本轮未改。`L0.4` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
