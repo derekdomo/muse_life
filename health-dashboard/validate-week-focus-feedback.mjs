@@ -653,7 +653,7 @@ check('scope: natural-week totals come only from coverage-complete weeklyTrend b
 // ------------------------------------------------------------ source checks
 check('client: panel renders the two feedback buttons only when canJudge',
   clientSrc.includes('review.canJudge ? (') && clientSrc.includes('week-review-feedback-btn'));
-check('client: unmarked state reads 尚未反馈', clientSrc.includes('"尚未反馈"'));
+check('client: unmarked state reads 尚未反馈', clientSrc.includes('"○ 尚未反馈"'));
 check('client: unsaved state reads 未保存 with a retry control',
   clientSrc.includes('未保存：这次反馈还没有记下来。') && clientSrc.includes('重试保存'));
 check('client: read failure is labelled 读取失败 (known value and unknown state wordings)',

@@ -54,6 +54,81 @@ type StatusPeriodView = StatusModeData["periods"][number];
 type StatusMarkMap = Map<string, { mode: StatusPeriodView["mode"]; symbol: string }>;
 
 
+// --- L2.3: saving / saved / error for every client mutation ---
+// Presentation only: nothing below changes a formula, a stored
+// value, a permission, or the durable refresh state machine. Every
+// write the client starts shows three worded states — ◐ in flight,
+// ✓ confirmed by the server, ⚠ failed with the reason — never
+// colour alone. A business rejection (ok !== true, forbidden,
+// accepted === false, a requested refresh source already in error)
+// is an error here, never a success. The outcome lives in component
+// state beside the control that started the write, so the refetch a
+// success triggers cannot clear the confirmation before it is seen;
+// a failure keeps the user's input/selection exactly as typed and
+// carries a retry closure that resubmits the failed variables
+// verbatim. Error wording is fixed Chinese or the server's own
+// already-sanitised message — never a transport error object.
+// Local-only state (tabs, folds, filters) never uses this: it is
+// not saved and must not claim to be.
+export type MutationPhase = "saving" | "saved" | "error";
+export type MutationOutcome = { phase: "saved" | "error"; text: string; retry: (() => void) | null; retryLabel?: string };
+
+export function mutationStatusSymbol(phase: MutationPhase): string {
+  return phase === "saving" ? "◐" : phase === "saved" ? "✓" : "⚠";
+}
+
+export function mutationStatusLine(phase: MutationPhase, text: string): string {
+  return `${mutationStatusSymbol(phase)} ${text}`;
+}
+
+// One adjudication for the { ok, message? } mutation family: only
+// ok === true is saved; every other resolved value is an error that
+// keeps its retry.
+export function okMutationOutcome(result: { ok: boolean; message?: string }, savedText: string, errorText: string, retry: () => void): MutationOutcome {
+  if (result.ok) return { phase: "saved", text: savedText, retry: null };
+  return { phase: "error", text: result.message ? `${errorText}：${result.message}` : errorText, retry };
+}
+
+export function failedMutationOutcome(text: string, retry: () => void, retryLabel?: string): MutationOutcome {
+  return { phase: "error", text, retry, retryLabel };
+}
+
+// A refresh START request, adjudicated without touching the durable
+// per-source state machine (which stays the authority for running /
+// final success / final error): forbidden, a refused request
+// (accepted === false), or any requested source already in error
+// is a failure with a retry — refreshHealthData reports
+// accepted = health || strength, so one failed source must not hide
+// behind the other source's acceptance. Otherwise the request was
+// accepted (started or reused); the durable lines keep showing the
+// sync itself.
+export function refreshStartOutcome(
+  result: { forbidden: boolean; accepted: boolean; message: string; refresh: { health: { status: string }; strength: { status: string } } },
+  sources: ReadonlyArray<"health" | "strength">,
+  retry: () => void,
+): MutationOutcome {
+  const sourceFailed = sources.some((source) => result.refresh[source].status === "error");
+  if (result.forbidden || !result.accepted || sourceFailed) {
+    return { phase: "error", text: `同步没有启动成功：${result.message}。页面保留上次成功数据。`, retry, retryLabel: "重试同步" };
+  }
+  return { phase: "saved", text: `同步请求已接受：${result.message}`, retry: null };
+}
+
+function MutationStatus({ pending, pendingText, outcome, retryLabel = "重试" }: {
+  pending: boolean; pendingText: string; outcome: MutationOutcome | null; retryLabel?: string;
+}) {
+  if (pending) return <p className="mutation-status" role="status">{mutationStatusLine("saving", pendingText)}</p>;
+  if (!outcome) return null;
+  return (
+    <p className={`mutation-status mutation-${outcome.phase}`} role={outcome.phase === "error" ? "alert" : "status"}>
+      {mutationStatusLine(outcome.phase, outcome.text)}
+      {outcome.phase === "error" && outcome.retry ? (
+        <> <button type="button" className="mutation-retry-btn" aria-label={outcome.retryLabel ?? retryLabel} onClick={outcome.retry}>{outcome.retryLabel ?? retryLabel}</button></>
+      ) : null}
+    </p>
+  );
+}
+
 // --- L2.1: provenance beside every conclusion / derived value ---
 // Presentation only: nothing below computes a health verdict, changes
 // a formula, or reads/writes data. Each spec restates the source,
@@ -1423,7 +1498,7 @@ function StrengthPanel({ strength, onSync, syncing }: { strength: Snapshot["stre
       </div>
       <div className="strength-sync-row">
         <span>{strength.updatedAt ? `训练数据更新于 ${updatedLabel(strength.updatedAt)}` : "训练数据尚未同步"}</span>
-        <button className="sync-button" type="button" aria-label="同步训练记录" onClick={onSync} disabled={syncing}>{syncing ? "同步中…" : "同步训练"}</button>
+        <button className="sync-button" type="button" aria-label="同步训练记录" onClick={onSync} disabled={syncing}>{syncing ? "◐ 同步中…" : "同步训练"}</button>
       </div>
       {latest ? (
         <>
@@ -3705,7 +3780,7 @@ function WhoopHero({ snapshot, readiness, statusMode, dataStatus, onSyncHealth, 
             <span role="status">{dataStatus ? persistentRefreshLine(dataStatus.strength) : source.strengthLine}</span>
           </p>
         </div>
-        <button className="whoop-source-action" type="button" aria-label={source.action.label} onClick={handleSourceAction} disabled={actionSyncing}>{actionSyncing ? "同步中…" : source.action.label}</button>
+        <button className="whoop-source-action" type="button" aria-label={source.action.label} onClick={handleSourceAction} disabled={actionSyncing}>{actionSyncing ? "◐ 同步中…" : source.action.label}</button>
       </div>
       <ProvenanceNote id="heroSource" missingNow={[dataStatus ? null : "两源持久刷新状态", snapshot.fieldCoverage ? null : "逐字段覆盖（旧快照无此字段）", dataStatus && !dataStatus.health.refresh.lastSuccessAt ? "健康最后成功同步未记录" : null, dataStatus && !dataStatus.strength.refresh.lastSuccessAt ? "训练最后成功同步未记录" : null].filter(Boolean).join("；") || "无已知的（上游采集时刻本就不记录）"} />
       <div className="whoop-scores">
@@ -4954,22 +5029,22 @@ function WeekReviewPanel({ snapshot, focusFeedback, focusReadFailed, onViewTrain
     saveFeedback.mutate({ key: cardKey, choice, operationId, expectedRevision });
   };
   const feedbackStatusText = feedbackState.status === "saving"
-    ? "保存中…"
+    ? "◐ 保存中…"
     : feedbackState.status === "conflict"
       ? feedbackState.conflictFeedback
-        ? `另一处已保存了『${feedbackState.conflictFeedback}』，你这次的『${feedbackState.selection ?? ""}』未覆盖它，这次的选择还没有记下来。`
-        : "保存冲突：服务端已有更新的反馈，你这次的选择还没有记下来。"
+        ? `⚠ 另一处已保存了『${feedbackState.conflictFeedback}』，你这次的『${feedbackState.selection ?? ""}』未覆盖它，这次的选择还没有记下来。`
+        : "⚠ 保存冲突：服务端已有更新的反馈，你这次的选择还没有记下来。"
       : feedbackState.status === "unconfirmed"
-        ? `服务端现存值已读回（『${feedbackState.confirmed ?? ""}』），本次提交未确认：这条现存值不是这次提交写下的。可以重试保存，把你的『${feedbackState.selection ?? ""}』记下来。`
+        ? `⚠ 服务端现存值已读回（『${feedbackState.confirmed ?? ""}』），本次提交未确认：这条现存值不是这次提交写下的。可以重试保存，把你的『${feedbackState.selection ?? ""}』记下来。`
         : feedbackState.status === "error"
-        ? "未保存：这次反馈还没有记下来。"
+        ? "⚠ 未保存：这次反馈还没有记下来。"
         : feedbackState.readFailed
           ? feedbackState.confirmed
-            ? `读取失败：暂时读不到最新状态，上次保存的反馈是「${feedbackState.confirmed}」。`
-            : "读取失败：反馈状态未知，暂时读不到已保存的反馈。"
+            ? `⚠ 读取失败：暂时读不到最新状态，上次保存的反馈是「${feedbackState.confirmed}」。`
+            : "⚠ 读取失败：反馈状态未知，暂时读不到已保存的反馈。"
           : feedbackState.selection
-            ? `已反馈：${feedbackState.selection}`
-            : "尚未反馈";
+            ? `✓ 已反馈：${feedbackState.selection}`
+            : "○ 尚未反馈";
   // Item 4 training entry: stored training evidence inside THIS review
   // window — strength sessions (训练记录） or HealthKit sessions, each
   // from its own stored list, never merged. The button exists only
@@ -5212,9 +5287,19 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
   const toggleTag = (tag: BehaviorTag) => {
     setTags((prev) => (prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]));
   };
+  // L2.3: the check-in outcome is held beside the form — a resolved
+  // ok !== true (e.g. forbidden) is a failure, not "已保存"; a
+  // failure leaves the slider and tags exactly as chosen and the
+  // retry resubmits the failed variables verbatim; the ✓ survives
+  // the dashboard refetch the success triggers.
+  const [checkinOutcome, setCheckinOutcome] = useState<MutationOutcome | null>(null);
   const saveFeeling = useMutation({
-    mutationFn: () => api.saveMorningCheckin({ date: readiness.date, feeling, tags }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+    mutationFn: (vars: { date: string; feeling: number; tags: BehaviorTag[] }) => api.saveMorningCheckin(vars),
+    onSuccess: (result, vars) => {
+      setCheckinOutcome(okMutationOutcome(result, "已保存晨检", "未保存：仅所有者可保存晨检", () => saveFeeling.mutate(vars)));
+      if (result.ok) void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (_error, vars) => setCheckinOutcome(failedMutationOutcome("未保存：晨检没有送达，已选的感觉和标签还在。", () => saveFeeling.mutate(vars), "重试保存晨检")),
   });
   // H4.4: inside a status period the panel shows ONLY the status
   // note — no ring, no grade, no radar, no components, no check-in
@@ -5265,7 +5350,7 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
         <ReadinessRadar radar={readiness.radar} />
       </div>
 
-      <form className="morning-checkin" onSubmit={(event) => { event.preventDefault(); saveFeeling.mutate(); }}>
+      <form className="morning-checkin" onSubmit={(event) => { event.preventDefault(); saveFeeling.mutate({ date: readiness.date, feeling, tags }); }}>
         <div><label htmlFor="morning-feeling">今天感觉</label><output htmlFor="morning-feeling">{feeling}/10</output></div>
         <input {...FIELDS.saveMorningCheckin.feeling} id="morning-feeling" aria-label="今天感觉 1 到 10" type="range" value={feeling} onChange={(event) => setFeeling(Number(event.target.value))} />
         <fieldset className="behavior-tags">
@@ -5289,8 +5374,8 @@ function ReadinessPanel({ readiness, behaviorImpact, statusMode, compact = false
           </div>
           <p className="behavior-tags-note">记录当天的饮酒、晚睡等行为；「行为—恢复影响」会对照次日 HRV 与准备度，仅看相关性。</p>
         </fieldset>
-        <button type="submit" disabled={saveFeeling.isPending}>{saveFeeling.isPending ? "保存中…" : readiness.morningFeeling === null ? "保存晨检" : "更新晨检"}</button>
-        {saveFeeling.isSuccess ? <p>已保存</p> : null}
+        <button type="submit" disabled={saveFeeling.isPending}>{saveFeeling.isPending ? "◐ 保存中…" : readiness.morningFeeling === null ? "保存晨检" : "更新晨检"}</button>
+        <MutationStatus pending={saveFeeling.isPending} pendingText="正在保存晨检…" outcome={checkinOutcome} retryLabel="重试保存晨检" />
       </form>
 
       {readiness.adjustments.length ? <div className="readiness-adjustments" aria-label="保守修正规则">{readiness.adjustments.map((item) => <p key={item}>{item}</p>)}</div> : null}
@@ -5345,12 +5430,23 @@ function freshnessSymbol(freshness: DataStatus["health"]["freshness"]): string {
 function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; displayUnit: string; marks?: StatusMarkMap }) {
   const queryClient = useQueryClient();
   const [diag, setDiag] = useState<{ verdict: string; checks: Array<{ key: string; label: string; ok: boolean; detail: string }> } | null>(null);
+  // L2.3: 一键体检 writes a diagnosed ledger row server-side, so it
+  // is a mutation here: forbidden is a failure (never painted as a
+  // verdict), a transport failure keeps the previous verdict on
+  // screen and offers the same request again.
+  const [diagnoseOutcome, setDiagnoseOutcome] = useState<MutationOutcome | null>(null);
   const diagnose = useMutation({
     mutationFn: () => api.getSyncDiagnostics({}),
     onSuccess: (result) => {
+      if (result.forbidden) {
+        setDiagnoseOutcome(failedMutationOutcome("体检没有运行：仅所有者可查看数据状态。", () => diagnose.mutate(), "重试体检"));
+        return;
+      }
       setDiag({ verdict: result.verdict, checks: result.checks });
+      setDiagnoseOutcome({ phase: "saved", text: "体检完成，结果见下", retry: null });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
+    onError: () => setDiagnoseOutcome(failedMutationOutcome("体检请求没有送达，页面保留上次结果。", () => diagnose.mutate(), "重试体检")),
   });
   if (!dataStatus) return null;
   const rows = [dataStatus.health, dataStatus.strength];
@@ -5385,7 +5481,8 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
       </div>
       <ProvenanceNote id="dataStatus" missingNow={rows.flatMap((row) => [row.updatedAt ? null : `${row.label}快照`, row.refresh.lastSuccessAt ? null : `${row.label}最后成功同步未记录`, row.refresh.lastAttemptAt ? null : `${row.label}本次尝试未记录`]).filter(Boolean).join("；") || "无已知的（上游采集时刻未记录）"} />
       <div className="data-status-actions">
-        <button className="sync-button" type="button" aria-label="检查数据状态" onClick={() => diagnose.mutate()} disabled={diagnose.isPending}>{diagnose.isPending ? "检查中…" : "一键体检"}</button>
+        <button className="sync-button" type="button" aria-label="检查数据状态" onClick={() => diagnose.mutate()} disabled={diagnose.isPending}>{diagnose.isPending ? "◐ 检查中…" : "一键体检"}</button>
+        <MutationStatus pending={diagnose.isPending} pendingText="正在运行体检…" outcome={diagnoseOutcome} retryLabel="重试体检" />
       </div>
       {diag ? (
         <div className="diagnostics-box" role="status">
@@ -5446,32 +5543,38 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
   const [mode, setMode] = useState<StatusPeriodView["mode"]>("生病");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [formMessage, setFormMessage] = useState<string | null>(null);
+  // L2.3: save and delete each carry their own worded outcome.
+  // A failed save keeps mode/dates/editing target exactly as typed
+  // and retries the failed variables verbatim; delete is no longer
+  // silent — a refused or lost delete says so beside the list and
+  // retries the same period id.
+  const [saveOutcome, setSaveOutcome] = useState<MutationOutcome | null>(null);
+  const [deleteOutcome, setDeleteOutcome] = useState<MutationOutcome | null>(null);
   const save = useMutation({
-    mutationFn: () => api.saveStatusPeriod({ id: editingId, mode, startDate, endDate }),
-    onSuccess: (result) => {
+    mutationFn: (vars: { id: number | null; mode: StatusPeriodView["mode"]; startDate: string; endDate: string }) => api.saveStatusPeriod(vars),
+    onSuccess: (result, vars) => {
+      setSaveOutcome(okMutationOutcome(result, "已保存状态期", "未保存", () => save.mutate(vars)));
       if (result.ok) {
         setEditingId(null);
-        setFormMessage("已保存");
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      } else {
-        setFormMessage(result.message);
       }
     },
-    onError: () => setFormMessage("保存失败，请稍后再试"),
+    onError: (_error, vars) => setSaveOutcome(failedMutationOutcome("未保存：状态期没有送达，已填的类型和日期还在。", () => save.mutate(vars), "重试保存状态期")),
   });
   const remove = useMutation({
-    mutationFn: (id: number) => api.deleteStatusPeriod({ id }),
-    onSuccess: (result) => {
+    mutationFn: (vars: { id: number; label: string }) => api.deleteStatusPeriod({ id: vars.id }),
+    onSuccess: (result, vars) => {
+      setDeleteOutcome(okMutationOutcome(result, `已删除状态期（${vars.label}）`, "未删除", () => remove.mutate(vars)));
       if (result.ok) void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
+    onError: (_error, vars) => setDeleteOutcome(failedMutationOutcome(`未删除：删除请求没有送达，状态期（${vars.label}）还在。`, () => remove.mutate(vars), "重试删除状态期")),
   });
   const startEdit = (period: StatusPeriodView) => {
     setEditingId(period.id);
     setMode(period.mode);
     setStartDate(period.startDate);
     setEndDate(period.endDate);
-    setFormMessage(null);
+    setSaveOutcome(null);
   };
   const datesValid = startDate !== "" && endDate !== "" && startDate <= endDate;
   return (
@@ -5490,17 +5593,18 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
               {statusMode.active?.id === period.id ? <span className="status-period-live">当前生效</span> : null}
               <span className="status-period-actions">
                 <button type="button" className="status-period-btn" aria-label={`编辑状态期 ${period.mode} ${period.startDate} 至 ${period.endDate}`} onClick={() => startEdit(period)}>编辑</button>
-                <button type="button" className="status-period-btn" aria-label={`删除状态期 ${period.mode} ${period.startDate} 至 ${period.endDate}`} onClick={() => remove.mutate(period.id)} disabled={remove.isPending}>删除</button>
+                <button type="button" className="status-period-btn" aria-label={`删除状态期 ${period.mode} ${period.startDate} 至 ${period.endDate}`} onClick={() => remove.mutate({ id: period.id, label: `${period.mode} ${period.startDate} 至 ${period.endDate}` })} disabled={remove.isPending}>{remove.isPending && remove.variables?.id === period.id ? "◐ 删除中…" : "删除"}</button>
               </span>
             </div>
           ))}
         </div>
       ) : <p className="empty-inline">尚未设置任何状态期。</p>}
+      <MutationStatus pending={remove.isPending} pendingText="正在删除状态期…" outcome={deleteOutcome} retryLabel="重试删除状态期" />
       <form
         className="status-mode-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (datesValid) save.mutate();
+          if (datesValid) save.mutate({ id: editingId, mode, startDate, endDate });
         }}
       >
         <fieldset className="status-mode-fieldset">
@@ -5534,12 +5638,12 @@ function StatusModePanel({ statusMode }: { statusMode: StatusModeData }) {
           </div>
           {startDate !== "" && endDate !== "" && !datesValid ? <p className="status-mode-form-note">结束日期不能早于开始日期。</p> : null}
           <div className="status-mode-form-actions">
-            <button type="submit" className="status-mode-save" disabled={!datesValid || save.isPending}>{save.isPending ? "保存中…" : editingId === null ? "保存状态" : "保存修改"}</button>
+            <button type="submit" className="status-mode-save" disabled={!datesValid || save.isPending}>{save.isPending ? "◐ 保存中…" : editingId === null ? "保存状态" : "保存修改"}</button>
             {editingId !== null ? (
-              <button type="button" className="status-period-btn" aria-label="取消编辑状态期" onClick={() => { setEditingId(null); setFormMessage(null); }}>取消编辑</button>
+              <button type="button" className="status-period-btn" aria-label="取消编辑状态期" onClick={() => { setEditingId(null); setSaveOutcome(null); }}>取消编辑</button>
             ) : null}
           </div>
-          {formMessage ? <p className="status-mode-form-note" role="status">{formMessage}</p> : null}
+          <MutationStatus pending={save.isPending} pendingText="正在保存状态期…" outcome={saveOutcome} retryLabel="重试保存状态期" />
         </fieldset>
       </form>
       <ProvenanceNote id="statusMode" missingNow={statusMode.periods.length ? "无（期间为本人声明）" : "尚未设置任何状态期"} />
@@ -6941,33 +7045,40 @@ function RewardsPanel() {
     void queryClient.invalidateQueries({ queryKey: ["game"] });
   };
 
+  // L2.3: each reward write holds its own worded outcome, keyed to
+  // the row (or the new-reward form) it belongs to, so the ✓ stays
+  // visible after the edit form closes and the list refetches, and
+  // a failure keeps the typed name/price with a verbatim retry.
+  const [saveRewardStatus, setSaveRewardStatus] = useState<{ id: number | null; outcome: MutationOutcome } | null>(null);
+  const [goalStatus, setGoalStatus] = useState<{ rewardId: number; outcome: MutationOutcome } | null>(null);
+  const [redeemOutcome, setRedeemOutcome] = useState<MutationOutcome | null>(null);
   const saveReward = useMutation({
     mutationFn: (args: { id: number | null; name: string; price: number }) => api.saveReward(args),
     onSuccess: (result, args) => {
-      setNote(result.message);
+      setSaveRewardStatus({ id: args.id, outcome: okMutationOutcome(result, result.message, "未保存", () => saveReward.mutate(args)) });
       if (result.ok) {
         if (args.id === null) { setNewName(""); setNewPrice(""); }
         else setEditingId(null);
         invalidateRewards();
       }
     },
-    onError: () => setNote("保存失败，请稍后再试；已填写的内容还在。"),
+    onError: (_error, args) => setSaveRewardStatus({ id: args.id, outcome: failedMutationOutcome("未保存：奖励没有送达，已填写的名称和金币还在。", () => saveReward.mutate(args), "重试保存奖励") }),
   });
 
   const setGoal = useMutation({
     mutationFn: (rewardId: number) => api.setRewardGoal({ rewardId }),
-    onSuccess: (result) => {
+    onSuccess: (result, rewardId) => {
       if (result.ok) {
-        setNote("已设为下一奖励：角色页会显示它与当前余额的差额。");
+        setGoalStatus({ rewardId, outcome: { phase: "saved", text: "已设为下一奖励：角色页会显示它与当前余额的差额。", retry: null } });
         invalidateRewards();
       } else {
         // Preference save failed: the previously saved goal stays
         // exactly as it was (the query data is untouched) and the
         // failure is stated, never silent.
-        setNote(`${result.message}；原来的下一奖励目标保持不变。`);
+        setGoalStatus({ rewardId, outcome: failedMutationOutcome(`未保存：${result.message}；原来的下一奖励目标保持不变。`, () => setGoal.mutate(rewardId), "重试设为下一奖励") });
       }
     },
-    onError: () => setNote("下一奖励保存失败；原来的目标保持不变，稍后再试。"),
+    onError: (_error, rewardId) => setGoalStatus({ rewardId, outcome: failedMutationOutcome("未保存：下一奖励没有送达，原来的目标保持不变。", () => setGoal.mutate(rewardId), "重试设为下一奖励") }),
   });
 
   const redeem = useMutation({
@@ -6987,6 +7098,7 @@ function RewardsPanel() {
       return api.redeemReward({ requestId: draft.requestId, rewardId: draft.rewardId, rewardRevision: draft.rewardRevision, price: draft.price, expectedBalanceVersion: draft.expectedBalanceVersion });
     },
     onMutate: (draft) => {
+      setRedeemOutcome(null);
       // The recovery slot holds ONE identity: never overwrite a
       // different pending intent with a new draft — the pending one
       // would become unrecoverable and could be charged twice.
@@ -7036,7 +7148,17 @@ function RewardsPanel() {
       // with the reason; the list and the form drafts are untouched
       // and the balance refreshes for a fresh preview.
       clearPending(draft.requestId);
-      setNote(result.message);
+      // L2.3: a typed rejection is a worded failure, never a plain
+      // note. It is also terminal for the pinned preview (the server
+      // arbitrated it against the receipt table), so resubmitting
+      // the same pinned price/balance version could only be refused
+      // again — the explicit retry re-opens a fresh preview of the
+      // same reward for the owner to confirm. Transport loss and
+      // busy above keep the exact same requestId retry instead.
+      const rejectedReward = rewards.data?.rewards.find((item) => item.id === draft.rewardId) ?? null;
+      setRedeemOutcome(rejectedReward
+        ? failedMutationOutcome(`兑换没有完成：${result.message}`, () => void openPreview(rejectedReward), "重新预览这条奖励")
+        : { phase: "error", text: `兑换没有完成：${result.message}`, retry: null });
       setStage({ kind: "list" });
       invalidateRewards();
     },
@@ -7083,11 +7205,11 @@ function RewardsPanel() {
         // Not found proves nothing about whether the gold moved —
         // the outcome stays 未确认 and the same request remains the
         // only retry identity.
-        setStage((prev) => prev.kind === "unconfirmed" ? { ...prev, lookupNote: "还没有查到这笔兑换的回执，结果仍未确认。可以稍后再查，或用同一请求重试兑换——若它其实已入账，重试只会返回原回执，不会重复扣账。" } : prev);
+        setStage((prev) => prev.kind === "unconfirmed" ? { ...prev, lookupNote: "⚠ 还没有查到这笔兑换的回执，结果仍未确认。可以稍后再查，或用同一请求重试兑换——若它其实已入账，重试只会返回原回执，不会重复扣账。" } : prev);
       }
     },
     onError: () => {
-      setStage((prev) => prev.kind === "unconfirmed" ? { ...prev, lookupNote: "查询也失败了，请稍后再查。在确认结果之前，不要重新发起新的兑换。" } : prev);
+      setStage((prev) => prev.kind === "unconfirmed" ? { ...prev, lookupNote: "⚠ 查询也失败了，请稍后再查。在确认结果之前，不要重新发起新的兑换。" } : prev);
     },
   });
 
@@ -7190,7 +7312,7 @@ function RewardsPanel() {
       {rewards.isPending ? (
         <p className="game-note" role="status">正在读取奖励清单…</p>
       ) : rewards.isError || !data || data.forbidden ? (
-        <p className="game-note">奖励清单暂时读不出来，稍后重试即可；已发出的回执不会受影响。</p>
+        <p className="game-note" role="alert">⚠ 奖励清单暂时读不出来；已发出的回执不会受影响。 <button type="button" className="mutation-retry-btn" aria-label="重试读取奖励清单" onClick={() => void rewards.refetch()}>重试读取</button></p>
       ) : (
         <>
           {!balanceVerified ? (
@@ -7209,6 +7331,7 @@ function RewardsPanel() {
           <p className="game-note">余额只计算已结算入账的金币；当天未结算的预览经验不在可兑换余额内。兑换只记个人回执，不代购、不下单，不动任何真实账户。</p>
           <ProvenanceNote id="rewards" missingNow={[balanceVerified ? null : "可核实金币余额", data.rewards.length ? null : "自设奖励", data.goalRewardId === null ? "下一奖励目标未设" : null, data.receipts.filter((r) => r.verification !== "verified").length ? `${data.receipts.filter((r) => r.verification !== "verified").length} 张回执未核实` : null].filter(Boolean).join("；") || "无"} />
           {note ? <p className="game-action-note" role="status">{note}</p> : null}
+          <MutationStatus pending={false} pendingText="" outcome={redeemOutcome} />
 
           {lastReceipt ? (
             <div className="reward-receipt" role="status">
@@ -7246,7 +7369,7 @@ function RewardsPanel() {
               </dl>
               <p className="game-note">兑换只记个人回执，不代购、不下单，不动任何真实账户。确认后按上面固定的价格与余额版本扣账；期间价格或余额有变化会拒绝并请你重新确认，不会按新价格直接扣。</p>
               <div className="reward-actions">
-                <button type="button" className="game-btn" aria-label={`确认兑换 ${stage.draft.name}，${stage.draft.price} 金币`} disabled={redeem.isPending} onClick={() => redeem.mutate(stage.draft)}>{redeem.isPending ? "兑换中…" : "确认兑换"}</button>
+                <button type="button" className="game-btn" aria-label={`确认兑换 ${stage.draft.name}，${stage.draft.price} 金币`} disabled={redeem.isPending} onClick={() => redeem.mutate(stage.draft)}>{redeem.isPending ? "◐ 兑换中…" : "确认兑换"}</button>
                 <button type="button" className="game-btn game-btn-ghost" aria-label="返回奖励清单" disabled={redeem.isPending} onClick={() => setStage({ kind: "list" })}>返回清单</button>
               </div>
             </div>
@@ -7257,8 +7380,8 @@ function RewardsPanel() {
               <p className="reward-receipt-main">{stage.draft.name} · {numberLabel(stage.draft.price)} 金币</p>
               {stage.lookupNote ? <p className="game-note" role="status">{stage.lookupNote}</p> : null}
               <div className="reward-actions">
-                <button type="button" className="game-btn" aria-label="用同一请求编号查询兑换回执" disabled={lookup.isPending} onClick={() => lookup.mutate(stage.draft.requestId)}>{lookup.isPending ? "查询中…" : "查询回执"}</button>
-                <button type="button" className="game-btn game-btn-ghost" aria-label="用同一请求重试兑换" disabled={redeem.isPending} onClick={() => redeem.mutate(stage.draft)}>用同一请求重试兑换</button>
+                <button type="button" className="game-btn" aria-label="用同一请求编号查询兑换回执" disabled={lookup.isPending} onClick={() => lookup.mutate(stage.draft.requestId)}>{lookup.isPending ? "◐ 查询中…" : "查询回执"}</button>
+                <button type="button" className="game-btn game-btn-ghost" aria-label="用同一请求重试兑换" disabled={redeem.isPending} onClick={() => redeem.mutate(stage.draft)}>{redeem.isPending ? "◐ 兑换中…" : "用同一请求重试兑换"}</button>
                 <button type="button" className="game-btn game-btn-ghost" aria-label="稍后再确认兑换结果" onClick={() => setStage({ kind: "list" })}>稍后再确认</button>
               </div>
             </div>
@@ -7285,7 +7408,7 @@ function RewardsPanel() {
                           <label>奖励名称<input aria-label={`编辑奖励名称（当前 ${reward.name}）`} {...FIELDS.saveReward.name} type="text" value={editName} onChange={(event) => { setEditName(event.target.value); setEditNameError(null); }} />{editNameError ? <span role="alert">{editNameError}</span> : null}</label>
                           <label>所需金币<input aria-label={`编辑奖励所需金币（当前 ${reward.price}）`} {...FIELDS.saveReward.price} inputMode="numeric" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} /></label>
                           <div className="reward-actions">
-                            <button type="button" className="game-btn" aria-label={`保存奖励 ${reward.name} 的修改`} disabled={saveReward.isPending} onClick={() => submitEdit(reward)}>保存</button>
+                            <button type="button" className="game-btn" aria-label={`保存奖励 ${reward.name} 的修改`} disabled={saveReward.isPending} onClick={() => submitEdit(reward)}>{saveReward.isPending && saveReward.variables?.id === reward.id ? "◐ 保存中…" : "保存"}</button>
                             <button type="button" className="game-btn game-btn-ghost" aria-label="取消编辑奖励" disabled={saveReward.isPending} onClick={() => { setEditingId(null); setEditNameError(null); }}>取消</button>
                           </div>
                         </div>
@@ -7304,12 +7427,14 @@ function RewardsPanel() {
                               <span className="game-item-locked">还差 {numberLabel(shortfall)} 金币</span>
                             ) : null}
                             {reward.id !== data.goalRewardId ? (
-                              <button type="button" className="game-btn game-btn-ghost" data-goal-pick="true" aria-label={`把 ${reward.name} 设为下一奖励`} disabled={setGoal.isPending} onClick={() => setGoal.mutate(reward.id)}>设为下一奖励</button>
+                              <button type="button" className="game-btn game-btn-ghost" data-goal-pick="true" aria-label={`把 ${reward.name} 设为下一奖励`} disabled={setGoal.isPending} onClick={() => setGoal.mutate(reward.id)}>{setGoal.isPending && setGoal.variables === reward.id ? "◐ 保存中…" : "设为下一奖励"}</button>
                             ) : null}
                             <button type="button" className="game-btn game-btn-ghost" aria-label={`编辑奖励 ${reward.name}`} onClick={() => { setEditingId(reward.id); setEditName(reward.name); setEditPrice(String(reward.price)); setEditNameError(null); }}>编辑</button>
                           </div>
                         </>
                       )}
+                      <MutationStatus pending={saveReward.isPending && saveReward.variables?.id === reward.id} pendingText="正在保存奖励…" outcome={saveRewardStatus?.id === reward.id ? saveRewardStatus.outcome : null} retryLabel="重试保存奖励" />
+                      <MutationStatus pending={setGoal.isPending && setGoal.variables === reward.id} pendingText="正在保存下一奖励…" outcome={goalStatus?.rewardId === reward.id ? goalStatus.outcome : null} retryLabel="重试设为下一奖励" />
                     </div>
                   );
                 }) : (
@@ -7319,7 +7444,8 @@ function RewardsPanel() {
               <form className="reward-form" onSubmit={(event) => { event.preventDefault(); submitNew(); }}>
                 <label>新奖励名称<input aria-label="新奖励名称" {...FIELDS.saveReward.name} type="text" placeholder="例如：一顿大餐" value={newName} onChange={(event) => { setNewName(event.target.value); setNewNameError(null); }} />{newNameError ? <span role="alert">{newNameError}</span> : null}</label>
                 <label>所需金币<input aria-label="新奖励所需金币" {...FIELDS.saveReward.price} inputMode="numeric" placeholder="例如：500" value={newPrice} onChange={(event) => setNewPrice(event.target.value)} /></label>
-                <button type="submit" className="game-btn" aria-label="添加奖励" disabled={saveReward.isPending}>添加奖励</button>
+                <button type="submit" className="game-btn" aria-label="添加奖励" disabled={saveReward.isPending}>{saveReward.isPending && saveReward.variables?.id === null ? "◐ 保存中…" : "添加奖励"}</button>
+                <MutationStatus pending={saveReward.isPending && saveReward.variables?.id === null} pendingText="正在保存奖励…" outcome={saveRewardStatus && saveRewardStatus.id === null ? saveRewardStatus.outcome : null} retryLabel="重试保存奖励" />
               </form>
             </>
           )}
@@ -7353,9 +7479,14 @@ function RewardsPanel() {
 function GameView() {
   const queryClient = useQueryClient();
   const game = useQuery({ queryKey: ["game"], queryFn: () => api.getGameState({}) });
-  const [actionNote, setActionNote] = useState<string | null>(null);
-  const onMutationDone = (result: { ok: boolean; message: string }) => {
-    setActionNote(result.message);
+  // L2.3: the four character writes share one worded outcome held
+  // in the section the button lives in (attributes / equipment),
+  // not a note at the top of the page. ok !== true is a failure
+  // with the server's reason; a lost request keeps the selection
+  // (nothing local was changed) and retries the same variables.
+  const [gameStatus, setGameStatus] = useState<{ area: "attrs" | "equip"; outcome: MutationOutcome } | null>(null);
+  const settleGame = (area: "attrs" | "equip", result: { ok: boolean; message: string }, retry: () => void) => {
+    setGameStatus({ area, outcome: okMutationOutcome(result, result.message, "未保存", retry) });
     if (result.ok) {
       void queryClient.invalidateQueries({ queryKey: ["game"] });
       // A purchase/allocation moves the same profile the rewards
@@ -7364,10 +7495,28 @@ function GameView() {
       void queryClient.invalidateQueries({ queryKey: ["rewards"] });
     }
   };
-  const allocate = useMutation({ mutationFn: (args: { attribute: GameAttributeKey; count: number }) => api.allocateAttribute(args), onSuccess: onMutationDone });
-  const buy = useMutation({ mutationFn: (itemId: string) => api.buyEquipment({ itemId }), onSuccess: onMutationDone });
-  const equip = useMutation({ mutationFn: (itemId: string) => api.equipItem({ itemId }), onSuccess: onMutationDone });
-  const unequip = useMutation({ mutationFn: (slot: "weapon" | "armor" | "accessory") => api.unequipItem({ slot }), onSuccess: onMutationDone });
+  const failGame = (area: "attrs" | "equip", what: string, retry: () => void) =>
+    setGameStatus({ area, outcome: failedMutationOutcome(`未保存：${what}没有送达，角色数据保持不变。`, retry, `重试${what}`) });
+  const allocate = useMutation({
+    mutationFn: (args: { attribute: GameAttributeKey; count: number }) => api.allocateAttribute(args),
+    onSuccess: (result, args) => settleGame("attrs", result, () => allocate.mutate(args)),
+    onError: (_error, args) => failGame("attrs", "属性分配", () => allocate.mutate(args)),
+  });
+  const buy = useMutation({
+    mutationFn: (itemId: string) => api.buyEquipment({ itemId }),
+    onSuccess: (result, itemId) => settleGame("equip", result, () => buy.mutate(itemId)),
+    onError: (_error, itemId) => failGame("equip", "购买装备", () => buy.mutate(itemId)),
+  });
+  const equip = useMutation({
+    mutationFn: (itemId: string) => api.equipItem({ itemId }),
+    onSuccess: (result, itemId) => settleGame("equip", result, () => equip.mutate(itemId)),
+    onError: (_error, itemId) => failGame("equip", "装备", () => equip.mutate(itemId)),
+  });
+  const unequip = useMutation({
+    mutationFn: (slot: "weapon" | "armor" | "accessory") => api.unequipItem({ slot }),
+    onSuccess: (result, slot) => settleGame("equip", result, () => unequip.mutate(slot)),
+    onError: (_error, slot) => failGame("equip", "卸下装备", () => unequip.mutate(slot)),
+  });
   const mutating = allocate.isPending || buy.isPending || equip.isPending || unequip.isPending;
   if (game.isPending) {
     return <div className="loading" role="status"><span /><p>正在读取角色数据…</p></div>;
@@ -7377,7 +7526,7 @@ function GameView() {
       <section className="game-panel" aria-labelledby="game-error-title">
         <p className="section-kicker">人生游戏</p>
         <h2 id="game-error-title">游戏结算暂时不可用</h2>
-        <p className="game-note">角色与经验数据暂时读不出来；健康看板的其他视图不受影响，稍后切回来再试即可。</p>
+        <p className="game-note" role="alert">⚠ 角色与经验数据暂时读不出来；健康看板的其他视图不受影响。 <button type="button" className="mutation-retry-btn" aria-label="重试读取角色数据" onClick={() => void game.refetch()}>重试读取</button></p>
       </section>
     );
   }
@@ -7415,7 +7564,6 @@ function GameView() {
         </details>
         <ProvenanceNote id="gameCharacter" missingNow={[data.healthState === "ok" ? null : `健康数据${data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}`, data.previews.length ? `待结算/缺失 ${data.previews.length} 条（见下方）` : null].filter(Boolean).join("；") || "无已知的"} />
         {data.healthState !== "ok" ? <p className="game-note">健康数据{data.healthState === "corrupt" ? "快照损坏" : "尚未同步"}：步行与睡眠经验暂时无法结算，已入账的经验与金币不受影响。</p> : null}
-        {actionNote ? <p className="game-action-note" role="status">{actionNote}</p> : null}
       </section>
 
       <details className="game-panel game-fold">
@@ -7443,6 +7591,7 @@ function GameView() {
             );
           })}
         </div>
+        <MutationStatus pending={allocate.isPending} pendingText="正在分配属性点…" outcome={gameStatus?.area === "attrs" ? gameStatus.outcome : null} retryLabel="重试属性分配" />
         <p className="game-note">每点 +2% 对应领域经验，属性部分单领域封顶 +50%（25 点）；分配后不可撤销（v1 无洗点），只影响之后的新结算。</p>
         <ProvenanceNote id="gameAttributes" missingNow={data.unspentPoints ? `未分配 ${data.unspentPoints} 点（未选不是缺数据）` : "无"} />
       </section>
@@ -7498,6 +7647,7 @@ function GameView() {
             );
           })}
         </div>
+        <MutationStatus pending={buy.isPending || equip.isPending || unequip.isPending} pendingText={buy.isPending ? "正在购买装备…" : equip.isPending ? "正在装备…" : "正在卸下装备…"} outcome={gameStatus?.area === "equip" ? gameStatus.outcome : null} retryLabel="重试" />
         <p className="game-note">每槽位只能装备一件，换装直接替换；装备效果与属性加成叠加，只对之后的新结算生效。无抽卡、无随机词缀、无真实付费。</p>
         <ProvenanceNote id="gameEquipment" missingNow={GAME_SLOT_META.filter((s) => !data.equipment.some((i) => i.slot === s.slot && i.equipped)).map((s) => `${s.label}槽空`).join("；") || "无"} />
       </section>
@@ -7698,34 +7848,39 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, m
     });
     return focusFeedbackKey(review.reviewWindow.start, review.reviewWindow.end, snapshot.updatedAt);
   }, [snapshot, statusMode.marks]);
-  const [syncRequestError, setSyncRequestError] = useState<string | null>(null);
+  const [syncOutcome, setSyncOutcome] = useState<MutationOutcome | null>(null);
   const queryClient = useQueryClient();
   // L1/H0.4: mutations only ask the server to claim/reuse an attempt.
   // Running, success, error, timeout, and polling all come back through
   // getDashboard's durable per-source state; this component keeps no
   // attempt clock and never guesses that a task finished.
-  const onRefreshSuccess = (result: ApiResponse<typeof api, "refreshHealthData">) => {
-    setSyncRequestError(result.forbidden ? result.message : null);
+  // L2.3 adds only the START request's own three states beside the
+  // sync control: ◐ while the request is in flight, ✓ when the
+  // server accepted it (the durable lines keep showing the sync
+  // itself), ⚠ with a same-request retry when it was forbidden,
+  // refused, partly failed, or lost — the state machine is untouched.
+  const settleRefresh = (result: ApiResponse<typeof api, "refreshHealthData">, sources: ReadonlyArray<"health" | "strength">, retry: () => void) => {
+    setSyncOutcome(refreshStartOutcome(result, sources, retry));
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
-  const onRefreshError = () => {
-    setSyncRequestError("同步请求没有送达，请再试一次；页面保留上次成功数据。");
+  const failRefresh = (retry: () => void) => {
+    setSyncOutcome(failedMutationOutcome("同步请求没有送达；页面保留上次成功数据。", retry, "重试同步"));
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
   const refresh = useMutation({
     mutationFn: () => api.refreshHealthData({}),
-    onSuccess: onRefreshSuccess,
-    onError: onRefreshError,
+    onSuccess: (result) => settleRefresh(result, ["health", "strength"], () => refresh.mutate()),
+    onError: () => failRefresh(() => refresh.mutate()),
   });
   const healthRefresh = useMutation({
     mutationFn: () => api.refreshHealth({}),
-    onSuccess: onRefreshSuccess,
-    onError: onRefreshError,
+    onSuccess: (result) => settleRefresh(result, ["health"], () => healthRefresh.mutate()),
+    onError: () => failRefresh(() => healthRefresh.mutate()),
   });
   const strengthRefresh = useMutation({
     mutationFn: () => api.refreshStrengthTraining({}),
-    onSuccess: onRefreshSuccess,
-    onError: onRefreshError,
+    onSuccess: (result) => settleRefresh(result, ["strength"], () => strengthRefresh.mutate()),
+    onError: () => failRefresh(() => strengthRefresh.mutate()),
   });
   const healthSyncing = refresh.isPending || healthRefresh.isPending || dataStatus?.health.refresh.status === "running";
   const strengthSyncing = refresh.isPending || strengthRefresh.isPending || dataStatus?.strength.refresh.status === "running";
@@ -7735,8 +7890,9 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, m
       <header className="page-meta">
         <div><p>{fullDateLabel(snapshot.dataDate)} · 最近完整日</p><span>{dataStatus ? `Apple 健康 · ${persistentRefreshLine(dataStatus.health)}` : `快照版本 ${updatedLabel(snapshot.updatedAt)} · Apple 健康`}</span></div>
         {/* H0.1: coverageIncomplete here is the derived multi-field aggregate (any field partial/unavailable) driving a whole-sync affordance, not a single-field judgement. */}
-        <button className="sync-button" type="button" aria-label="同步 Apple 健康和训练记录" onClick={() => refresh.mutate()} disabled={fullSyncDisabled}>{fullSyncDisabled ? "同步中…" : snapshot.coverageIncomplete ? "待补全 · 全部同步" : "全部同步"}</button>
+        <button className="sync-button" type="button" aria-label="同步 Apple 健康和训练记录" onClick={() => refresh.mutate()} disabled={fullSyncDisabled}>{fullSyncDisabled ? "◐ 同步中…" : snapshot.coverageIncomplete ? "待补全 · 全部同步" : "全部同步"}</button>
       </header>
+      <MutationStatus pending={refresh.isPending || healthRefresh.isPending || strengthRefresh.isPending} pendingText="正在启动同步…" outcome={syncOutcome} retryLabel="重试同步" />
       <nav className="view-tabs" aria-label="健康看板视图">
         <button type="button" className={tab === "today" ? "selected" : ""} aria-current={tab === "today" ? "page" : undefined} onClick={() => setTab("today")}>今日</button>
         <button type="button" className={tab === "trends" ? "selected" : ""} aria-current={tab === "trends" ? "page" : undefined} onClick={() => setTab("trends")}>趋势</button>
@@ -7745,7 +7901,6 @@ function Dashboard({ snapshot, acwr, behaviorImpact, sleepDebt, sleepTraining, m
         <button type="button" className={tab === "season" ? "selected" : ""} aria-current={tab === "season" ? "page" : undefined} onClick={() => setTab("season")}>季节专项</button>
       </nav>
       {tab === "today" ? <TodayView snapshot={snapshot} readiness={readiness} readinessAdvice={readinessAdvice} readinessHistory={readinessHistory} behaviorImpact={behaviorImpact} statusMode={statusMode} onSyncHealth={() => healthRefresh.mutate()} onSyncStrength={() => strengthRefresh.mutate()} healthSyncing={healthSyncing} strengthSyncing={strengthSyncing} dataStatus={dataStatus} onGoToWeekReview={() => goToHistoryPanel("week-review-panel")} onGoToDataStatus={() => goToHistoryPanel("data-status-panel")} /> : tab === "trends" ? <TrendsView snapshot={snapshot} acwr={acwr} behaviorImpact={behaviorImpact} sleepDebt={sleepDebt} sleepTraining={sleepTraining} monthReview={monthReview} statusMode={statusMode} trendRanges={trendRanges} /> : tab === "game" ? <GameView /> : tab === "season" ? <SeasonSwimView snapshot={snapshot} /> : <HistoryView snapshot={snapshot} unifiedTimeline={unifiedTimeline} focusRange={historyFocusRange} focusContext={historyFocusContext} currentFocusKey={currentFocusKey} onReturnToFocus={backToFocus} onViewCurrentFocus={() => goToHistoryPanel("week-review-panel")} onClearFocusRange={clearHistoryFocusRange} dataStatus={dataStatus} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={viewTrainingRange} statusMode={statusMode} />}
-      {syncRequestError ? <p className="refresh-note" role="alert">{syncRequestError}</p> : null}
     </>
   );
 }
@@ -7776,7 +7931,7 @@ function StrengthOnlyView({ strength, healthState, dataStatus, unifiedTimeline, 
             <p>{corrupt
               ? "保存的健康快照已损坏，暂时读不出来；训练记录是独立保存的，不受影响，照常显示在下面。重新同步 Apple 健康后健康数据会恢复。"
               : "还没有同步过 Apple 健康，所以步数、心率与睡眠暂时看不到；训练记录是独立同步的，已有训练照常显示在下面。"}</p>
-            <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={onSyncHealth} disabled={healthSyncing}>{healthSyncing ? "同步中…" : "同步 Apple 健康"}</button>
+            <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={onSyncHealth} disabled={healthSyncing}>{healthSyncing ? "◐ 同步中…" : "同步 Apple 健康"}</button>
           </section>
           <StrengthPanel strength={strength} onSync={onSyncStrength} syncing={strengthSyncing} />
           <MuscleStatusPanel strength={strength} />
@@ -7797,24 +7952,26 @@ export function App() {
     refetchInterval: (query) => refreshPollingInterval(query.state.data?.dataStatus),
   });
   const queryClient = useQueryClient();
-  const [syncRequestError, setSyncRequestError] = useState<string | null>(null);
-  const onRefreshSuccess = (result: ApiResponse<typeof api, "refreshHealth">) => {
-    setSyncRequestError(result.forbidden ? result.message : null);
+  // L2.3: same start-request three states as the dashboard; the
+  // durable per-source state remains the sync's authority.
+  const [syncOutcome, setSyncOutcome] = useState<MutationOutcome | null>(null);
+  const settleRefresh = (result: ApiResponse<typeof api, "refreshHealth">, sources: ReadonlyArray<"health" | "strength">, retry: () => void) => {
+    setSyncOutcome(refreshStartOutcome(result, sources, retry));
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
-  const onRefreshError = () => {
-    setSyncRequestError("同步请求没有送达，请再试一次；页面保留已存数据。");
+  const failRefresh = (retry: () => void) => {
+    setSyncOutcome(failedMutationOutcome("同步请求没有送达；页面保留已存数据。", retry, "重试同步"));
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
   const firstSync = useMutation({
     mutationFn: () => api.refreshHealth({}),
-    onSuccess: onRefreshSuccess,
-    onError: onRefreshError,
+    onSuccess: (result) => settleRefresh(result, ["health"], () => firstSync.mutate()),
+    onError: () => failRefresh(() => firstSync.mutate()),
   });
   const strengthRefresh = useMutation({
     mutationFn: () => api.refreshStrengthTraining({}),
-    onSuccess: onRefreshSuccess,
-    onError: onRefreshError,
+    onSuccess: (result) => settleRefresh(result, ["strength"], () => strengthRefresh.mutate()),
+    onError: () => failRefresh(() => strengthRefresh.mutate()),
   });
 
   const firstSyncing = firstSync.isPending || dashboard.data?.dataStatus?.health.refresh.status === "running";
@@ -7825,10 +7982,10 @@ export function App() {
   const [emptyView, setEmptyView] = useState<"health" | "game">("health");
   return (
     <div className="app-shell"><SafeAreaTopScrim backgroundColor="var(--bg)" /><main>
-      {dashboard.isPending ? <div className="loading" role="status"><span /><p>正在读取健康数据…</p></div> : dashboard.isError ? <div className="empty-state" role="alert"><h1>暂时无法读取数据</h1><p>请稍后重新打开看板。</p></div> : dashboard.data.forbidden ? <div className="empty-state"><h1>健康数据仅所有者可查看</h1><p>此看板包含所有者的个人健康记录，当前访问身份无权查看。</p></div> : dashboard.data.snapshot ? <Dashboard snapshot={dashboard.data.snapshot} acwr={dashboard.data.acwr} behaviorImpact={dashboard.data.behaviorImpact} sleepDebt={dashboard.data.sleepDebt} sleepTraining={dashboard.data.sleepTraining} monthReview={dashboard.data.monthReview} trendRanges={dashboard.data.trendRanges} statusMode={dashboard.data.statusMode} readiness={dashboard.data.readiness} readinessAdvice={dashboard.data.readinessAdvice} readinessHistory={dashboard.data.readinessHistory} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} focusFeedback={dashboard.data.focusFeedback} focusReadFailed={dashboard.data.focusFeedback.readFailed} /> : dashboard.data.strength ? (
+      {dashboard.isPending ? <div className="loading" role="status"><span /><p>正在读取健康数据…</p></div> : dashboard.isError ? <div className="empty-state" role="alert"><h1>⚠ 暂时无法读取数据</h1><p>已存数据没有被改动。</p><button className="sync-button" type="button" aria-label="重试读取健康数据" onClick={() => void dashboard.refetch()}>重试读取</button></div> : dashboard.data.forbidden ? <div className="empty-state"><h1>健康数据仅所有者可查看</h1><p>此看板包含所有者的个人健康记录，当前访问身份无权查看。</p></div> : dashboard.data.snapshot ? <Dashboard snapshot={dashboard.data.snapshot} acwr={dashboard.data.acwr} behaviorImpact={dashboard.data.behaviorImpact} sleepDebt={dashboard.data.sleepDebt} sleepTraining={dashboard.data.sleepTraining} monthReview={dashboard.data.monthReview} trendRanges={dashboard.data.trendRanges} statusMode={dashboard.data.statusMode} readiness={dashboard.data.readiness} readinessAdvice={dashboard.data.readinessAdvice} readinessHistory={dashboard.data.readinessHistory} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} focusFeedback={dashboard.data.focusFeedback} focusReadFailed={dashboard.data.focusFeedback.readFailed} /> : dashboard.data.strength ? (
         <>
+          <MutationStatus pending={firstSync.isPending || strengthRefresh.isPending} pendingText="正在启动同步…" outcome={syncOutcome} retryLabel="重试同步" />
           <StrengthOnlyView strength={dashboard.data.strength} healthState={dashboard.data.healthState} dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} onSyncHealth={() => firstSync.mutate()} healthSyncing={firstSyncing} onSyncStrength={() => strengthRefresh.mutate()} strengthSyncing={strengthSyncing} />
-          {syncRequestError ? <p className="refresh-note" role="alert">{syncRequestError}</p> : null}
         </>
       ) : (
         <>
@@ -7841,8 +7998,8 @@ export function App() {
               <div className="empty-state">
                 <h1>还没有健康数据</h1>
                 <p>尚未同步过 Apple 健康。点击下方按钮，从 HealthKit 同步最近的完整日数据后，这里会显示步数、心率、HRV 与睡眠。</p>
-                <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={() => firstSync.mutate()} disabled={firstSyncing}>{firstSyncing ? "同步中…" : "同步 Apple 健康"}</button>
-                {syncRequestError ? <p role="alert">{syncRequestError}</p> : null}
+                <button className="sync-button" type="button" aria-label="同步 Apple 健康数据" onClick={() => firstSync.mutate()} disabled={firstSyncing}>{firstSyncing ? "◐ 同步中…" : "同步 Apple 健康"}</button>
+                <MutationStatus pending={firstSync.isPending || strengthRefresh.isPending} pendingText="正在启动同步…" outcome={syncOutcome} retryLabel="重试同步" />
               </div>
               {dashboard.data.dataStatus ? <DataStatusPanel dataStatus={dashboard.data.dataStatus} unifiedTimeline={dashboard.data.unifiedTimeline} displayUnit="lb" /> : null}
             </>

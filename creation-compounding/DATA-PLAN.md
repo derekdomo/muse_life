@@ -26,3 +26,29 @@ contract: it evaluates the real specs/builders, cross-checks the copy
 against production source, runs the real `getDashboard` handler on synthetic
 in-memory databases to prove the stated formulas, and mutation-controls the
 checks. No formula, threshold, schema, permission or stored data changed.
+
+## L2.3 mutation states （保存三态，2026-12-10）
+
+Every client mutation shows visible text states — ◐ saving, ✓ saved,
+⚠ error (symbol via the `[role="alert"]` CSS rule) plus fixed Chinese
+wording, never colour alone — through one `MutationStatusLine` in
+`client/src/App.tsx`. Audited inventory: 7 client mutations
+(`setStage`, `clearStage`, `updateProject`, `deleteProject`,
+`addProgress`, `deleteProgress`, `addProject`; duplicate cleanup rides
+`deleteProgress`/`clearStage`); `getDashboard` is the only other server
+action and is read-only, so no server write entry is uncalled. Each
+mutation now takes explicit variables captured in `onMutate`: a failure
+(transport error or business rejection — `ok !== true`, `forbidden`,
+`duplicate`, `project_deleted`) keeps the typed input and selection
+(the deleted-project path no longer clears the selection) and offers a
+「重试」 button resubmitting the exact failed variables; nothing claims
+saved before the server answers ok. Saved text lives in component state
+the refetch does not clear (stable keys, edit form's ✓ renders outside
+the closing form, add-project form stays open); deletions, whose card
+unmounts on refetch, also post to an App-level banner that stays until
+dismissed. Client presentation only: no formula, threshold, schema,
+permission, structure or stored data changed, and no real mutation was
+triggered. `validate-l2-mutation-states.mjs` locks the contract
+(inventory re-derived from the server actions, per-mutation three
+states / exact retry / rejection-as-failure / non-optimistic, input
+retention) with in-memory mutation controls.

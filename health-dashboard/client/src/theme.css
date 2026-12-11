@@ -923,3 +923,9 @@ details[open] > :is(.acwr-method-summary, .sleep-debt-method-summary, .month-rev
 .provenance-note[open] > summary::after { content: "▴"; }
 .provenance-note ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 5px; font-size: 12px; line-height: 1.6; opacity: .88; }
 .provenance-note li { overflow-wrap: anywhere; }
+
+/* L2.3 mutation states: symbol + words carry the meaning; colour
+   only reinforces. The retry control keeps a 44px touch target. */
+.mutation-status { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: var(--text); }
+.mutation-status.mutation-error { color: var(--text); }
+.mutation-retry-btn { min-height: 44px; padding: 6px 14px; margin-left: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }

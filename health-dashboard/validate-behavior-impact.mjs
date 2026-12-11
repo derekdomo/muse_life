@@ -55,7 +55,7 @@ check('source: every defineAction carries a v26 description',
 check('source: client renders the panel, the correlation disclaimer, and the sample gate wording',
   clientSrc.includes('行为—恢复影响') && clientSrc.includes('仅相关性、非因果') && clientSrc.includes('样本不足'));
 check('source: client never computes the impact itself and saves tags through saveMorningCheckin',
-  !clientSrc.includes('computeBehaviorImpact') && clientSrc.includes('api.saveMorningCheckin({ date: readiness.date, feeling, tags })'));
+  !clientSrc.includes('computeBehaviorImpact') && clientSrc.includes('saveFeeling.mutate({ date: readiness.date, feeling, tags })') && clientSrc.includes('api.saveMorningCheckin(vars)'));
 check('source: preset tags are the five briefed behaviours',
   JSON.stringify(BEHAVIOR_TAGS) === JSON.stringify(['饮酒', '咖啡因', '晚睡', '晚进食', '出差']) && BEHAVIOR_MIN_SAMPLE === 5);
 

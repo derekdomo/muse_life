@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
@@ -64,6 +64,86 @@ function isUrl(text: string): boolean {
 
 const inputCls =
   "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
+
+/* ---------------- L2.3 mutation states ---------------- */
+
+// L2.3: every client mutation shows visible text states — saving
+// (◐ …), saved (✓ …) and error (⚠ via the [role="alert"] rule in
+// theme.css, plus fixed Chinese wording) — never colour alone. A
+// failure (transport error OR business rejection: ok !== true,
+// forbidden, duplicate, project_deleted) keeps the typed input and
+// selection exactly as they were and offers a 「重试」 button that
+// resubmits the exact failed variables captured in onMutate. Local
+// state never claims saved before the server answers ok. Saved text
+// lives in component state that the post-save refetch does not clear
+// (stable keys); deletions, whose card unmounts on refetch, also go
+// through the App-level banner below so the confirmation stays
+// visible until dismissed.
+function MutationStatusLine({
+  pending,
+  pendingText,
+  saved,
+  error,
+  onRetry,
+}: {
+  pending: boolean;
+  pendingText: string;
+  saved: string | null;
+  error: string | null;
+  onRetry: (() => void) | null;
+}) {
+  if (pending) {
+    return (
+      <p role="status" className="mt-2 text-sm text-[var(--dim)]">
+        {pendingText}
+      </p>
+    );
+  }
+  if (error) {
+    return (
+      <div role="alert" className="mt-2 text-sm text-[var(--accent-2)]">
+        {error}
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="ml-2 rounded-md border border-[var(--accent-2)] px-2.5 py-1 text-xs font-medium text-[var(--accent-2)]"
+          >
+            重试
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  if (saved) {
+    return (
+      <p role="status" className="mt-2 text-sm text-[var(--accent)]">
+        {saved}
+      </p>
+    );
+  }
+  return null;
+}
+
+// App-level saved banner for deletions: the deleted card unmounts when
+// the dashboard refetches, so its local ✓ would vanish unseen. This
+// module-level notice survives refetch and tab switches until the
+// owner dismisses it.
+let savedNotice: string | null = null;
+const savedNoticeListeners = new Set<() => void>();
+function announceSaved(text: string | null) {
+  savedNotice = text;
+  savedNoticeListeners.forEach((fn) => fn());
+}
+function useSavedNotice(): string | null {
+  return useSyncExternalStore(
+    (fn) => {
+      savedNoticeListeners.add(fn);
+      return () => savedNoticeListeners.delete(fn);
+    },
+    () => savedNotice,
+  );
+}
 
 /* ---------------- L2.1 provenance notes ---------------- */
 
@@ -379,34 +459,51 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
   const [markDate, setMarkDate] = useState(today);
   const [confirmClear, setConfirmClear] = useState<StageKey | null>(null);
 
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [setSaved, setSetSaved] = useState<string | null>(null);
+  const [setErr, setSetErr] = useState<string | null>(null);
+  const setAttempt = useRef<Parameters<typeof api.setStage>[0] | null>(null);
   const setStage = useMutation({
-    mutationFn: (stage: StageKey) =>
-      api.setStage({ projectId: project.id, stage, date: markDate || today }),
-    onSuccess: (res) => {
+    mutationFn: (vars: Parameters<typeof api.setStage>[0]) => api.setStage(vars),
+    onMutate: (vars) => {
+      setAttempt.current = vars;
+      setSetSaved(null);
+      setSetErr(null);
+    },
+    onSuccess: (res, vars) => {
       if (!res.forbidden && res.ok) {
         setMarking(null);
-        setSaveFailed(false);
+        setSetSaved(`✓ 已保存：「${STAGE_LABEL[vars.stage]}」标记为 ${vars.date} 达成。`);
       } else {
-        setSaveFailed(true);
+        // Business rejection is a failure; the chosen date stays put.
+        setSetErr(res.forbidden ? "当前身份无权记录：创造数据仅所有者可写。" : "保存失败：阶段记录没有变动，填写的日期已保留。");
       }
       invalidate();
     },
-    onError: () => setSaveFailed(true),
+    onError: () => setSetErr("保存失败：阶段记录没有变动，填写的日期已保留。"),
   });
+  const [clearSaved, setClearSaved] = useState<string | null>(null);
+  const [clearErr, setClearErr] = useState<string | null>(null);
+  const clearAttempt = useRef<Parameters<typeof api.clearStage>[0] | null>(null);
   const clearStage = useMutation({
-    mutationFn: (stage: StageKey) => api.clearStage({ projectId: project.id, stage }),
-    onSuccess: (res) => {
+    mutationFn: (vars: Parameters<typeof api.clearStage>[0]) => api.clearStage(vars),
+    onMutate: (vars) => {
+      clearAttempt.current = vars;
+      setClearSaved(null);
+      setClearErr(null);
+    },
+    onSuccess: (res, vars) => {
       if (!res.forbidden && res.ok) {
         setConfirmClear(null);
-        setSaveFailed(false);
+        setClearSaved(`✓ 已保存：已撤销「${STAGE_LABEL[vars.stage]}」的达成标记。`);
       } else {
-        setSaveFailed(true);
+        setClearErr(res.forbidden ? "当前身份无权记录：创造数据仅所有者可写。" : "撤销失败：阶段记录没有变动。");
       }
       invalidate();
     },
-    onError: () => setSaveFailed(true),
+    onError: () => setClearErr("撤销失败：阶段记录没有变动。"),
   });
+  const setRetryVars = setAttempt.current;
+  const clearRetryVars = clearAttempt.current;
 
   const dateByStage = new Map(project.stages.map((s) => [s.stage, s.date]));
   const unmarked = STAGE_ORDER.filter((s) => !dateByStage.has(s));
@@ -463,7 +560,7 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
                             <button
                               type="button"
                               disabled={clearStage.isPending}
-                              onClick={() => clearStage.mutate(stage)}
+                              onClick={() => clearStage.mutate({ projectId: project.id, stage })}
                               className="rounded-md border border-[var(--accent-2)] px-2 py-1 text-xs font-medium text-[var(--accent-2)] disabled:opacity-50"
                             >
                               确认撤销
@@ -523,7 +620,7 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
                     <button
                       type="button"
                       disabled={setStage.isPending}
-                      onClick={() => setStage.mutate(stage)}
+                      onClick={() => setStage.mutate({ projectId: project.id, stage, date: markDate || today })}
                       className="rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
                     >
                       {reached ? "保存日期" : "确认达成"}
@@ -542,9 +639,20 @@ function StageRuler({ project, today }: { project: Project; today: string }) {
           );
         })}
       </ol>
-      {saveFailed || setStage.isError || clearStage.isError ? (
-        <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败：阶段记录没有变动，请重试。</p>
-      ) : null}
+      <MutationStatusLine
+        pending={setStage.isPending}
+        pendingText="◐ 正在保存阶段标记…"
+        saved={setSaved}
+        error={setErr}
+        onRetry={setRetryVars ? () => setStage.mutate(setRetryVars) : null}
+      />
+      <MutationStatusLine
+        pending={clearStage.isPending}
+        pendingText="◐ 正在撤销阶段标记…"
+        saved={clearSaved}
+        error={clearErr}
+        onRetry={clearRetryVars ? () => clearStage.mutate(clearRetryVars) : null}
+      />
       <ProvenanceNote
         id="stageRuler"
         missingNow={
@@ -580,47 +688,60 @@ function ProjectCard({
   const [editNote, setEditNote] = useState(project.note ?? "");
   const [editNext, setEditNext] = useState(project.nextMilestone ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState(false);
-  const [updateFailed, setUpdateFailed] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSaved, setDeleteSaved] = useState<string | null>(null);
+  const [updateSaved, setUpdateSaved] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   // Stage ruler is collapsed by default; the fold state is local only,
   // so every fresh open of the page/tab starts collapsed.
   const [rulerOpen, setRulerOpen] = useState(false);
 
+  const updateAttempt = useRef<Parameters<typeof api.updateProject>[0] | null>(null);
   const update = useMutation({
-    mutationFn: () =>
-      api.updateProject({
-        id: project.id,
-        name: editName.trim(),
-        note: editNote.trim() || null,
-        nextMilestone: editNext.trim() || null,
-      }),
+    mutationFn: (vars: Parameters<typeof api.updateProject>[0]) => api.updateProject(vars),
+    onMutate: (vars) => {
+      updateAttempt.current = vars;
+      setUpdateSaved(null);
+      setUpdateError(null);
+    },
     onSuccess: (res) => {
       if (!res.forbidden && res.ok) {
         setEditing(false);
-        setUpdateFailed(false);
+        setUpdateSaved("✓ 已保存：项目修改已记下。");
       } else {
-        setUpdateFailed(true);
+        // Rejection: the edit form stays open with every field intact.
+        setUpdateError(res.forbidden ? "当前身份无权记录：创造数据仅所有者可写。" : "保存失败：填写内容已保留。");
       }
       invalidate();
     },
     // L0.5: fixed category only — upstream error text is never shown.
-    onError: () => setUpdateFailed(true),
+    onError: () => setUpdateError("保存失败：填写内容已保留。"),
   });
+  const deleteAttempt = useRef<Parameters<typeof api.deleteProject>[0] | null>(null);
   const del = useMutation({
-    mutationFn: () => api.deleteProject({ id: project.id }),
+    mutationFn: (vars: Parameters<typeof api.deleteProject>[0]) => api.deleteProject(vars),
+    onMutate: (vars) => {
+      deleteAttempt.current = vars;
+      setDeleteSaved(null);
+      setDeleteError(null);
+    },
     onSuccess: (res) => {
       if (res.ok && !res.forbidden) {
-        setDeleteError(false);
+        setDeleteSaved("✓ 已删除这个项目。");
+        // The card unmounts on refetch; the banner keeps the ✓ visible.
+        announceSaved(`✓ 已删除项目「${project.name}」及其阶段日期与推进记录。`);
       } else {
         // The delete is atomic server-side: a refusal means NOTHING was
         // deleted. Say so plainly and keep the card (and its records)
         // on screen so the owner can retry from the same state.
-        setDeleteError(true);
+        setDeleteError("删除失败：项目、阶段日期与推进记录都还完整保留，一条也没有删掉。");
       }
       invalidate();
     },
-    onError: () => setDeleteError(true),
+    onError: () => setDeleteError("删除失败：项目、阶段日期与推进记录都还完整保留，一条也没有删掉。"),
   });
+  const updateRetryVars = updateAttempt.current;
+  const deleteRetryVars = deleteAttempt.current;
 
   const allDone = project.nextStage == null;
   // The card's single statement of the next milestone lives in the
@@ -701,7 +822,14 @@ function ProjectCard({
             <button
               type="button"
               disabled={update.isPending || !editName.trim()}
-              onClick={() => update.mutate()}
+              onClick={() =>
+                  update.mutate({
+                    id: project.id,
+                    name: editName.trim(),
+                    note: editNote.trim() || null,
+                    nextMilestone: editNext.trim() || null,
+                  })
+                }
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
             >
               保存
@@ -710,7 +838,6 @@ function ProjectCard({
               取消
             </button>
           </div>
-          {updateFailed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">保存失败，请重试。</p> : null}
         </div>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
@@ -738,15 +865,12 @@ function ProjectCard({
               <button
                 type="button"
                 disabled={del.isPending}
-                onClick={() => {
-                  setDeleteError(false);
-                  del.mutate();
-                }}
+                onClick={() => del.mutate({ id: project.id })}
                 className="rounded-lg border border-[var(--accent-2)] px-3 py-1.5 text-sm font-medium text-[var(--accent-2)] disabled:opacity-50"
               >
                 确认删除项目
               </button>
-              <button type="button" onClick={() => { setConfirmDelete(false); setDeleteError(false); }} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)]">
+              <button type="button" onClick={() => { setConfirmDelete(false); setDeleteError(null); }} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)]">
                 不删
               </button>
             </>
@@ -760,11 +884,20 @@ function ProjectCard({
       {confirmDelete && !editing ? (
         <p className="mt-2 text-xs text-[var(--dim)]">删除项目会同时删掉它的阶段日期与全部推进记录。</p>
       ) : null}
-      {deleteError ? (
-        <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">
-          删除失败：项目、阶段日期与推进记录都还完整保留，一条也没有删掉。点「确认删除项目」可直接重试。
-        </p>
-      ) : null}
+      <MutationStatusLine
+        pending={update.isPending}
+        pendingText="◐ 正在保存项目修改…"
+        saved={updateSaved}
+        error={updateError}
+        onRetry={updateRetryVars ? () => update.mutate(updateRetryVars) : null}
+      />
+      <MutationStatusLine
+        pending={del.isPending}
+        pendingText="◐ 正在删除项目…"
+        saved={deleteSaved}
+        error={deleteError}
+        onRetry={deleteRetryVars ? () => del.mutate(deleteRetryVars) : null}
+      />
       <ProvenanceNote
         id="projectCard"
         missingNow={
@@ -799,17 +932,16 @@ function AddProgressForm({
   const [evidence, setEvidence] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const attempt = useRef<Parameters<typeof api.addProgress>[0] | null>(null);
 
   const add = useMutation({
-    mutationFn: () =>
-      api.addProgress({
-        projectId: Number(projectId),
-        date: date || data.today,
-        description: description.trim(),
-        evidence: evidence.trim(),
-        note: note.trim() || undefined,
-      }),
+    mutationFn: (vars: Parameters<typeof api.addProgress>[0]) => api.addProgress(vars),
+    onMutate: (vars) => {
+      attempt.current = vars;
+      setSaved(null);
+      setError(null);
+    },
     onSuccess: (res) => {
       if (res.forbidden) {
         setError("当前身份无权记录：创造数据仅所有者可写。");
@@ -822,11 +954,10 @@ function AddProgressForm({
       }
       if (res.code === "project_deleted") {
         // The project was deleted while this entry was being saved, so
-        // the entry is gone with it. The draft stays exactly as typed —
-        // only the dead project selection is cleared — so the user can
-        // re-file the same entry under another project.
+        // the entry is gone with it. The draft and the selection stay
+        // exactly as they were (L2.3); picking another project re-files
+        // the same entry, and 重试 resubmits the failed variables as-is.
         setError("所选项目已被删除，这条记录没有保存。填写内容已保留——换一个项目再提交即可。");
-        onProjectChange("");
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
         return;
       }
@@ -838,7 +969,7 @@ function AddProgressForm({
       setEvidence("");
       setNote("");
       setError(null);
-      setSaved(true);
+      setSaved("✓ 已记入账本。");
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
     // L0.5: fixed category only — upstream error text is never shown.
@@ -847,7 +978,8 @@ function AddProgressForm({
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    setSaved(false);
+    setSaved(null);
+    attempt.current = null; // local validation below is not a mutation failure
     if (!projectId) {
       setError("先选一个项目。");
       return;
@@ -860,15 +992,28 @@ function AddProgressForm({
       setError("每条记录都要有成果 / 证据引用：一个链接，或一句话说明成果在哪。");
       return;
     }
-    add.mutate();
+    add.mutate({
+      projectId: Number(projectId),
+      date: date || data.today,
+      description: description.trim(),
+      evidence: evidence.trim(),
+      note: note.trim() || undefined,
+    });
   };
+  const retryVars = attempt.current;
 
   if (data.projects.length === 0) {
     return (
       <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
         <h2 className="font-display text-lg font-bold">记一条产出</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">先在「项目」里添加一个自有产品 / 项目，再回来记它的推进。</p>
-        {error ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">{error}</p> : null}
+        <MutationStatusLine
+          pending={add.isPending}
+          pendingText="◐ 正在保存产出…"
+          saved={saved}
+          error={error}
+          onRetry={retryVars ? () => add.mutate(retryVars) : null}
+        />
       </div>
     );
   }
@@ -906,8 +1051,13 @@ function AddProgressForm({
         <label htmlFor="ap-note" className="mb-1 block text-sm text-[var(--dim)]">备注（可选，如投入时长 — 只作备注，不折算进度）</label>
         <input {...FIELDS.addProgress.note} id="ap-note" aria-label="备注" type="text" className={inputCls} placeholder="例如：约 2 小时" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
-      {saved && !error ? <p className="mt-3 text-sm text-[var(--accent)]">✓ 已记入账本。</p> : null}
+      <MutationStatusLine
+        pending={add.isPending}
+        pendingText="◐ 正在保存产出…"
+        saved={saved}
+        error={error}
+        onRetry={retryVars ? () => add.mutate(retryVars) : null}
+      />
       <button
         type="submit"
         disabled={add.isPending}
@@ -925,16 +1075,30 @@ function AddProgressForm({
 function EntryCard({ row, today }: { row: EntryRow; today: string }) {
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteSaved, setDeleteSaved] = useState<string | null>(null);
+  const attempt = useRef<Parameters<typeof api.deleteProgress>[0] | null>(null);
   const del = useMutation({
-    mutationFn: () => api.deleteProgress({ id: row.id }),
+    mutationFn: (vars: Parameters<typeof api.deleteProgress>[0]) => api.deleteProgress(vars),
+    onMutate: (vars) => {
+      attempt.current = vars;
+      setDeleteSaved(null);
+      setDeleteError(null);
+    },
     onSuccess: (res) => {
-      setDeleteFailed(!(res.ok && !res.forbidden));
+      if (res.ok && !res.forbidden) {
+        setDeleteSaved("✓ 已删除这条推进记录。");
+        // The card unmounts on refetch; the banner keeps the ✓ visible.
+        announceSaved("✓ 已删除一条推进记录。");
+      } else {
+        setDeleteError(res.forbidden ? "当前身份无权记录：创造数据仅所有者可写。" : "删除失败：这条记录还在。");
+      }
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
     // L0.5: fixed category only — upstream error text is never shown.
-    onError: () => setDeleteFailed(true),
+    onError: () => setDeleteError("删除失败：这条记录还在。"),
   });
+  const retryVars = attempt.current;
   return (
     <article className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-start justify-between gap-3">
@@ -969,7 +1133,7 @@ function EntryCard({ row, today }: { row: EntryRow; today: string }) {
             <button
               type="button"
               disabled={del.isPending}
-              onClick={() => del.mutate()}
+              onClick={() => del.mutate({ id: row.id })}
               className="rounded-lg border border-[var(--accent-2)] px-3 py-1.5 text-sm font-medium text-[var(--accent-2)] disabled:opacity-50"
             >
               确认删除这条
@@ -984,7 +1148,13 @@ function EntryCard({ row, today }: { row: EntryRow; today: string }) {
           </button>
         )}
       </div>
-      {deleteFailed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">删除失败，请重试。</p> : null}
+      <MutationStatusLine
+        pending={del.isPending}
+        pendingText="◐ 正在删除这条记录…"
+        saved={deleteSaved}
+        error={deleteError}
+        onRetry={retryVars ? () => del.mutate(retryVars) : null}
+      />
     </article>
   );
 }
@@ -1070,15 +1240,17 @@ function AddProjectForm() {
   const [note, setNote] = useState("");
   const [next, setNext] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const attempt = useRef<Parameters<typeof api.addProject>[0] | null>(null);
 
   const add = useMutation({
-    mutationFn: () =>
-      api.addProject({
-        name: name.trim(),
-        note: note.trim() || undefined,
-        nextMilestone: next.trim() || undefined,
-      }),
-    onSuccess: (res) => {
+    mutationFn: (vars: Parameters<typeof api.addProject>[0]) => api.addProject(vars),
+    onMutate: (vars) => {
+      attempt.current = vars;
+      setSaved(null);
+      setError(null);
+    },
+    onSuccess: (res, vars) => {
       if (res.forbidden) {
         setError("当前身份无权记录：创造数据仅所有者可写。");
       } else if (res.ok) {
@@ -1086,6 +1258,8 @@ function AddProjectForm() {
         setNote("");
         setNext("");
         setError(null);
+        // The form stays open, so the ✓ survives the refetch in place.
+        setSaved(`✓ 已保存：项目「${vars.name}」已添加。`);
       } else {
         setError("保存失败，请重试。");
       }
@@ -1097,12 +1271,19 @@ function AddProjectForm() {
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
+    setSaved(null);
+    attempt.current = null; // local validation below is not a mutation failure
     if (!name.trim()) {
       setError("先给项目起个名字。");
       return;
     }
-    add.mutate();
+    add.mutate({
+      name: name.trim(),
+      note: note.trim() || undefined,
+      nextMilestone: next.trim() || undefined,
+    });
   };
+  const retryVars = attempt.current;
 
   if (!open) {
     return (
@@ -1145,7 +1326,13 @@ function AddProjectForm() {
           <input {...FIELDS.addProject.nextMilestone} id="np-next" aria-label="下一里程碑" type="text" className={inputCls} placeholder="例如：做出第一个能跑的版本" value={next} onChange={(e) => setNext(e.target.value)} />
         </div>
       </div>
-      {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">{error}</p> : null}
+      <MutationStatusLine
+        pending={add.isPending}
+        pendingText="◐ 正在保存项目…"
+        saved={saved}
+        error={error}
+        onRetry={retryVars ? () => add.mutate(retryVars) : null}
+      />
       <button
         type="submit"
         disabled={add.isPending || !name.trim()}
@@ -1167,6 +1354,7 @@ export function App() {
   const [formProjectId, setFormProjectId] = useState<string>("");
   const [ledgerFilter, setLedgerFilter] = useState<string>("all");
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => api.getDashboard({}) });
+  const savedBanner = useSavedNotice();
   const data = dashboard.data;
 
   const tabs: Array<{ key: Tab; label: string }> = [
@@ -1225,6 +1413,22 @@ export function App() {
           </div>
         </nav>
 
+        {savedBanner ? (
+          <div
+            role="status"
+            className="mt-3 flex items-center justify-between gap-3 rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--accent)]"
+          >
+            <span>{savedBanner}</span>
+            <button
+              type="button"
+              aria-label="关闭已保存提示"
+              onClick={() => announceSaved(null)}
+              className="shrink-0 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--dim)]"
+            >
+              关闭
+            </button>
+          </div>
+        ) : null}
         {data && data.reconciliation.length > 0 ? (
           <section
             aria-label="重复记录对账"

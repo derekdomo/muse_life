@@ -227,7 +227,7 @@ check('check-in: re-applying the same feeling is idempotent (identical readiness
   JSON.stringify(checkedAgain) === JSON.stringify(checkedDown));
 check('check-in source: one row per date via onConflictDoUpdate on the date key, client saves against readiness.date',
   serverSrc.includes('.onConflictDoUpdate({ target: schema.morningCheckin.date')
-  && clientSrc.includes('api.saveMorningCheckin({ date: readiness.date, feeling, tags })'));
+  && clientSrc.includes('saveFeeling.mutate({ date: readiness.date, feeling, tags })') && clientSrc.includes('api.saveMorningCheckin(vars)'));
 
 // ------------------------------------------------------------ (7) crossing Monday
 const MONDAY = '2031-03-17'; // a Monday

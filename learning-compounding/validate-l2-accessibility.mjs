@@ -113,9 +113,12 @@ function runChecks(appSrc, cssSrc) {
   out["state: conversion badges are symbol + text (✓/◐/○)"] =
     appSrc.includes("✓ 已转化") && appSrc.includes("◐ 尝试中") &&
     appSrc.includes("○ 待转化");
+  // L2.3 (2026-12-10): the four hand-rolled alerts became the one
+  // shared MutationStatus alert every write renders through.
   const alertLines = appSrc.split("\n").filter((l) => l.includes('role="alert"'));
   out["state: every alert carries ⚠, not orange alone"] =
-    alertLines.length === 4 && alertLines.every((l) => l.includes("⚠")) &&
+    alertLines.length === 1 && alertLines.every((l) => l.includes("⚠")) &&
+    count(appSrc, "<MutationStatus") >= 8 &&
     appSrc.includes("⚠ 加载失败。");
   out["state: both charts separate series by dash, with a written key"] =
     count(appSrc, "strokeDasharray=") === 2 &&
@@ -172,7 +175,7 @@ mutation("selected tab loses its underline",
   app.replace("font-semibold underline decoration-2 underline-offset-4", "font-semibold"), css);
 mutation("an alert loses its ⚠",
   "state: every alert carries ⚠, not orange alone",
-  app.replace("⚠ {error}", "{error}"), css);
+  app.replace("⚠ {notice.text}", "{notice.text}"), css);
 mutation("converted series loses its dash",
   "state: both charts separate series by dash, with a written key",
   app.replace('strokeDasharray="7 5"', ""), css);

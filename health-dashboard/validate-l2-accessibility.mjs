@@ -114,9 +114,9 @@ function checks(css, app) {
     'status-mode marks are symbol + mode text':
       app.includes('{mark.symbol}</span> {mark.mode}·状态期'),
     // --- dialog conclusion ---
-    'NO dialog/modal/drawer layer exists (details + inline + alert toast only)':
+    'NO dialog/modal/drawer layer exists (details + inline panels and inline alerts only)':
       !/<dialog|aria-modal|role="(dialog|alertdialog)"|showModal|className="[^"]*(modal|drawer|backdrop|overlay)/.test(app) &&
-      app.includes('className="refresh-note" role="alert"'),
+      app.includes('outcome.phase === "error" ? "alert" : "status"'),
   };
 }
 
@@ -142,7 +142,7 @@ const mutations = [
   ['gap cell color-only', css0, app0.replace('day.conflict ? "冲突" : day.value === null ? "缺口"', 'day.conflict ? "" : day.value === null ? ""'),
     'seven-day gap/conflict are words （缺口/冲突/无记录/不可用）'],
   ['introduce a dialog', css0, `${app0}\nconst x = <dialog aria-modal="true" />;\n`,
-    'NO dialog/modal/drawer layer exists (details + inline + alert toast only)'],
+    'NO dialog/modal/drawer layer exists (details + inline panels and inline alerts only)'],
 ];
 for (const [name, css, app, key] of mutations) {
   const flipped = base[key] === true && checks(css, app)[key] === false;

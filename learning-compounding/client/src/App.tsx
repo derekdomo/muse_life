@@ -10,7 +10,7 @@ const FIELDS = actionFields<typeof Actions>();
 // learning details, personal values, local paths or upstream JSON
 // can reach the screen through an exception message.
 setFailureNoticeText(() => "操作失败，请重试。");
-import { api, type ApiResponse } from "./api";
+import { api, type ApiRequest, type ApiResponse } from "./api";
 
 type Dashboard = ApiResponse<typeof api, "getDashboard">;
 type SkillStat = Dashboard["skills"][number];
@@ -82,6 +82,60 @@ function newRequestId(): string {
   const c = globalThis.crypto;
   if (c && typeof c.randomUUID === "function") return c.randomUUID();
   return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/* ---------------- L2.3 mutation 三态 ----------------
+   Every write the client calls (recordLearningInput, startAttempt,
+   saveOutput, markConverted, unmarkConverted, deleteInput, addSkill,
+   updateSkill, deleteSkill — getDashboard is the only read, and the
+   server has no other entry point) shows the same three visible
+   states in words + symbol, never color alone: ◐ 正在… while the
+   request is in flight, ✓ … only after the server confirms the
+   write, ⚠ … on a thrown error OR a business rejection
+   (ok !== true / forbidden / conflict / revoked / notFound).
+   A failure keeps the typed input and the current selection exactly
+   as they were, remembers the exact variables that failed, and the
+   retry button below resubmits those same variables unchanged
+   (the one exception is a revoked conversion key, which the server
+   tombstoned forever: the retry keeps the same payload under a
+   fresh key, and the copy says so). Local state never claims a save
+   the server did not confirm, error copy is fixed Chinese (never a
+   raw exception), and a success notice lives in a component that
+   survives the post-save refetch — for rows that disappear on
+   success (deletes, filter changes) the parent section holds it.
+   Locked by validate-l2-mutation-states.mjs. */
+
+type MutationNotice = { state: "saving" | "saved" | "error"; text: string };
+
+function MutationStatus({
+  notice,
+  onRetry,
+}: {
+  notice: MutationNotice | null;
+  onRetry?: () => void;
+}) {
+  if (!notice) return null;
+  if (notice.state === "error") {
+    return (
+      <div className="mt-3">
+        <p role="alert" className="text-sm text-[var(--accent-2)]">⚠ {notice.text}</p>
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-2 rounded-lg border border-[var(--accent-2)] px-3 py-1.5 text-sm font-medium text-[var(--accent-2)]"
+          >
+            ↻ 重试（原样重交刚才失败的内容）
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <p role="status" className="mt-3 text-sm font-medium">
+      {notice.state === "saving" ? `◐ ${notice.text}` : `✓ ${notice.text}`}
+    </p>
+  );
 }
 
 /* ---------------- L2.1 来源、公式与缺失项 ----------------
@@ -370,39 +424,51 @@ function QuickAdd({ data }: { data: Dashboard }) {
   const [topic, setTopic] = useState("");
   const [skillId, setSkillId] = useState<string>("");
   const [minutes, setMinutes] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<MutationNotice | null>(null);
+  const [failedVars, setFailedVars] = useState<ApiRequest<typeof api, "recordLearningInput"> | null>(null);
 
   const add = useMutation({
-    mutationFn: () =>
-      api.recordLearningInput({
-        date: date || data.today,
-        sourceType,
-        topic: topic.trim(),
-        skillId: skillId === "" ? null : Number(skillId),
-        // Blank duration = unknown (stored as NULL), never a fake 0.
-        minutes: minutes === "" ? undefined : Number(minutes),
-        converted: false,
-      }),
-    onSuccess: (res) => {
+    mutationFn: (vars: ApiRequest<typeof api, "recordLearningInput">) =>
+      api.recordLearningInput(vars),
+    onMutate: () => setNotice({ state: "saving", text: "正在保存这条输入…" }),
+    onSuccess: (res, vars) => {
       if (res.forbidden || !res.ok) {
-        setError("当前身份无权记录：学习数据仅所有者可写。");
+        // Business rejection is a failure: keep every field as typed.
+        setFailedVars(vars);
+        setNotice({ state: "error", text: "保存失败：当前身份无权记录，学习数据仅所有者可写。你填的内容还在。" });
         return;
       }
+      setFailedVars(null);
       setTopic("");
       setMinutes("");
-      setError(null);
+      setNotice({
+        state: "saved",
+        text: res.id != null ? `已保存：这条输入已记入账本（#${res.id}）。` : "已保存：这条输入已记入账本。",
+      });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: () => setError("保存失败，请重试。"),
+    onError: (_err, vars) => {
+      setFailedVars(vars);
+      setNotice({ state: "error", text: "保存失败，你填的内容还在。" });
+    },
   });
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!topic.trim()) {
-      setError("先写下这条输入的主题。");
+      setFailedVars(null);
+      setNotice({ state: "error", text: "先写下这条输入的主题。" });
       return;
     }
-    add.mutate();
+    add.mutate({
+      date: date || data.today,
+      sourceType,
+      topic: topic.trim(),
+      skillId: skillId === "" ? null : Number(skillId),
+      // Blank duration = unknown (stored as NULL), never a fake 0.
+      minutes: minutes === "" ? undefined : Number(minutes),
+      converted: false,
+    });
   };
 
   const inputCls =
@@ -445,13 +511,16 @@ function QuickAdd({ data }: { data: Dashboard }) {
           <input {...FIELDS.recordLearningInput.minutes} id="qa-minutes" aria-label="时长（分钟）" type="number" inputMode="numeric" className={inputCls} placeholder="留空 = 未知" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
         </div>
       </div>
-      {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">⚠ {error}</p> : null}
+      <MutationStatus
+        notice={notice}
+        onRetry={failedVars ? () => add.mutate(failedVars) : undefined}
+      />
       <button
         type="submit"
         disabled={add.isPending}
         className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-base font-semibold text-[var(--on-accent)] disabled:opacity-50"
       >
-        {add.isPending ? "保存中…" : "＋ 记入账本"}
+        {add.isPending ? "◐ 正在保存…" : "＋ 记入账本"}
       </button>
       <p className="mt-3 text-xs text-[var(--faint)]">Muse 交付调研报告、点子扫描或小红书摘要时，也会直接记入这本账。</p>
     </form>
@@ -467,7 +536,12 @@ function ActionCard({ data }: { data: Dashboard }) {
   const [phase, setPhase] = useState<"idle" | "trying" | "done">("idle");
   const [outputType, setOutputType] = useState<OutputType>("note");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [startNotice, setStartNotice] = useState<MutationNotice | null>(null);
+  const [failedStart, setFailedStart] = useState<ApiRequest<typeof api, "startAttempt"> | null>(null);
+  const [saveNotice, setSaveNotice] = useState<MutationNotice | null>(null);
+  const [failedSave, setFailedSave] = useState<
+    (ApiRequest<typeof api, "saveOutput"> & { topic: string }) | null
+  >(null);
   const [doneText, setDoneText] = useState<string | null>(null);
   // Save receipt: the FULL saveOutput response exactly as the server
   // returned it, plus the identity of the input that was saved. On an
@@ -506,58 +580,80 @@ function ActionCard({ data }: { data: Dashboard }) {
     setPickIdx(nextIdx);
     setPhase("idle");
     setNote("");
-    setError(null);
+    setStartNotice(null);
+    setFailedStart(null);
+    setSaveNotice(null);
+    setFailedSave(null);
     setDoneText(null);
     setReceipt(null);
     requestIdRef.current = null;
   };
 
   const start = useMutation({
-    mutationFn: (inputId: number) => api.startAttempt({ inputId }),
-    onSuccess: (res) => {
+    mutationFn: (vars: ApiRequest<typeof api, "startAttempt">) => api.startAttempt(vars),
+    onMutate: () => setStartNotice({ state: "saving", text: "正在记下这次尝试…" }),
+    onSuccess: (res, vars) => {
       if (res.forbidden || !res.ok) {
-        setError("开始尝试失败，请重试。");
+        setFailedStart(vars);
+        setStartNotice({
+          state: "error",
+          text: res.forbidden
+            ? "开始尝试失败：当前身份无权写入。这条输入还选着。"
+            : "开始尝试失败：这条输入可能已经转化或不存在。这条输入还选着。",
+        });
         return;
       }
+      setFailedStart(null);
       requestIdRef.current = newRequestId();
       setPhase("trying");
-      setError(null);
+      setStartNotice({ state: "saved", text: "已开始尝试（只记尝试状态，不算转化）。" });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: () => setError("开始尝试失败，请重试。"),
+    onError: (_err, vars) => {
+      setFailedStart(vars);
+      setStartNotice({ state: "error", text: "开始尝试失败，这条输入还选着。" });
+    },
   });
 
   const save = useMutation({
-    mutationFn: (vars: { inputId: number; topic: string }) => {
-      if (!requestIdRef.current) requestIdRef.current = newRequestId();
-      return api.saveOutput({
-        inputId: vars.inputId,
-        requestId: requestIdRef.current,
-        outputType,
-        outputNote: note.trim(),
-      });
+    mutationFn: (vars: ApiRequest<typeof api, "saveOutput"> & { topic: string }) => {
+      const { topic: _topic, ...request } = vars;
+      return api.saveOutput(request);
     },
+    onMutate: () => setSaveNotice({ state: "saving", text: "正在保存产出…" }),
     onSuccess: (res, vars) => {
       if (res.forbidden) {
-        setError("当前身份无权保存产出。草稿还在，可以重试。");
+        setFailedSave(vars);
+        setSaveNotice({ state: "error", text: "保存失败：当前身份无权保存产出。草稿还在。" });
         return;
       }
       if (!res.ok) {
         if (res.status === "revoked") {
           // This request's earlier conversion was revoked; the same
-          // key can never resurrect it. Rotate to a fresh key so the
-          // next tap is a deliberate new conversion.
-          requestIdRef.current = null;
-          setError("这条输入之前的转化已被撤销，这次保存没有生效。草稿还在，再点一次保存会记为一次新的转化。");
+          // key can never resurrect it. The retry keeps the exact
+          // same payload under a fresh key, so it is a deliberate
+          // new conversion — the only place a retry is not byte-for-
+          // byte the failed request, and the copy says so.
+          const fresh = newRequestId();
+          requestIdRef.current = fresh;
+          setFailedSave({ ...vars, requestId: fresh });
+          setSaveNotice({ state: "error", text: "这条输入之前的转化已被撤销，这次保存没有生效。草稿还在；重试会用同一份内容、换一个新请求记为一次新的转化。" });
           return;
         }
+        setFailedSave(vars);
         if (res.status === "conflict") {
-          setError("这次保存与同一次请求先前保存的内容不一致，已被拒绝，没有写入。草稿还在。");
+          setSaveNotice({ state: "error", text: "保存失败：这次保存与同一次请求先前保存的内容不一致，已被拒绝，没有写入。草稿还在。" });
           return;
         }
-        setError("保存失败，草稿还在。用同一请求重试不会重复计数。");
+        if (res.status === "notFound") {
+          setSaveNotice({ state: "error", text: "保存失败：这条输入已经不在账本里了，没有写入。草稿还在。" });
+          return;
+        }
+        setSaveNotice({ state: "error", text: "保存失败，草稿还在。用同一请求重试不会重复计数。" });
         return;
       }
+      setFailedSave(null);
+      setSaveNotice(null);
       setDoneText(
         res.alreadyConverted
           ? "这条输入此前已经记过产出了，没有重复计数。"
@@ -576,12 +672,25 @@ function ActionCard({ data }: { data: Dashboard }) {
       });
       setPhase("done");
       setNote("");
-      setError(null);
       requestIdRef.current = null;
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: () => setError("保存失败，草稿还在。用同一请求重试不会重复计数。"),
+    onError: (_err, vars) => {
+      setFailedSave(vars);
+      setSaveNotice({ state: "error", text: "保存失败，草稿还在。用同一请求重试不会重复计数。" });
+    },
   });
+
+  const submitSave = (inputId: number, topic: string) => {
+    if (!requestIdRef.current) requestIdRef.current = newRequestId();
+    save.mutate({
+      inputId,
+      topic,
+      requestId: requestIdRef.current,
+      outputType,
+      outputNote: note.trim(),
+    });
+  };
 
   const selectCls =
     "rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
@@ -679,10 +788,10 @@ function ActionCard({ data }: { data: Dashboard }) {
               <button
                 type="button"
                 disabled={start.isPending}
-                onClick={() => start.mutate(current.id)}
+                onClick={() => start.mutate({ inputId: current.id })}
                 className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
               >
-                {current.attemptStartedAt ? "继续尝试" : "开始尝试"}
+                {start.isPending ? "◐ 正在记下尝试…" : current.attemptStartedAt ? "继续尝试" : "开始尝试"}
               </button>
               <button
                 type="button"
@@ -724,10 +833,10 @@ function ActionCard({ data }: { data: Dashboard }) {
                 <button
                   type="button"
                   disabled={save.isPending || !note.trim()}
-                  onClick={() => save.mutate({ inputId: current.id, topic: current.topic })}
+                  onClick={() => submitSave(current.id, current.topic)}
                   className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  {save.isPending ? "保存中…" : "保存为产出"}
+                  {save.isPending ? "◐ 正在保存…" : "保存为产出"}
                 </button>
                 <button
                   type="button"
@@ -739,7 +848,14 @@ function ActionCard({ data }: { data: Dashboard }) {
               </div>
             </div>
           )}
-          {error ? <p role="alert" className="mt-3 text-sm text-[var(--accent-2)]">⚠ {error}</p> : null}
+          <MutationStatus
+            notice={startNotice}
+            onRetry={failedStart ? () => start.mutate(failedStart) : undefined}
+          />
+          <MutationStatus
+            notice={saveNotice}
+            onRetry={failedSave ? () => save.mutate(failedSave) : undefined}
+          />
         </div>
       ) : (
         <div className="mt-4 border-t border-[var(--border)] pt-3">
@@ -915,7 +1031,17 @@ function CohortFold({ data }: { data: Dashboard }) {
 
 /* ---------------- ledger ---------------- */
 
-function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
+function ConvertForm({
+  row,
+  onDone,
+  onSaved,
+}: {
+  row: InputRow;
+  onDone: () => void;
+  // Success is reported to the ledger section, which stays mounted
+  // when this form closes and the refetch re-filters the row away.
+  onSaved: (text: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [outputType, setOutputType] = useState<OutputType>("note");
   const [note, setNote] = useState("");
@@ -925,25 +1051,59 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
   // dropped when the form closes, so a deliberate re-mark after an
   // unmark always presents a fresh key (a new generation).
   const requestIdRef = useRef<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState<MutationNotice | null>(null);
+  const [failedVars, setFailedVars] = useState<ApiRequest<typeof api, "markConverted"> | null>(null);
   const mark = useMutation({
-    mutationFn: () => {
-      if (!requestIdRef.current) requestIdRef.current = newRequestId();
-      return api.markConverted({
-        id: row.id,
-        requestId: requestIdRef.current,
-        outputType,
-        outputNote: note.trim() || undefined,
-      });
-    },
-    onSuccess: (res) => {
-      if (res.forbidden || !res.ok) return;
+    mutationFn: (vars: ApiRequest<typeof api, "markConverted">) => api.markConverted(vars),
+    onMutate: () => setNotice({ state: "saving", text: "正在保存这次转化…" }),
+    onSuccess: (res, vars) => {
+      if (res.forbidden || !res.ok) {
+        // A refused mark used to close over silence; now every
+        // rejection is a visible failure and the draft stays put.
+        if (res.status === "revoked") {
+          const fresh = newRequestId();
+          requestIdRef.current = fresh;
+          setFailedVars({ ...vars, requestId: fresh });
+          setNotice({ state: "error", text: "这条输入之前的转化已被撤销，这次标记没有生效。草稿还在；重试会用同一份内容、换一个新请求记为一次新的转化。" });
+          return;
+        }
+        setFailedVars(vars);
+        setNotice({
+          state: "error",
+          text: res.forbidden
+            ? "保存失败：当前身份无权写入。草稿还在。"
+            : res.status === "conflict"
+              ? "保存失败：这次标记与同一次请求先前保存的内容不一致，已被拒绝，没有写入。草稿还在。"
+              : res.status === "notFound"
+                ? "保存失败：这条输入已经不在账本里了，没有写入。草稿还在。"
+                : "保存失败，草稿还在。用同一请求重试不会重复计数。",
+        });
+        return;
+      }
+      setFailedVars(null);
       requestIdRef.current = null;
+      onSaved(
+        res.status === "alreadyConverted"
+          ? `#${row.id} 此前已经记过产出了，没有重复计数。`
+          : `已保存：#${row.id} 已标记为已转化。`,
+      );
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onDone();
     },
-    onError: () => setFailed(true),
+    onError: (_err, vars) => {
+      setFailedVars(vars);
+      setNotice({ state: "error", text: "保存失败，草稿还在。用同一请求重试不会重复计数。" });
+    },
   });
+  const submitMark = () => {
+    if (!requestIdRef.current) requestIdRef.current = newRequestId();
+    mark.mutate({
+      id: row.id,
+      requestId: requestIdRef.current,
+      outputType,
+      outputNote: note.trim() || undefined,
+    });
+  };
   const inputCls =
     "w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-base text-[var(--text)] outline-none focus:border-[var(--accent)]";
   return (
@@ -966,30 +1126,84 @@ function ConvertForm({ row, onDone }: { row: InputRow; onDone: () => void }) {
         <button
           type="button"
           disabled={mark.isPending}
-          onClick={() => mark.mutate()}
+          onClick={submitMark}
           className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
         >
-          确认转化
+          {mark.isPending ? "◐ 正在保存…" : "确认转化"}
         </button>
         <button type="button" onClick={onDone} className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm text-[var(--dim)]">
           取消
         </button>
       </div>
-      {failed ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">⚠ 保存失败，请重试。</p> : null}
+      <MutationStatus
+        notice={notice}
+        onRetry={failedVars ? () => mark.mutate(failedVars) : undefined}
+      />
     </div>
   );
 }
 
-function LedgerRow({ row, today }: { row: InputRow; today: string }) {
+function LedgerRow({
+  row,
+  today,
+  onSaved,
+}: {
+  row: InputRow;
+  today: string;
+  onSaved: (text: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [converting, setConverting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-  // Even a refused write invalidates: the refetched dashboard carries
-  // the forbidden flag and the app switches to the permission page.
-  const unmark = useMutation({ mutationFn: () => api.unmarkConverted({ id: row.id }), onSuccess: invalidate });
-  const del = useMutation({ mutationFn: () => api.deleteInput({ id: row.id }), onSuccess: invalidate });
-
+  // Saving / error live on the row; success goes to the ledger
+  // section (onSaved) because a delete or a status filter can unmount
+  // this row the moment the refetch lands. A rejection is NOT
+  // invalidated away: the row, the confirm state and the retry stay.
+  const [notice, setNotice] = useState<MutationNotice | null>(null);
+  const [failedVars, setFailedVars] = useState<
+    | { kind: "unmark"; vars: ApiRequest<typeof api, "unmarkConverted"> }
+    | { kind: "delete"; vars: ApiRequest<typeof api, "deleteInput"> }
+    | null
+  >(null);
+  const unmark = useMutation({
+    mutationFn: (vars: ApiRequest<typeof api, "unmarkConverted">) => api.unmarkConverted(vars),
+    onMutate: () => setNotice({ state: "saving", text: "正在撤销这次转化…" }),
+    onSuccess: (res, vars) => {
+      if (res.forbidden || !res.ok) {
+        setFailedVars({ kind: "unmark", vars });
+        setNotice({ state: "error", text: "撤销失败：当前身份无权写入。这条还保持已转化。" });
+        return;
+      }
+      setFailedVars(null);
+      setNotice(null);
+      onSaved(`已保存：#${row.id} 的转化已撤销，回到待转化。`);
+      invalidate();
+    },
+    onError: (_err, vars) => {
+      setFailedVars({ kind: "unmark", vars });
+      setNotice({ state: "error", text: "撤销失败，这条还保持已转化。" });
+    },
+  });
+  const del = useMutation({
+    mutationFn: (vars: ApiRequest<typeof api, "deleteInput">) => api.deleteInput(vars),
+    onMutate: () => setNotice({ state: "saving", text: "正在删除这条…" }),
+    onSuccess: (res, vars) => {
+      if (res.forbidden || !res.ok) {
+        setFailedVars({ kind: "delete", vars });
+        setNotice({ state: "error", text: "删除失败：当前身份无权写入。这条还在账本里。" });
+        return;
+      }
+      setFailedVars(null);
+      setNotice(null);
+      onSaved(`已删除：#${row.id}「${row.topic}」已从账本删除。`);
+      invalidate();
+    },
+    onError: (_err, vars) => {
+      setFailedVars({ kind: "delete", vars });
+      setNotice({ state: "error", text: "删除失败，这条还在账本里。" });
+    },
+  });
   return (
     <article
       id={`ledger-row-${row.id}`}
@@ -1040,10 +1254,10 @@ function LedgerRow({ row, today }: { row: InputRow; today: string }) {
           <button
             type="button"
             disabled={unmark.isPending}
-            onClick={() => unmark.mutate()}
+            onClick={() => unmark.mutate({ id: row.id })}
             className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] disabled:opacity-50"
           >
-            撤销转化
+            {unmark.isPending ? "◐ 正在撤销…" : "撤销转化"}
           </button>
         ) : (
           <button
@@ -1060,10 +1274,10 @@ function LedgerRow({ row, today }: { row: InputRow; today: string }) {
             <button
               type="button"
               disabled={del.isPending}
-              onClick={() => del.mutate()}
+              onClick={() => del.mutate({ id: row.id })}
               className="rounded-lg border border-[var(--accent-2)] px-3 py-1.5 text-sm font-medium text-[var(--accent-2)] disabled:opacity-50"
             >
-              确认删除这条
+              {del.isPending ? "◐ 正在删除…" : "确认删除这条"}
             </button>
             <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)]">
               不删
@@ -1080,7 +1294,20 @@ function LedgerRow({ row, today }: { row: InputRow; today: string }) {
           撤销转化后这条回到待转化；之后重新标记会以新的转化时间重新计入，不会恢复旧的转化日。
         </p>
       ) : null}
-      {converting && !row.converted ? <ConvertForm row={row} onDone={() => setConverting(false)} /> : null}
+      <MutationStatus
+        notice={notice}
+        onRetry={
+          failedVars
+            ? () =>
+                failedVars.kind === "unmark"
+                  ? unmark.mutate(failedVars.vars)
+                  : del.mutate(failedVars.vars)
+            : undefined
+        }
+      />
+      {converting && !row.converted ? (
+        <ConvertForm row={row} onDone={() => setConverting(false)} onSaved={onSaved} />
+      ) : null}
     </article>
   );
 }
@@ -1089,6 +1316,10 @@ function Ledger({ data }: { data: Dashboard }) {
   const [status, setStatus] = useState<"all" | "converted" | "pending">("all");
   const [skillFilter, setSkillFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  // Row successes land here: this section survives the refetch that
+  // deletes or re-filters the row that was just written.
+  const [savedNotice, setSavedNotice] = useState<MutationNotice | null>(null);
+  const reportSaved = (text: string) => setSavedNotice({ state: "saved", text });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1135,6 +1366,11 @@ function Ledger({ data }: { data: Dashboard }) {
           bareConverted > 0 ? `${bareConverted} 条已转化但没有产出类型` : null,
         ])}
       />
+      {savedNotice ? (
+        <div className="sticky top-[68px] z-10 mb-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 pb-3">
+          <MutationStatus notice={savedNotice} />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="按转化状态筛选" className="flex overflow-hidden rounded-lg border border-[var(--border)]">
           {(
@@ -1184,7 +1420,7 @@ function Ledger({ data }: { data: Dashboard }) {
             <h3 className="text-sm font-medium text-[var(--dim)]">{formatDay(g.date, data.today)}</h3>
             <div className="mt-2 space-y-3">
               {g.rows.map((row) => (
-                <LedgerRow key={row.id} row={row} today={data.today} />
+                <LedgerRow key={row.id} row={row} today={data.today} onSaved={reportSaved} />
               ))}
             </div>
           </div>
@@ -1208,33 +1444,75 @@ function SkillManager({ data }: { data: Dashboard }) {
   const [editName, setEditName] = useState("");
   const [editNote, setEditNote] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [skillError, setSkillError] = useState<string | null>(null);
+  const [addNotice, setAddNotice] = useState<MutationNotice | null>(null);
+  const [failedAdd, setFailedAdd] = useState<ApiRequest<typeof api, "addSkill"> | null>(null);
+  // Update / delete saving+error show next to the list, and their
+  // success lives here too: the editor closes and a deleted skill's
+  // row unmounts on refetch, this section does not.
+  const [updateNotice, setUpdateNotice] = useState<MutationNotice | null>(null);
+  const [failedUpdate, setFailedUpdate] = useState<ApiRequest<typeof api, "updateSkill"> | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState<MutationNotice | null>(null);
+  const [failedDelete, setFailedDelete] = useState<
+    (ApiRequest<typeof api, "deleteSkill"> & { name: string }) | null
+  >(null);
 
   const addSkill = useMutation({
-    mutationFn: () => api.addSkill({ name: newName.trim(), note: newNote.trim() || undefined }),
-    onSuccess: (res) => {
-      // On a refused write keep the typed text; the refetch below
-      // switches the app to the permission page.
-      if (!res.forbidden && res.ok) {
-        setNewName("");
-        setNewNote("");
+    mutationFn: (vars: ApiRequest<typeof api, "addSkill">) => api.addSkill(vars),
+    onMutate: () => setAddNotice({ state: "saving", text: "正在添加技能…" }),
+    onSuccess: (res, vars) => {
+      if (res.forbidden || !res.ok) {
+        setFailedAdd(vars);
+        setAddNotice({ state: "error", text: "添加失败：当前身份无权写入。你填的内容还在。" });
+        return;
       }
+      setFailedAdd(null);
+      setNewName("");
+      setNewNote("");
+      setAddNotice({ state: "saved", text: `已保存：技能「${res.name ?? vars.name}」已添加。` });
       invalidate();
     },
-    onError: () => setSkillError("添加失败，请重试。"),
+    onError: (_err, vars) => {
+      setFailedAdd(vars);
+      setAddNotice({ state: "error", text: "添加失败，你填的内容还在。" });
+    },
   });
   const updateSkill = useMutation({
-    mutationFn: (id: number) => api.updateSkill({ id, name: editName.trim(), note: editNote.trim() || null }),
-    onSuccess: (res) => {
-      if (!res.forbidden && res.ok) setEditingId(null);
+    mutationFn: (vars: ApiRequest<typeof api, "updateSkill">) => api.updateSkill(vars),
+    onMutate: () => setUpdateNotice({ state: "saving", text: "正在保存技能修改…" }),
+    onSuccess: (res, vars) => {
+      if (res.forbidden || !res.ok) {
+        setFailedUpdate(vars);
+        setUpdateNotice({ state: "error", text: "保存失败：当前身份无权写入。你改的内容还在编辑框里。" });
+        return;
+      }
+      setFailedUpdate(null);
+      setEditingId(null);
+      setUpdateNotice({ state: "saved", text: `已保存：技能「${vars.name}」的修改已生效。` });
       invalidate();
+    },
+    onError: (_err, vars) => {
+      setFailedUpdate(vars);
+      setUpdateNotice({ state: "error", text: "保存失败，你改的内容还在编辑框里。" });
     },
   });
   const deleteSkill = useMutation({
-    mutationFn: (id: number) => api.deleteSkill({ id }),
-    onSuccess: (res) => {
-      if (!res.forbidden && res.ok) setConfirmDeleteId(null);
+    mutationFn: (vars: ApiRequest<typeof api, "deleteSkill"> & { name: string }) =>
+      api.deleteSkill({ id: vars.id }),
+    onMutate: () => setDeleteNotice({ state: "saving", text: "正在删除技能…" }),
+    onSuccess: (res, vars) => {
+      if (res.forbidden || !res.ok) {
+        setFailedDelete(vars);
+        setDeleteNotice({ state: "error", text: "删除失败：当前身份无权写入。这个技能还在。" });
+        return;
+      }
+      setFailedDelete(null);
+      setConfirmDeleteId(null);
+      setDeleteNotice({ state: "saved", text: `已删除：技能「${vars.name}」已删除，它的账本记录保留为未关联技能。` });
       invalidate();
+    },
+    onError: (_err, vars) => {
+      setFailedDelete(vars);
+      setDeleteNotice({ state: "error", text: "删除失败，这个技能还在。" });
     },
   });
 
@@ -1247,11 +1525,11 @@ function SkillManager({ data }: { data: Dashboard }) {
         onSubmit={(ev: FormEvent) => {
           ev.preventDefault();
           if (!newName.trim()) {
-            setSkillError("先写下技能名称。");
+            setFailedAdd(null);
+            setAddNotice({ state: "error", text: "先写下技能名称。" });
             return;
           }
-          setSkillError(null);
-          addSkill.mutate();
+          addSkill.mutate({ name: newName.trim(), note: newNote.trim() || undefined });
         }}
         className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4"
       >
@@ -1271,9 +1549,12 @@ function SkillManager({ data }: { data: Dashboard }) {
           disabled={addSkill.isPending || !newName.trim()}
           className="mt-4 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-base font-semibold text-[var(--on-accent)] disabled:opacity-50"
         >
-          ＋ 添加技能
+          {addSkill.isPending ? "◐ 正在添加…" : "＋ 添加技能"}
         </button>
-        {skillError ? <p role="alert" className="mt-2 text-sm text-[var(--accent-2)]">⚠ {skillError}</p> : null}
+        <MutationStatus
+          notice={addNotice}
+          onRetry={failedAdd ? () => addSkill.mutate(failedAdd) : undefined}
+        />
       </form>
 
       {data.skills.length > 0 ? (
@@ -1288,6 +1569,18 @@ function SkillManager({ data }: { data: Dashboard }) {
               : null,
           ])}
         />
+      ) : null}
+      {updateNotice || deleteNotice ? (
+        <div className="sticky top-[68px] z-10 mt-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 pb-3">
+          <MutationStatus
+            notice={updateNotice}
+            onRetry={failedUpdate ? () => updateSkill.mutate(failedUpdate) : undefined}
+          />
+          <MutationStatus
+            notice={deleteNotice}
+            onRetry={failedDelete ? () => deleteSkill.mutate(failedDelete) : undefined}
+          />
+        </div>
       ) : null}
       <div className="mt-4 space-y-3">
         {data.skills.map((skill) => (
@@ -1308,10 +1601,10 @@ function SkillManager({ data }: { data: Dashboard }) {
                   <button
                     type="button"
                     disabled={updateSkill.isPending || !editName.trim()}
-                    onClick={() => updateSkill.mutate(skill.id)}
+                    onClick={() => updateSkill.mutate({ id: skill.id, name: editName.trim(), note: editNote.trim() || null })}
                     className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
                   >
-                    保存
+                    {updateSkill.isPending ? "◐ 正在保存…" : "保存"}
                   </button>
                   <button type="button" onClick={() => setEditingId(null)} className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm text-[var(--dim)]">
                     取消
@@ -1332,6 +1625,8 @@ function SkillManager({ data }: { data: Dashboard }) {
                   <button
                     type="button"
                     onClick={() => {
+                      setUpdateNotice(null);
+                      setFailedUpdate(null);
                       setEditingId(skill.id);
                       setEditName(skill.name);
                       setEditNote(skill.note ?? "");
@@ -1345,10 +1640,10 @@ function SkillManager({ data }: { data: Dashboard }) {
                       <button
                         type="button"
                         disabled={deleteSkill.isPending}
-                        onClick={() => deleteSkill.mutate(skill.id)}
+                        onClick={() => deleteSkill.mutate({ id: skill.id, name: skill.name })}
                         className="rounded-lg border border-[var(--accent-2)] px-3 py-1.5 text-sm font-medium text-[var(--accent-2)] disabled:opacity-50"
                       >
-                        确认删除
+                        {deleteSkill.isPending ? "◐ 正在删除…" : "确认删除"}
                       </button>
                       <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)]">
                         不删
