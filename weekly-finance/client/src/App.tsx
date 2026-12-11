@@ -21,6 +21,7 @@ import type { Actions } from "../../server/src/actions";
 import { TradingTab, type TradingIngestObservationsData, type TradingIngestStatusData } from "./TradingTab";
 import { OptionsTab, type OptionsTabData } from "./OptionsTab";
 import { Provenance } from "./Provenance";
+import { MutationState, type MutationFeedback } from "./MutationState";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -406,8 +407,8 @@ export function buildArchDemoPreview(scenario: ArchDemoScenario, asOfDate: ArchD
 // never labelled "数据已更新": while running, the band says the
 // page still shows the last successful data.
 export function refreshStatusSymbol(status: RefreshStatus): string {
-  if (status === "running") return "↻";
-  if (status === "error") return "▲";
+  if (status === "running") return "◐";
+  if (status === "error") return "⚠";
   return "✓";
 }
 
@@ -4468,10 +4469,11 @@ export function txReviewIssueText(issue: string | null): string {
   }
 }
 
-function TxReviewCandidateItem({ candidate }: { candidate: TxReviewCandidateRow }) {
+function TxReviewCandidateItem({ candidate, onSaved }: { candidate: TxReviewCandidateRow; onSaved: (feedback: MutationFeedback) => void }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<MutationFeedback | null>(null);
+  const [failedCategory, setFailedCategory] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const merchantKey = candidate.normalizedMerchant;
   const confirmCategory = candidate.displayCategory ?? candidate.category ?? "UNCATEGORIZED";
@@ -4479,26 +4481,41 @@ function TxReviewCandidateItem({ candidate }: { candidate: TxReviewCandidateRow 
 
   const save = async (category: string) => {
     if (!merchantKey) {
-      setError("该交易缺少商户名，无法建立分类规则");
+      setFailedCategory(null);
+      setFeedback({ kind: "error", text: "保存失败：该交易缺少商户名，无法建立分类规则；原样重试不会改变结果。" });
       return;
     }
     const trimmed = category.trim();
     if (!trimmed) {
-      setError("请先输入新的分类");
+      setFailedCategory(null);
+      setFeedback({ kind: "error", text: "尚未保存：请先输入新的分类，再点「改为此分类」。" });
       return;
     }
-    setError(null);
+    setFailedCategory(null);
+    setFeedback({ kind: "saving", text: "正在保存分类规则…" });
     setSaving(true);
     try {
       const result = await api.saveCategoryRule({ normalizedMerchant: merchantKey, category: trimmed });
-      if (!result.ok) {
-        setError(txReviewIssueText(result.issue));
+      if (result.ok !== true || !result.rule) {
+        const terminal = result.issue === "forbidden" || result.issue === "missing_merchant" || result.issue === "missing_category";
+        setFailedCategory(terminal ? null : trimmed);
+        setFeedback({
+          kind: "error",
+          text: terminal
+            ? `保存失败：${txReviewIssueText(result.issue)}；输入已保留，原样重试不会改变结果，请按原因修正或换所有者账号。`
+            : `保存失败：${txReviewIssueText(result.issue)}；输入与本次分类已保留。`,
+        });
       } else {
+        // Success lives in the panel, so refetching/removing this
+        // candidate row cannot erase the confirmation.
+        onSaved({ kind: "saved", text: `已保存分类规则：${result.rule.normalizedMerchant} → ${result.rule.category}。` });
+        setFeedback(null);
         setDraft("");
         await queryClient.invalidateQueries({ queryKey: ["finance-dashboard"] });
       }
     } catch {
-      setError("保存失败，已保留输入，可重试");
+      setFailedCategory(trimmed);
+      setFeedback({ kind: "error", text: "保存请求未完成：输入与本次分类已保留，可原样重试。" });
     } finally {
       setSaving(false);
     }
@@ -4547,28 +4564,46 @@ function TxReviewCandidateItem({ candidate }: { candidate: TxReviewCandidateRow 
       ) : (
         <p className="tx-review-nomerchant">缺少商户名：可复核，但无法建立分类规则。</p>
       )}
-      {error ? <p className="tx-review-error" role="alert">{error}</p> : null}
+      <MutationState feedback={feedback} onRetry={failedCategory ? () => void save(failedCategory) : undefined} />
     </div>
   );
 }
 
 function TxReviewQueuePanel({ queue }: { queue: TxReviewQueueData | null }) {
   const queryClient = useQueryClient();
-  const [rulesError, setRulesError] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<MutationFeedback | null>(null);
+  const [deleteFeedback, setDeleteFeedback] = useState<MutationFeedback | null>(null);
+  const [failedDelete, setFailedDelete] = useState<TxCategoryRuleRow | null>(null);
+  const [deleteNeedsReload, setDeleteNeedsReload] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const deleteRule = async (rule: TxCategoryRuleRow) => {
-    setRulesError(null);
+    setFailedDelete(null);
+    setDeleteNeedsReload(false);
+    setDeleteFeedback({ kind: "saving", text: `正在删除规则：${rule.normalizedMerchant} → ${rule.category}…` });
     setDeletingId(rule.id);
     try {
       const result = await api.deleteCategoryRule({ id: rule.id });
-      if (!result.ok) {
-        setRulesError(txReviewIssueText(result.issue));
+      if (result.ok !== true) {
+        const terminal = result.issue === "forbidden";
+        setFailedDelete(terminal ? null : rule);
+        setDeleteFeedback({
+          kind: "error",
+          text: terminal
+            ? "删除失败：仅所有者可修改分类规则；规则仍保留，原样重试不会改变结果，请换所有者账号。"
+            : `删除失败：${txReviewIssueText(result.issue)}；规则仍保留。`,
+        });
+      } else if (!result.deleted) {
+        setDeleteNeedsReload(true);
+        setDeleteFeedback({ kind: "error", text: "删除未确认：服务端未找到这条规则，可能已在别处删除；原样重试无意义，请重新读取列表确认。" });
       } else {
+        // Panel-level state survives the deleted row unmounting.
+        setDeleteFeedback({ kind: "saved", text: `已删除规则：${rule.normalizedMerchant} → ${rule.category}。` });
         await queryClient.invalidateQueries({ queryKey: ["finance-dashboard"] });
       }
     } catch {
-      setRulesError("删除失败，可重试");
+      setFailedDelete(rule);
+      setDeleteFeedback({ kind: "error", text: "删除请求未完成：规则选择已保留，可原样重试；若其实已删除，服务端会明确返回未找到。" });
     } finally {
       setDeletingId(null);
     }
@@ -4582,6 +4617,7 @@ function TxReviewQueuePanel({ queue }: { queue: TxReviewQueueData | null }) {
         <span>{queue ? `待复核 ${queue.pendingTotal} 笔` : "暂无数据"}</span>
       </div>
       <p className="tx-review-disclaimer">分类仅用于本看板展示；与 Firance 月度口径不一致时以 Firance 为准。</p>
+      <MutationState feedback={saveFeedback} />
       {queue == null ? (
         <p className="recurring-panel__empty">待复核队列暂不可用；下一次日花销同步成功后，会按最新交易重新生成。</p>
       ) : (
@@ -4597,12 +4633,16 @@ function TxReviewQueuePanel({ queue }: { queue: TxReviewQueueData | null }) {
           ) : (
             <div className="tx-review-list">
               {queue.candidates.map((candidate) => (
-                <TxReviewCandidateItem key={candidate.id} candidate={candidate} />
+                <TxReviewCandidateItem key={candidate.id} candidate={candidate} onSaved={setSaveFeedback} />
               ))}
             </div>
           )}
           <h3 className="forecast-subhead">已生效规则（{queue.rules.length} 条）</h3>
-          {rulesError ? <p className="tx-review-error" role="alert">{rulesError}</p> : null}
+          <MutationState
+            feedback={deleteFeedback}
+            retryLabel={deleteNeedsReload ? "重新读取列表" : "原样重试"}
+            onRetry={failedDelete ? () => void deleteRule(failedDelete) : deleteNeedsReload ? () => void queryClient.invalidateQueries({ queryKey: ["finance-dashboard"] }) : undefined}
+          />
           {queue.rules.length === 0 ? (
             <p className="recurring-panel__empty">暂无规则。在上方候选行确认或修改分类后，同商户交易会按规则自动归类；删除规则后，该商户交易会回到待复核。</p>
           ) : (
@@ -4613,11 +4653,11 @@ function TxReviewQueuePanel({ queue }: { queue: TxReviewQueueData | null }) {
                   <button
                     type="button"
                     className="tx-review-delete"
-                    disabled={deletingId === rule.id}
+                    disabled={deletingId !== null}
                     aria-label={`删除规则 ${rule.normalizedMerchant} → ${rule.category}`}
                     onClick={() => void deleteRule(rule)}
                   >
-                    {deletingId === rule.id ? "删除中…" : "删除规则"}
+                    {deletingId === rule.id ? "◐ 删除中…" : "删除规则"}
                   </button>
                 </div>
               ))}
@@ -5468,11 +5508,11 @@ function RefreshStatusBand({
           disabled={checking}
           aria-label="检查进度（只读：只重新读取当前状态，不启动更新）"
         >
-          {checking ? "正在检查…" : "检查进度"}
+          {checking ? "◐ 正在检查…" : "检查进度"}
         </button>
         <span>只读检查：只重新读取状态，不启动更新、不生成新代次</span>
       </div>
-      {checking ? <p className="refresh-band__note">正在检查…</p> : null}
+      {checking ? <p className="refresh-band__note" role="status">◐ 正在只读检查进度，不启动更新…</p> : null}
       {checkFeedback ? (
         <div className="refresh-band__check-feedback">
           <p><strong>{checkFeedback.headline}</strong></p>
@@ -5527,13 +5567,61 @@ export function App() {
     queryFn: () => api.getDashboard({}),
     refetchInterval: (query) => query.state.data?.refresh.status === "running" ? 3000 : false,
   });
+  const [refreshFeedback, setRefreshFeedback] = useState<{
+    origin: "top" | "empty";
+    feedback: MutationFeedback;
+    retryable: boolean;
+  } | null>(null);
   const refresh = useMutation({
-    mutationFn: () => api.refreshFinanceData({}),
-    onSuccess: () => {
+    mutationFn: async (_origin: "top" | "empty") => await api.refreshFinanceData({}),
+    onMutate: (origin) => {
+      setRefreshFeedback({ origin, feedback: { kind: "saving", text: "正在启动更新…" }, retryable: false });
+    },
+    onSuccess: (result, origin) => {
+      if (result.ok !== true) {
+        const forbidden = result.status === "forbidden";
+        setRefreshFeedback({
+          origin,
+          feedback: {
+            kind: "error",
+            text: forbidden
+              ? "启动失败：财务数据仅所有者可更新；原样重试不会改变结果，请换所有者账号。"
+              : `启动失败：${result.message}；现有数据未被替换。`,
+          },
+          retryable: !forbidden,
+        });
+      } else if (result.status === "already_running") {
+        setRefreshFeedback({
+          origin,
+          feedback: { kind: "saved", text: "更新已在进行中，未重复启动；请等待或用「检查进度」只读查看。" },
+          retryable: false,
+        });
+      } else {
+        setRefreshFeedback({
+          origin,
+          feedback: { kind: "saved", text: result.message.includes("已完成") ? "更新已完成。" : "更新已启动；完成前继续显示上次成功数据。" },
+          retryable: false,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["finance-dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["finance-refresh-observations"] });
     },
+    onError: (_error, origin) => {
+      setRefreshFeedback({
+        origin,
+        feedback: { kind: "error", text: "启动请求未确认：可原样重试；若任务其实已启动，服务端不会重复启动。" },
+        retryable: true,
+      });
+    },
   });
+  const refreshMutationState = (origin: "top" | "empty") =>
+    refreshFeedback?.origin === origin ? (
+      <MutationState
+        feedback={refreshFeedback.feedback}
+        retryLabel="原样重试启动"
+        onRetry={refreshFeedback.retryable ? () => refresh.mutate(origin) : undefined}
+      />
+    ) : null;
   // The observations query lives here (not in the panel) so the
   // manual 「检查进度」 check refetches the exact same two read-only
   // queries the page already polls. Owner-only: it stays disabled
@@ -5628,12 +5716,13 @@ export function App() {
               <span className="status-dot" />
               {statusPillText(response?.data != null, status)}
             </div>
-            <button type="button" className="refresh-button" onClick={() => refresh.mutate()} disabled={isRefreshing} aria-label="立即更新财务数据">
+            <button type="button" className="refresh-button" onClick={() => refresh.mutate("top")} disabled={isRefreshing} aria-label="立即更新财务数据">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M18.5 9A7 7 0 0 0 6.4 6.4L4 9m16 6-2.4 2.6A7 7 0 0 1 5.5 15" /></svg>
-              {isRefreshing ? "更新中" : "立即更新"}
+              {isRefreshing ? "◐ 更新中" : "立即更新"}
             </button>
           </div>
         ) : null}
+        {!guestDenied ? refreshMutationState("top") : null}
 
         {!guestDenied && response ? (
           <RefreshStatusBand
@@ -5660,14 +5749,16 @@ export function App() {
           <div className="empty-state"><Provenance id="appState" currentMissing={["尚无已保存 dashboard 数据"]} />
             <div className="empty-state__rule" />
             <p>数据暂不可用：已保存的数据当前无法读取，这里没有可展示的旧值。请重新更新，从数据源重新读取后即可恢复显示。</p>
-            <button type="button" onClick={() => refresh.mutate()} disabled={isRefreshing}>{isRefreshing ? "正在更新…" : "重新更新"}</button>
+            <button type="button" onClick={() => refresh.mutate("empty")} disabled={isRefreshing}>{isRefreshing ? "◐ 正在更新…" : "重新更新"}</button>
+            {refreshMutationState("empty")}
             {visibleMessage ? <small>{visibleMessage}</small> : null}
           </div>
         ) : (
           <div className="empty-state"><Provenance id="appState" currentMissing={["尚无已保存 dashboard 数据"]} />
             <div className="empty-state__rule" />
             <p>首次同步会读取 Firance 月度快照，并把可匹配的账户余额更新到最新。</p>
-            <button type="button" onClick={() => refresh.mutate()} disabled={isRefreshing}>{isRefreshing ? "正在同步…" : "开始首次同步"}</button>
+            <button type="button" onClick={() => refresh.mutate("empty")} disabled={isRefreshing}>{isRefreshing ? "◐ 正在同步…" : "开始首次同步"}</button>
+            {refreshMutationState("empty")}
             {response?.refresh.message ? <small>{response.refresh.message}</small> : null}
           </div>
         )}

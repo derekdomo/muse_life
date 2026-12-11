@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, type ApiRequest } from "./api";
+import { MutationStatus, rejectionText, retryHandler, useOpNotice } from "./MutationStatus";
 import { sanitizeChapterHtml } from "./epub";
-import { newRequestId, statusMessage, type Book } from "./lib";
+import { newRequestId, type Book } from "./lib";
 import { Provenance } from "./Provenance";
 import {
   focusDialogInitial,
@@ -375,7 +376,8 @@ export function Reader({
   const [showToc, setShowToc] = useState(false);
   const [fontSize, setFontSize] = useState(18);
   const [selection, setSelection] = useState<SelectionInfo | null>(null);
-  const [snippetMsg, setSnippetMsg] = useState<string | null>(null);
+  const snippetOp = useOpNotice<SelectionInfo>();
+  const positionOp = useOpNotice<ApiRequest<typeof api, "savePosition">>();
   const [versionStale, setVersionStale] = useState(false);
   const [snapshot, setSnapshot] = useState<DisplaySnapshot | null>(null);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
@@ -558,16 +560,26 @@ export function Reader({
     [snapshot],
   );
 
+  // L2.3: the debounced scroll save is a real write, so it gets
+  // the same three states (a compact line under the header) — a
+  // failed position save is never silent, a thrown failure can be
+  // retried with the exact args, and a version conflict is
+  // terminal (the stale banner is the next step, not a retry).
   const savePosition = useMutation({
-    mutationFn: (args: { chapterIdx: number; charOffset: number }) =>
-      api.savePosition({
-        bookId: book.id,
-        ...args,
-        liveVersion: pinnedVersionRef.current ?? null,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "savePosition">) =>
+      api.savePosition(args),
     onSuccess: (res) => {
-      if (!res.ok && res.status === "conflict") setVersionStale(true);
+      if (res.ok) {
+        positionOp.saved("阅读位置已保存");
+      } else if (res.status === "conflict") {
+        setVersionStale(true);
+        positionOp.failed("阅读位置未保存：书籍已有新版本，旧版本的位置不会写入新版本，原样重试仍会被拒绝——请按上方提示切换新版。");
+      } else {
+        positionOp.failed(rejectionText(res.status, "阅读位置保存失败。"));
+      }
     },
+    onError: (_e, args) =>
+      positionOp.failed("阅读位置保存失败（正文不受影响，继续滚动也会再试）。", args),
   });
 
   // Restore the saved position once per displayed chapter PER
@@ -626,8 +638,10 @@ export function Reader({
         const snap = snapshotRef.current;
         if (!snap) return;
         savePosition.mutate({
+          bookId: book.id,
           chapterIdx: snap.idx,
           charOffset: currentTopOffset(root),
+          liveVersion: pinnedVersionRef.current ?? null,
         });
       }, 600);
     };
@@ -672,7 +686,7 @@ export function Reader({
       return;
     }
     setSelection(bound);
-    setSnippetMsg(null);
+    snippetOp.clear();
   };
 
   const saveSnippet = useMutation({
@@ -686,21 +700,23 @@ export function Reader({
         // The live version moved under this reader: the selection
         // stays on screen (never silently re-stamped), and the
         // banner offers the explicit switch to the new version.
+        // Terminal for this selection — no same-args retry.
         setVersionStale(true);
-        setSnippetMsg("书籍已有新版本，这段选文属于旧版本，未保存。你可以先复制留底，再切换新版。");
+        snippetOp.failed("书籍已有新版本，这段选文属于旧版本，未保存，原样重试仍会被拒绝。你可以先复制留底，再切换新版。");
         return;
       }
       if (res.ok) {
-        setSnippetMsg(res.status === "replayed" ? "这句已经存过了。" : "✓ 已存为片段");
+        snippetOp.saved(res.status === "replayed" ? "这句已经存过了，没有重复存。" : "已存为片段");
         setSelection(null);
         window.getSelection()?.removeAllRanges();
         snippetKeyRef.current = newRequestId();
         void queryClient.invalidateQueries({ queryKey: ["library"] });
       } else {
-        setSnippetMsg(statusMessage(res.status) ?? "保存失败，请重试。");
+        if (res.status === "deleted") snippetKeyRef.current = newRequestId();
+        snippetOp.failed(rejectionText(res.status, "保存失败，选文还在。"));
       }
     },
-    onError: () => setSnippetMsg("保存失败，请重试（输入还在）。"),
+    onError: (_e, sel) => snippetOp.failed("保存失败，选文还在下面。", sel),
   });
 
   const toc = snapshot?.toc ?? [];
@@ -750,7 +766,7 @@ export function Reader({
             aria-label="检查新版本"
             className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm disabled:opacity-40"
           >
-            检查新版本
+            {checkVersion.isPending ? "◐ 检查中…" : "检查新版本"}
           </button>
           <div className="ml-auto flex items-center gap-1" role="group" aria-label="字号">
             <button
@@ -778,6 +794,16 @@ export function Reader({
           >
             {checkMsg}
           </p>
+        )}
+        {(positionOp.notice || savePosition.isPending) && (
+          <div className="mx-auto max-w-2xl border-t border-[var(--border)] px-4 pb-1.5">
+            <MutationStatus
+              notice={positionOp.notice}
+              pending={savePosition.isPending}
+              pendingText="正在保存阅读位置…"
+              onRetry={retryHandler(positionOp, (v) => savePosition.mutate(v))}
+            />
+          </div>
         )}
         {showToc && (
           <nav aria-label="章节目录" className="max-h-64 overflow-y-auto border-t border-[var(--border)]">
@@ -968,8 +994,14 @@ export function Reader({
             <p className="mt-1 text-xs text-[var(--dim)]">
               出处：第 {selection.chapterIdx + 1} 章
               {selection.chapterLabel ? ` · ${selection.chapterLabel}` : ""}
-              （按选文时显示的章节保存）
+              （按选文时显示的章节保存）· 选文尚未保存，点下方按钮才写入
             </p>
+            <MutationStatus
+              notice={snippetOp.notice}
+              pending={saveSnippet.isPending}
+              pendingText="正在存为片段…"
+              onRetry={retryHandler(snippetOp, (v) => saveSnippet.mutate(v))}
+            />
             <Provenance
               title="选文出处"
               lines={[
@@ -1007,7 +1039,7 @@ export function Reader({
                 }}
                 className="flex-1 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)] disabled:opacity-40"
               >
-                {saveSnippet.isPending ? "保存中…" : "存为片段"}
+                {saveSnippet.isPending ? "◐ 保存中…" : "存为片段"}
               </button>
               <button
                 type="button"
@@ -1020,12 +1052,13 @@ export function Reader({
           </div>
         </div>
       )}
-      {snippetMsg && !selection && (
+      {snippetOp.notice && !selection && (
         <div
           role="status"
           className="fixed inset-x-0 bottom-6 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-[var(--text)] px-4 py-2 text-sm text-[var(--bg)]"
         >
-          {snippetMsg}
+          {snippetOp.notice.state === "error" ? "⚠ " : "✓ "}
+          {snippetOp.notice.text}
         </div>
       )}
     </div>

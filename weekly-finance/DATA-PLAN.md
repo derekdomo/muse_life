@@ -359,3 +359,11 @@ owner 视角实机以本人打开为准。
 - 只动呈现与说明层：未改公式、口径、阈值、数据、schema、权限、刷新/同步状态机、服务端或页面结构；未触发刷新/同步/Plaid/mutation。
 - 验证：`validate-l2-provenance.mjs` 静态交叉锁定 36 组说明常量/阈值与生产代码、覆盖 56 表面与标签、6 个内存变异翻红；typecheck 与既有回归实跑，预存失败 validate-monthly-facts 72/73（服务端 ingest issue:null 断言，本轮未动服务端）。
 - 局限：需服务端新字段才能确认的项（逐源成功时刻、逐笔日历构成、分类依据原文、交易/GEX 上游公式）列为未记录/无法确认，未为此改服务端。
+
+## L2.3 Mutation 三态审计（2026-12-10）
+
+- 全量清单（19 个服务端 action）：用户写操作/用户启动长任务 3 个——`refreshFinanceData`、`saveCategoryRule`、`deleteCategoryRule`；客户端只读 4 个——`getDashboard`、`getRefreshObservations`、`getTradingIngestObservations`、`probeTradingFetch`（只测不存）；客户端不调用、不适用本轮 UI 三态 12 个——`ingestFinanceData`、`ingestArchNetWorth`、`ingestArchDailySpend`、`ingestArchDailyIncome`、`ingestArchDailyInvest`、`saveTradingData`、`appendTradingJournal`、`getTradingSummary`、`ingestTradingDataFromUrl`、`stageTradingDataChunk`、`finalizeTradingDataPush`、`ingestTradingDataFromDisk`（回调/同步管线/调度或未接客户端的读取）。`validate-l2-mutation-states.mjs` 从生产源码解析并锁定三集合，新增未分类客户端调用或服务端 action 会翻红。仓库 `server/src/actions.ts` 已知分叉、只有 14 个 action，缺 5 个线上独有 action（`getTradingIngestObservations`、`probeTradingFetch`、`stageTradingDataChunk`、`finalizeTradingDataPush`、`ingestTradingDataFromDisk`，此前轮次已登记未回灌、线上已全量审计），故验证器服务端清单显式锁定两种已知树——恰好等于线上全量 19 个，或恰好等于全量减去上述具名 5 个——任何其他增删仍翻红（变异证明含新增未分类 action 与从全量删非具名 action），客户端调用集合锁定不变。
+- 三态规则：共享 `MutationState` 只负责呈现，紧邻操作显示 `◐` 进行中、`✓` 已保存/已启动/已完成、`⚠` 失败，均为符号+中文文字并带 status/alert 语义。抛错与业务拒绝都判失败：刷新 `ok!==true`；分类保存 `ok!==true` 或缺 rule；删除 `ok!==true`，且 `deleted:false` 明示未找到而非成功；只读探测 `ok!==true`。已有持久刷新状态机语义不变，只把状态带符号统一为 ◐/✓/⚠。
+- 保留与重试：分类输入、失败分类参数、待删规则选择、探测链接在失败后保留；可重试失败提供「原样重试」，使用失败时参数而非后来改动的输入。分类保存与删除成功提示上提到面板层，候选行/规则行因 refetch 卸载后仍可见。刷新请求抛错时明说未确认且服务端 claim 防止重复启动。
+- 例外：权限拒绝、缺商户/分类、探测 gate/forbidden 为终局或需修正输入，文案明说原样重试不会改变结果及下一步；刷新 `already_running` 明示未重复启动、等待或只读检查；删除未找到时提供重新读取列表，不假装原样删除有意义。纯本地目标/FIRE 试算与现金范围勾选原本已明示只在本页试算、不保存；筛选、搜索、页签和展开状态为即时视图状态，无保存暗示。
+- 范围与局限：纯客户端呈现层，未改服务端、公式、口径、阈值、数据、schema、migration、权限、同步/刷新状态机或页面结构。未触发任何真实 mutation、刷新、同步、导入、保存或删除；证据为静态/合成验证器、真实执行的内存变异翻红、typecheck 与既有回归，真实网络/服务端路径未实机触发。

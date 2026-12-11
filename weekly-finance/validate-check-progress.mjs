@@ -456,7 +456,7 @@ check("wiring: the 检查进度 button lives in the refresh band, read-only labe
   && appSrc.includes('className="refresh-band__check-button"')
   && appSrc.includes("只读检查：只重新读取状态，不启动更新、不生成新代次"));
 check("wiring: in-flight state shows 正在检查 and disables only the check button",
-  appSrc.includes('{checking ? "正在检查…" : "检查进度"}') && appSrc.includes("disabled={checking}"));
+  appSrc.includes('{checking ? "◐ 正在检查…" : "检查进度"}') && appSrc.includes("disabled={checking}"));
 check("wiring: the observations query is hoisted once (single getRefreshObservations call site)",
   (appSrc.match(/api\.getRefreshObservations/g) ?? []).length === 1
   && appSrc.includes('queryKey: ["finance-refresh-observations"]'));

@@ -152,8 +152,8 @@ function tradingSelectedCues(source) {
     source.includes("font-bold text-white underline decoration-2 underline-offset-4") &&
     source.includes("shadow-[inset_0_0_0_2px_var(--text)]") &&
     source.includes(">已选</span>") &&
-    source.includes('role="alert">✕ {urlError}') &&
-    source.includes('role="alert">✕ {probeError}')
+    source.includes('<MutationState feedback={probeFeedback}') &&
+    source.includes('kind: "error", text: "探测请求未完成')
   );
 }
 function noDialog(source) {
@@ -181,7 +181,7 @@ check("errors ✕, anomalies ⚠, error dot is a diamond", errorSymbols(css));
 check("每月结余: hatched income vs solid spend + shape legend + hatched tooltip swatch",
   hatchedIncomeSeries(app));
 check("every stale/partial line opens with ▲", staleSymbols(app));
-check("trading: underlined chip, ring+已选 day, ✕ probe errors", tradingSelectedCues(trading));
+check("trading: underlined chip, ring+已选 day, ⚠ MutationState probe errors", tradingSelectedCues(trading));
 
 // --- non-colour status: pre-existing channels this audit verified
 // (kept asserted so a later edit cannot silently drop them) ---
@@ -199,9 +199,9 @@ check("trading gains/losses: ▲▼ + explicit sign; daily bars split by the zer
   trading.includes("{arrow(n)} {compact ? fmtSignedCompact(n) : fmtSigned(n)}") &&
   trading.includes('<ReferenceLine y={0} stroke="var(--border)" />') &&
   trading.includes("▼ 最大回撤区间"));
-check("trading sync/probe outcomes: ✓/✕ + stage text",
+check("trading sync/probe outcomes: ✓/✕ history, ✓/⚠ probe + stage text",
   trading.includes('attempt.stage === "applied" ? "✓" : "✕"') &&
-  trading.includes('result.ok ? "✓" : "✕"'));
+  trading.includes('result.ok ? "✓" : "⚠"'));
 check("options: SignedMoney ▲ +/▼ −, gate/GEX/campaign symbols + text, 超限 text",
   options.includes('n > 0 ? "▲ +" : n < 0 ? "▼ −"') &&
   options.includes("{gate.symbol} {gate.text}") &&
@@ -227,9 +227,9 @@ const refreshStatusSymbol = new Function(
   `${extract("refreshStatusSymbol",
     "export function refreshStatusSymbol(status: RefreshStatus): string",
     "function refreshStatusSymbol(status)")}; return refreshStatusSymbol;`)();
-check("refreshStatusSymbol: ↻ running / ▲ error / ✓ ok",
-  refreshStatusSymbol("running") === "↻" &&
-  refreshStatusSymbol("error") === "▲" &&
+check("refreshStatusSymbol: ◐ running / ⚠ error / ✓ ok",
+  refreshStatusSymbol("running") === "◐" &&
+  refreshStatusSymbol("error") === "⚠" &&
   refreshStatusSymbol("idle") === "✓");
 const whatIfDeltaLabel = new Function(
   `${extract("whatIfDeltaLabel",

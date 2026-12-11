@@ -93,7 +93,8 @@ function evaluate(app, theme) {
   const count = (re, s = code) => (s.match(re) ?? []).length;
 
   // --- interactive inventory (source sites; mapped rows repeat at runtime)
-  r["inventory: 27 <button> sites"] = count(/<button\b/g) === 27;
+  // L2.3: +3 buttons （重试保存 / 改为新的一笔 / 重试保存重点）.
+  r["inventory: 30 <button> sites"] = count(/<button\b/g) === 30;
   r["inventory: 4 <input> sites (2 datetime, note, checkbox)"] =
     count(/<input\b/g) === 4;
   r["inventory: 1 <select> site"] = count(/<select\b/g) === 1;
@@ -171,10 +172,13 @@ function evaluate(app, theme) {
   r["notice: typed success|error"] =
     app.includes('kind: "success" | "error"') &&
     app.includes("useState<Notice | null>");
-  r["notice: every non-null setNotice carries a kind (7 = 3 success + 4 error)"] =
-    count(/setNotice\(\{/g, app) === 7 &&
+  // L2.3: the page-level notice became per-operation local statuses
+  // (entry/delete/priority); form and delete-row errors render their own
+  // ⚠ alerts, so 6 typed notices remain (3 success + 3 error).
+  r["notice: every non-null local status carries a kind (6 = 3 success + 3 error)"] =
+    count(/set(?:Entry|Delete|Priority)Status\(\{/g, app) === 6 &&
     count(/kind: "success",/g, app) === 3 &&
-    count(/kind: "error",/g, app) === 4;
+    count(/kind: "error",/g, app) === 3;
   r["notice: ⚠ for error, ✓ for success"] = app.includes(
     'notice.kind === "error" ? "⚠ " : "✓ "',
   );
@@ -196,13 +200,13 @@ function evaluate(app, theme) {
   // --- pending / disabled
   r["pending: save buttons relabel to 保存中… (2 sites)"] =
     count(/保存中…/g, app) === 2;
-  r["pending: delete button relabels to 删除中…"] = app.includes(
-    'deleteMutation.isPending ? "删除中…" : "确认删除"',
+  r["pending: delete button relabels to ◐ 删除中…"] = app.includes(
+    '? "◐ 删除中…"',
   );
   r["disabled: dashed-border shape cue in theme"] =
     /button:disabled\s*\{[^}]*border-style:\s*dashed/.test(theme);
-  r["disabled: 6 disabled sites (3 week nav + 3 pending)"] =
-    count(/disabled=\{/g) === 6;
+  r["disabled: 8 disabled sites (3 week nav + 5 pending incl. L2.3 retries)"] =
+    count(/disabled=\{/g) === 8;
 
   // --- selected / active / expanded
   r["filter: aria-pressed on the category button"] = app.includes(
@@ -401,7 +405,7 @@ for (const m of mutants) {
 // ---------------------------------------------------------------- report
 
 console.log(
-  "inventory: 27 button sites, 4 input sites, 1 select, 0 links, " +
+  "inventory: 30 button sites, 4 input sites, 1 select, 0 links, " +
     "0 textarea, 1 summary/details site, 0 custom role controls, 0 dialogs/modals",
 );
 console.log(

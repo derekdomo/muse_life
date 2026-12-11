@@ -9,14 +9,14 @@ Tooltip,
 XAxis,
 YAxis,
 } from "recharts";
-import { api } from "./api";
+import { api, type ApiRequest } from "./api";
+import { MutationStatus, rejectionText, retryHandler, useOpNotice } from "./MutationStatus";
 import { Provenance } from "./Provenance";
 import {
 FIELDS,
 fmtMinutes,
 snippetVersionState,
 sourceLabelOf,
-statusMessage,
 type Book,
 type Dashboard,
 type Library,
@@ -39,7 +39,8 @@ export function Home({
 }) {
   const queryClient = useQueryClient();
   const [reflectionDraft, setReflectionDraft] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const reflectionOp = useOpNotice<ApiRequest<typeof api, "updateSnippetReflection">>();
+  const internalizedOp = useOpNotice<boolean>();
   const savor = dashboard.savor;
   const totals = dashboard.totals;
 
@@ -49,33 +50,34 @@ export function Home({
   };
 
   const saveReflection = useMutation({
-    mutationFn: () =>
-      api.updateSnippetReflection({
-        id: savor?.id ?? -1,
-        version: savor?.version ?? 1,
-        reflection: reflectionDraft ?? "",
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "updateSnippetReflection">) =>
+      api.updateSnippetReflection(args),
     onSuccess: (res) => {
       if (res.ok) {
         setReflectionDraft(null);
-        setMsg("✓ 感悟已记下");
+        reflectionOp.saved("感悟已记下");
         invalidate();
       } else {
-        setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        if (res.status === "conflict") invalidate();
+        reflectionOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => reflectionOp.failed("保存失败，输入还在。", args),
   });
 
   const toggleInternalized = useMutation({
     mutationFn: (internalized: boolean) =>
       api.setSnippetInternalized({ id: savor?.id ?? -1, internalized }),
-    onSuccess: (res) => {
+    onSuccess: (res, internalized) => {
       if (res.ok) {
-        setMsg(res.ok ? "已更新" : null);
+        internalizedOp.saved(internalized ? "已标为已内化" : "已取消内化");
         invalidate();
+      } else {
+        internalizedOp.failed(rejectionText(res.status, "更新失败，标记没有改变。"));
       }
     },
+    onError: (_e, internalized) =>
+      internalizedOp.failed("更新失败，标记没有改变。", internalized),
   });
 
   const savorBook =
@@ -144,10 +146,16 @@ export function Home({
                   <button
                     type="button"
                     disabled={saveReflection.isPending}
-                    onClick={() => saveReflection.mutate()}
+                    onClick={() =>
+                      saveReflection.mutate({
+                        id: savor.id,
+                        version: savor.version,
+                        reflection: reflectionDraft ?? "",
+                      })
+                    }
                     className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)]"
                   >
-                    {saveReflection.isPending ? "保存中…" : "保存感悟"}
+                    {saveReflection.isPending ? "◐ 保存中…" : "保存感悟"}
                   </button>
                   <button
                     type="button"
@@ -176,7 +184,7 @@ export function Home({
                 aria-pressed={savor.internalized}
                 className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
               >
-                {savor.internalized ? "↩ 取消内化" : "✓ 标为已内化"}
+                {toggleInternalized.isPending ? "◐ 保存中…" : savor.internalized ? "↩ 取消内化" : "✓ 标为已内化"}
               </button>
               {savorBook != null && savorBook.chapterCount > 0 && (() => {
                 // Same shared tri-state as the snippets list
@@ -226,11 +234,18 @@ export function Home({
                 查看全部片段
               </button>
             </div>
-            {msg && (
-              <p role="status" className="mt-2 text-sm text-[var(--dim)]">
-                {msg}
-              </p>
-            )}
+            <MutationStatus
+              notice={reflectionOp.notice}
+              pending={saveReflection.isPending}
+              pendingText="正在保存感悟…"
+              onRetry={retryHandler(reflectionOp, (v) => saveReflection.mutate(v))}
+            />
+            <MutationStatus
+              notice={internalizedOp.notice}
+              pending={toggleInternalized.isPending}
+              pendingText="正在保存内化标记…"
+              onRetry={retryHandler(internalizedOp, (v) => toggleInternalized.mutate(v))}
+            />
           </article>
         ) : (
           <div className="mt-3 border-y-2 border-[var(--text)] py-6 text-center">

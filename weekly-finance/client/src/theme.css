@@ -1269,3 +1269,8 @@ footer p { margin: 3px 0; }
 .provenance-note>summary{cursor:pointer;text-decoration:underline;text-underline-offset:2px;padding:4px 0}
 .provenance-note__body{border:1px solid var(--border);border-radius:8px;padding:8px 10px;line-height:1.6}
 .provenance-note__body p{margin:4px 0}
+
+/* L2.3 mutation feedback: symbol + text, retry stays beside the operation. */
+.mutation-state { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; color:var(--text); font-size:12px; font-weight:650; line-height:1.5; }
+.mutation-state--error { color:var(--negative); }
+.mutation-state__retry { min-height:36px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }

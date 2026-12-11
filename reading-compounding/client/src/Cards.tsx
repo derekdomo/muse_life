@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, type ApiRequest } from "./api";
+import { MutationStatus, rejectionText, retryHandler, useOpNotice, type MutationNotice } from "./MutationStatus";
 import { Provenance } from "./Provenance";
 import {
 FIELDS,
 newRequestId,
-statusMessage,
 type Card,
 type Library,
 } from "./lib";
@@ -22,10 +22,14 @@ function CardItem({
   card,
   library,
   highlighted,
+  onDeleted,
 }: {
   card: Card;
   library: Library;
   highlighted: boolean;
+  // L2.3: delete success lives in the parent list (this card
+  // unmounts on the confirming refetch).
+  onDeleted: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -41,7 +45,10 @@ function CardItem({
   const [rScene, setRScene] = useState("");
   const [rOutcome, setROutcome] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const editOp = useOpNotice<ApiRequest<typeof api, "updateCard">>();
+  const tagsOp = useOpNotice<string[]>();
+  const reuseOp = useOpNotice<ApiRequest<typeof api, "recordCardReuse">>();
+  const deleteOp = useOpNotice<number>();
   // The reuse event this panel most recently registered (or replayed
   // after a lost response): located and highlighted in the list
   // below by its real server id, never re-registered.
@@ -68,20 +75,18 @@ function CardItem({
   const ownerTags = card.tags.filter((t) => t.origin === "owner").map((t) => t.tag);
 
   const saveEdit = useMutation({
-    mutationFn: () =>
-      api.updateCard({
-        id: card.id,
-        version: card.version,
-        core: core.trim(),
-        annotation: annotation.trim() || null,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "updateCard">) => api.updateCard(args),
     onSuccess: (res) => {
       if (res.ok) {
         setEditing(false);
+        editOp.saved("这张卡的修改已保存");
         invalidate();
-      } else setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+      } else {
+        if (res.status === "conflict") invalidate();
+        editOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
+      }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => editOp.failed("保存失败，输入还在。", args),
   });
 
   const saveTags = useMutation({
@@ -89,20 +94,16 @@ function CardItem({
     onSuccess: (res) => {
       if (res.ok) {
         setTagDraft(null);
+        tagsOp.saved("标签已保存");
         invalidate();
-      } else setMsg(statusMessage(res.status) ?? "标签保存失败。");
+      } else tagsOp.failed(rejectionText(res.status, "标签保存失败，输入还在。"));
     },
+    onError: (_e, tags) => tagsOp.failed("标签保存失败，输入还在。", tags),
   });
 
   const registerReuse = useMutation({
-    mutationFn: () =>
-      api.recordCardReuse({
-        requestId: reuseKeyRef.current,
-        cardId: card.id,
-        date: rDate || undefined,
-        scene: rScene.trim(),
-        outcome: rOutcome.trim(),
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "recordCardReuse">) =>
+      api.recordCardReuse(args),
     onSuccess: (res) => {
       if (res.ok) {
         reuseKeyRef.current = newRequestId();
@@ -112,13 +113,14 @@ function CardItem({
         // Locate the actual stored event (on a replay this is the
         // ORIGINAL event the lost response belonged to).
         if (res.id != null) setLastReuseId(res.id);
-        setMsg(res.status === "replayed" ? "这次复用已经登记过了，没有重复计数 — 已在下方定位到那一笔。" : "✓ 复用已登记 — 已在下方定位到那一笔。");
+        reuseOp.saved(res.status === "replayed" ? "这次复用已经登记过了，没有重复计数 — 已在下方定位到那一笔。" : "复用已登记 — 已在下方定位到那一笔。");
         invalidate();
       } else {
-        setMsg(statusMessage(res.status) ?? "登记失败，输入还在。");
+        if (res.status === "conflict" || res.status === "deleted") reuseKeyRef.current = newRequestId();
+        reuseOp.failed(rejectionText(res.status, "登记失败，输入还在。"));
       }
     },
-    onError: () => setMsg("登记失败，输入还在。"),
+    onError: (_e, args) => reuseOp.failed("登记失败，输入还在。", args),
   });
 
   // Scroll the just-registered event into view once the refreshed
@@ -135,10 +137,14 @@ function CardItem({
   }, [lastReuseId, reuses]);
 
   const del = useMutation({
-    mutationFn: () => api.deleteCard({ id: card.id }),
+    mutationFn: (id: number) => api.deleteCard({ id }),
     onSuccess: (res) => {
-      if (res.ok) invalidate();
+      if (res.ok) {
+        onDeleted("这张知识卡已删除（它的复用记录也一并退出账本）");
+        invalidate();
+      } else deleteOp.failed(rejectionText(res.status, "删除失败，这张卡还在。"));
     },
+    onError: (_e, id) => deleteOp.failed("删除失败，这张卡还在。", id),
   });
 
   return (
@@ -250,7 +256,7 @@ function CardItem({
               onClick={() => saveTags.mutate(parseTagInput(tagDraft))}
               className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]"
             >
-              保存
+              {saveTags.isPending ? "◐ 保存中…" : "保存"}
             </button>
             <button
               type="button"
@@ -263,6 +269,12 @@ function CardItem({
         </div>
       )}
 
+      <MutationStatus
+        notice={tagsOp.notice}
+        pending={saveTags.isPending}
+        pendingText="正在保存标签…"
+        onRetry={retryHandler(tagsOp, (v) => saveTags.mutate(v))}
+      />
       {editing && (
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
           <div>
@@ -277,10 +289,17 @@ function CardItem({
             <button
               type="button"
               disabled={saveEdit.isPending || !core.trim()}
-              onClick={() => saveEdit.mutate()}
+              onClick={() =>
+                saveEdit.mutate({
+                  id: card.id,
+                  version: card.version,
+                  core: core.trim(),
+                  annotation: annotation.trim() || null,
+                })
+              }
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
-              保存
+              {saveEdit.isPending ? "◐ 保存中…" : "保存"}
             </button>
             <button
               type="button"
@@ -293,6 +312,12 @@ function CardItem({
         </div>
       )}
 
+      <MutationStatus
+        notice={editOp.notice}
+        pending={saveEdit.isPending}
+        pendingText="正在保存这张卡的修改…"
+        onRetry={retryHandler(editOp, (v) => saveEdit.mutate(v))}
+      />
       {showReuse && (
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
           <p className="text-xs text-[var(--dim)]">
@@ -314,10 +339,18 @@ function CardItem({
             <button
               type="button"
               disabled={registerReuse.isPending || !rScene.trim() || !rOutcome.trim()}
-              onClick={() => registerReuse.mutate()}
+              onClick={() =>
+                registerReuse.mutate({
+                  requestId: reuseKeyRef.current,
+                  cardId: card.id,
+                  date: rDate || undefined,
+                  scene: rScene.trim(),
+                  outcome: rOutcome.trim(),
+                })
+              }
               className="rounded-lg bg-[var(--accent2)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
-              {registerReuse.isPending ? "登记中…" : "登记这次复用"}
+              {registerReuse.isPending ? "◐ 登记中…" : "登记这次复用"}
             </button>
             <button
               type="button"
@@ -353,10 +386,10 @@ function CardItem({
           <button
             type="button"
             disabled={del.isPending}
-            onClick={() => del.mutate()}
+            onClick={() => del.mutate(card.id)}
             className="rounded-lg bg-[var(--accent2)] px-3 py-1.5 text-sm font-medium text-white"
           >
-            确认删除这张卡？
+            {del.isPending ? "◐ 正在删除…" : "确认删除这张卡？"}
           </button>
         ) : (
           <button
@@ -385,9 +418,18 @@ function CardItem({
           ))}
         </ul>
       )}
-      {msg && (
-        <p role="status" className="mt-2 text-sm text-[var(--dim)]">{msg}</p>
-      )}
+      <MutationStatus
+        notice={reuseOp.notice}
+        pending={registerReuse.isPending}
+        pendingText="正在登记这次复用…"
+        onRetry={retryHandler(reuseOp, (v) => registerReuse.mutate(v))}
+      />
+      <MutationStatus
+        notice={deleteOp.notice}
+        pending={del.isPending}
+        pendingText="正在删除这张卡…"
+        onRetry={retryHandler(deleteOp, (v) => del.mutate(v))}
+      />
         </>
       )}
     </article>
@@ -407,20 +449,14 @@ export function Cards({
   const [snippetId, setSnippetId] = useState<string>("");
   const [annotation, setAnnotation] = useState("");
   const [tags, setTags] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
+  const createOp = useOpNotice<ApiRequest<typeof api, "createCard">>();
+  const [listNotice, setListNotice] = useState<MutationNotice | null>(null);
   // The new-card form starts collapsed behind its button on every
   // open (LIFE-DESIGN-001-B2A); fold state is never persisted.
   const [showNew, setShowNew] = useState(false);
 
   const create = useMutation({
-    mutationFn: () =>
-      api.createCard({
-        requestId: cardKeyRef.current,
-        core: core.trim(),
-        snippetId: snippetId ? Number(snippetId) : null,
-        annotation: annotation.trim() || undefined,
-        tags: parseTagInput(tags),
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "createCard">) => api.createCard(args),
     onSuccess: (res) => {
       if (res.ok) {
         cardKeyRef.current = newRequestId();
@@ -428,14 +464,15 @@ export function Cards({
         setAnnotation("");
         setTags("");
         setSnippetId("");
-        setMsg("✓ 知识卡已保存");
+        createOp.saved(res.status === "replayed" ? "原键已保存，就是先前那张卡，没有重复建卡" : "知识卡已保存");
         void queryClient.invalidateQueries({ queryKey: ["library"] });
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
-        setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        if (res.status === "conflict" || res.status === "deleted") cardKeyRef.current = newRequestId();
+        createOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => createOp.failed("保存失败，输入还在。", args),
   });
 
   const savedSnippets = library.snippets.filter((s) => s.status === "saved");
@@ -465,7 +502,12 @@ export function Cards({
         >
           {showNew ? "▲ 收起" : "＋ 新建知识卡"}
         </button>
-        {msg && <p role="status" className="mt-2 text-sm text-[var(--dim)]">{msg}</p>}
+        <MutationStatus
+          notice={createOp.notice}
+          pending={create.isPending}
+          pendingText="正在保存知识卡…"
+          onRetry={retryHandler(createOp, (v) => create.mutate(v))}
+        />
         {showNew && (
         <div className="mt-3 space-y-3">
           <div>
@@ -494,10 +536,18 @@ export function Cards({
           <button
             type="button"
             disabled={create.isPending || !core.trim()}
-            onClick={() => create.mutate()}
+            onClick={() =>
+              create.mutate({
+                requestId: cardKeyRef.current,
+                core: core.trim(),
+                snippetId: snippetId ? Number(snippetId) : null,
+                annotation: annotation.trim() || undefined,
+                tags: parseTagInput(tags),
+              })
+            }
             className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
-            {create.isPending ? "保存中…" : "保存知识卡"}
+            {create.isPending ? "◐ 保存中…" : "保存知识卡"}
           </button>
         </div>
         )}
@@ -528,8 +578,15 @@ export function Cards({
             还没有知识卡。从一条片段「写成知识卡」，或在和 Muse 聊书时让它把讨论沉淀成卡。
           </p>
         )}
+        <MutationStatus notice={listNotice} />
         {cards.map((c) => (
-          <CardItem key={c.id} card={c} library={library} highlighted={focusId === c.id} />
+          <CardItem
+            key={c.id}
+            card={c}
+            library={library}
+            highlighted={focusId === c.id}
+            onDeleted={(text) => setListNotice({ state: "saved", text })}
+          />
         ))}
       </section>
 

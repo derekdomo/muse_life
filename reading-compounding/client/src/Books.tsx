@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
-import { api } from "./api";
+import { api, type ApiRequest } from "./api";
+import { MutationStatus, rejectionText, retryHandler, useOpNotice, type MutationNotice } from "./MutationStatus";
 import { parseEpub } from "./epub";
 import { Provenance } from "./Provenance";
 import {
@@ -13,7 +14,6 @@ FixedFailureError,
 fixedFailureText,
 fmtMinutes,
 newRequestId,
-statusMessage,
 type Book,
 type Library,
 } from "./lib";
@@ -27,11 +27,15 @@ function BookCard({
   onOpenReader,
   onImportFile,
   importing,
+  onDeleted,
 }: {
   book: Book;
   onOpenReader: (book: Book) => void;
   onImportFile: (book: Book) => void;
   importing: boolean;
+  // L2.3: the delete success notice lives in the parent list —
+  // this card unmounts on the refetch that confirms the delete.
+  onDeleted: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -46,7 +50,8 @@ function BookCard({
   const [progressUnit, setProgressUnit] = useState<"page" | "chapter">(
     book.progressUnit ?? "page",
   );
-  const [msg, setMsg] = useState<string | null>(null);
+  const saveOp = useOpNotice<ApiRequest<typeof api, "updateBook">>();
+  const deleteOp = useOpNotice<number>();
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["library"] });
@@ -63,35 +68,29 @@ function BookCard({
   const importFailed = book.importStatus === "failed";
 
   const save = useMutation({
-    mutationFn: () =>
-      api.updateBook({
-        id: book.id,
-        version: book.version,
-        title: title.trim(),
-        author: author.trim() || null,
-        status,
-        note: note.trim() || null,
-        progressValue: progressValue.trim() === "" ? null : Number(progressValue),
-        progressUnit: progressValue.trim() === "" ? null : progressUnit,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "updateBook">) => api.updateBook(args),
     onSuccess: (res) => {
       if (res.ok) {
         setEditing(false);
-        setMsg(null);
+        saveOp.saved("这本书的修改已保存");
         invalidate();
       } else {
-        setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        if (res.status === "conflict") invalidate();
+        saveOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => saveOp.failed("保存失败，输入还在。", args),
   });
 
   const del = useMutation({
-    mutationFn: () => api.deleteBook({ id: book.id }),
+    mutationFn: (id: number) => api.deleteBook({ id }),
     onSuccess: (res) => {
-      if (res.ok) invalidate();
-      else setMsg(statusMessage(res.status) ?? "删除失败。");
+      if (res.ok) {
+        onDeleted("这本书已删除");
+        invalidate();
+      } else deleteOp.failed(rejectionText(res.status, "删除失败，这本书还在。"));
     },
+    onError: (_e, id) => deleteOp.failed("删除失败，这本书还在。", id),
   });
 
   return (
@@ -217,15 +216,31 @@ function BookCard({
             <label htmlFor={`bn-${book.id}`} className={labelCls}>备注（可空）</label>
             <textarea {...FIELDS.updateBook.note} id={`bn-${book.id}`} value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputCls} />
           </div>
-          {msg && <p role="status" className="text-sm text-[var(--accent2)]">▲ {msg}</p>}
+          <MutationStatus
+            notice={saveOp.notice}
+            pending={save.isPending}
+            pendingText="正在保存这本书的修改…"
+            onRetry={retryHandler(saveOp, (v) => save.mutate(v))}
+          />
           <div className="flex gap-2">
             <button
               type="button"
               disabled={save.isPending || !title.trim()}
-              onClick={() => save.mutate()}
+              onClick={() =>
+                save.mutate({
+                  id: book.id,
+                  version: book.version,
+                  title: title.trim(),
+                  author: author.trim() || null,
+                  status,
+                  note: note.trim() || null,
+                  progressValue: progressValue.trim() === "" ? null : Number(progressValue),
+                  progressUnit: progressValue.trim() === "" ? null : progressUnit,
+                })
+              }
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
-              {save.isPending ? "保存中…" : "保存"}
+              {save.isPending ? "◐ 保存中…" : "保存"}
             </button>
             <button
               type="button"
@@ -279,10 +294,10 @@ function BookCard({
             <button
               type="button"
               disabled={del.isPending}
-              onClick={() => del.mutate()}
+              onClick={() => del.mutate(book.id)}
               className="rounded-lg bg-[var(--accent2)] px-3 py-2 text-sm font-medium text-white"
             >
-              确认删除这本书？
+              {del.isPending ? "◐ 正在删除…" : "确认删除这本书？"}
             </button>
           ) : (
             <button
@@ -295,8 +310,16 @@ function BookCard({
           )}
         </div>
       )}
-      {!editing && msg && (
-        <p role="status" className="mt-2 text-sm text-[var(--accent2)]">▲ {msg}</p>
+      {!editing && (
+        <>
+          <MutationStatus notice={saveOp.notice} />
+          <MutationStatus
+            notice={deleteOp.notice}
+            pending={del.isPending}
+            pendingText="正在删除这本书…"
+            onRetry={retryHandler(deleteOp, (v) => del.mutate(v))}
+          />
+        </>
       )}
     </article>
   );
@@ -318,6 +341,13 @@ export function Books({
   const [importPhase, setImportPhase] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
+  // L2.3: a mid-import warning (original file not stored) is kept
+  // apart from a failed import; the failed file + target are kept
+  // so the retry re-runs the SAME file as a new generation attempt
+  // (the generation semantics themselves are unchanged).
+  const [importWarning, setImportWarning] = useState<string | null>(null);
+  const [failedImport, setFailedImport] = useState<{ file: File; target: Book | null } | null>(null);
+  const [listNotice, setListNotice] = useState<MutationNotice | null>(null);
   // Presentation only (LIFE-DESIGN-001-B2A): the import area and the
   // reading-log area start collapsed on every open — fold state is
   // never persisted.
@@ -332,7 +362,7 @@ export function Books({
   const [aStatus, setAStatus] = useState<Book["status"]>("want");
   const [aImport, setAImport] = useState<"none" | "pending">("none");
   const [aNote, setANote] = useState("");
-  const [addMsg, setAddMsg] = useState<string | null>(null);
+  const addOp = useOpNotice<ApiRequest<typeof api, "addBook">>();
 
   // Reading log form
   const [lBookId, setLBookId] = useState<string>("");
@@ -341,7 +371,8 @@ export function Books({
   const [lProgress, setLProgress] = useState("");
   const [lUnit, setLUnit] = useState<"page" | "chapter">("page");
   const [lNote, setLNote] = useState("");
-  const [logMsg, setLogMsg] = useState<string | null>(null);
+  const logOp = useOpNotice<ApiRequest<typeof api, "logReading">>();
+  const sessionDeleteOp = useOpNotice<number>();
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["library"] });
@@ -349,16 +380,7 @@ export function Books({
   };
 
   const addBook = useMutation({
-    mutationFn: () =>
-      api.addBook({
-        requestId: addKeyRef.current,
-        title: aTitle.trim(),
-        author: aAuthor.trim() || undefined,
-        source: aSource,
-        status: aStatus,
-        note: aNote.trim() || undefined,
-        importStatus: aImport,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "addBook">) => api.addBook(args),
     onSuccess: (res) => {
       if (res.ok) {
         addKeyRef.current = newRequestId();
@@ -366,44 +388,47 @@ export function Books({
         setAAuthor("");
         setANote("");
         setShowAdd(false);
-        setAddMsg(null);
+        addOp.saved(res.status === "replayed" ? "原键已保存，就是先前加入的那本书，没有重复添加" : "已加入书单");
         invalidate();
       } else {
-        setAddMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        // Terminal key rejections rotate to a fresh key so the kept
+        // input can be stored as a new row via the form's own button.
+        if (res.status === "conflict" || res.status === "deleted") addKeyRef.current = newRequestId();
+        addOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setAddMsg("保存失败，输入还在。"),
+    onError: (_e, args) => addOp.failed("保存失败，输入还在。", args),
   });
 
   const logReading = useMutation({
-    mutationFn: () =>
-      api.logReading({
-        requestId: logKeyRef.current,
-        bookId: lBookId ? Number(lBookId) : null,
-        date: lDate || undefined,
-        minutes: lMinutes.trim() === "" ? null : Number(lMinutes),
-        progressValue: lProgress.trim() === "" ? null : Number(lProgress),
-        progressUnit: lProgress.trim() === "" ? null : lUnit,
-        note: lNote.trim() || undefined,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "logReading">) => api.logReading(args),
     onSuccess: (res) => {
       if (res.ok) {
         logKeyRef.current = newRequestId();
         setLMinutes("");
         setLProgress("");
         setLNote("");
-        setLogMsg("✓ 已记下这次阅读");
+        logOp.saved(res.status === "replayed" ? "原键已保存，就是先前记下的那次阅读，没有重复计数" : "已记下这次阅读");
         invalidate();
       } else {
-        setLogMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        if (res.status === "conflict" || res.status === "deleted") logKeyRef.current = newRequestId();
+        logOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setLogMsg("保存失败，输入还在。"),
+    onError: (_e, args) => logOp.failed("保存失败，输入还在。", args),
   });
 
   const deleteSession = useMutation({
     mutationFn: (id: number) => api.deleteReadingSession({ id }),
-    onSuccess: () => invalidate(),
+    onSuccess: (res) => {
+      if (res.ok) {
+        sessionDeleteOp.saved("这条阅读记录已删除");
+        invalidate();
+      } else {
+        sessionDeleteOp.failed(rejectionText(res.status, "删除失败，这条记录还在。"));
+      }
+    },
+    onError: (_e, id) => sessionDeleteOp.failed("删除失败，这条记录还在。", id),
   });
 
   // --- EPUB import -------------------------------------------------
@@ -412,10 +437,12 @@ export function Books({
     fileRef.current?.click();
   };
 
-  const runImport = async (file: File) => {
-    const target = importTargetRef.current;
+  const runImport = async (file: File, retryTarget?: Book | null) => {
+    const target = retryTarget !== undefined ? retryTarget : importTargetRef.current;
     setImportError(null);
     setImportNote(null);
+    setImportWarning(null);
+    setFailedImport(null);
     // One import attempt = one generation key (CMP-READ-IMPORT-001).
     // Every write of this attempt — begin, file upload, chapter
     // chunks, finish — carries this key, so retrying any step under
@@ -443,7 +470,7 @@ export function Books({
         existingBookId: target?.id ?? null,
       });
       if (!begun.ok || begun.id == null) {
-        throw new FixedFailureError(statusMessage(begun.status) ?? "无法开始导入");
+        throw new FixedFailureError(begun.forbidden ? "当前身份无权导入（仅所有者可用）" : "无法开始导入（这本书可能已被删除，或导入状态有冲突）");
       }
       const bookId = begun.id;
       begunBookId = bookId;
@@ -459,7 +486,7 @@ export function Books({
       } catch {
         // The original file could not be stored; chapters still save.
         // The failure is surfaced, not hidden.
-        setImportError("原文件保存失败，但正文仍会继续导入。");
+        setImportWarning("原文件保存失败，但正文仍会继续导入；导入完成后这条提醒仍会留着。");
       }
       const chunkSize = 4;
       for (let i = 0; i < parsed.chapters.length; i += chunkSize) {
@@ -486,6 +513,9 @@ export function Books({
       });
       if (!finished.ok) throw new FixedFailureError("导入收尾失败");
       setImportPhase(null);
+      if (!targetHadLiveCopy) {
+        setImportNote(`《${target?.title ?? parsed.title}》导入完成，共 ${parsed.chapters.length} 章，已可阅读。`);
+      }
       if (targetHadLiveCopy) {
         // Promotion switched body, contents, file and version label
         // to the new version in one step. The saved reading
@@ -518,16 +548,22 @@ export function Books({
         } catch {
           /* original file stays wherever it already was */
         }
-        await api.finishImport({
-          bookId: begunBookId,
-          importId: importRequestId,
-          ok: false,
-          error: message,
-        });
+        try {
+          await api.finishImport({
+            bookId: begunBookId,
+            importId: importRequestId,
+            ok: false,
+            error: message,
+          });
+        } catch {
+          /* the failure record itself could not be written; the
+             error below is still shown, never swallowed */
+        }
         invalidate();
       }
       setImportPhase(null);
       setImportError(message);
+      setFailedImport({ file, target });
     }
   };
 
@@ -570,17 +606,34 @@ export function Books({
           {showImport ? "▲ 收起导入" : "＋ 导入新书"}
         </button>
         {importPhase && (
-          <p role="status" className="mt-2 text-sm text-[var(--accent)]">
-            {importPhase}
+          <p role="status" className="mt-2 text-sm font-medium text-[var(--accent)]">
+            ◐ {importPhase}
+          </p>
+        )}
+        {importWarning && (
+          <p role="alert" className="mt-2 text-sm text-[var(--accent2)]">
+            ⚠ {importWarning}
           </p>
         )}
         {importError && (
-          <p role="alert" className="mt-2 text-sm text-[var(--accent2)]">
-            ▲ 导入失败：{importError}。原文件与原阅读位置都保留着，可以重试。
-          </p>
+          <div className="mt-2">
+            <p role="alert" className="text-sm text-[var(--accent2)]">
+              ⚠ 导入失败：{importError}。原文件与原阅读位置都保留着。导入的每一代都是一次独立尝试，所以重试不是原样重交旧代，而是用同一个文件开新的一代重新导入，旧代的暂存不会混进来。
+            </p>
+            {failedImport && (
+              <button
+                type="button"
+                disabled={importPhase != null}
+                onClick={() => void runImport(failedImport.file, failedImport.target)}
+                className="mt-2 rounded-lg border border-[var(--accent2)] px-3 py-1.5 text-sm font-medium text-[var(--accent2)] disabled:opacity-50"
+              >
+                ↻ 重试导入（同一个文件，新的一代）
+              </button>
+            )}
+          </div>
         )}
         {importNote && (
-          <p role="status" className="mt-2 text-sm text-[var(--accent)]">
+          <p role="status" className="mt-2 text-sm font-medium text-[var(--accent)]">
             ✓ {importNote}
           </p>
         )}
@@ -616,6 +669,7 @@ export function Books({
             {showAdd ? "收起" : "＋ 只加书名（微信读书书架等）"}
           </button>
         </div>
+        {!showAdd && <MutationStatus notice={addOp.notice} />}
         <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
           EPUB 在这台设备上解析，正文只存入本应用的私有存储，不会上传到任何外部服务。
           只加书名的条目仅入书单，不代表已读或已导入全文。
@@ -658,14 +712,29 @@ export function Books({
               <label htmlFor="add-note" className={labelCls}>备注（可空）</label>
               <textarea {...FIELDS.addBook.note} id="add-note" value={aNote} onChange={(e) => setANote(e.target.value)} rows={2} className={inputCls} />
             </div>
-            {addMsg && <p role="status" className="text-sm text-[var(--accent2)]">▲ {addMsg}</p>}
+            <MutationStatus
+              notice={addOp.notice}
+              pending={addBook.isPending}
+              pendingText="正在加入书单…"
+              onRetry={retryHandler(addOp, (v) => addBook.mutate(v))}
+            />
             <button
               type="button"
               disabled={addBook.isPending || !aTitle.trim()}
-              onClick={() => addBook.mutate()}
+              onClick={() =>
+                addBook.mutate({
+                  requestId: addKeyRef.current,
+                  title: aTitle.trim(),
+                  author: aAuthor.trim() || undefined,
+                  source: aSource,
+                  status: aStatus,
+                  note: aNote.trim() || undefined,
+                  importStatus: aImport,
+                })
+              }
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
-              {addBook.isPending ? "保存中…" : "加入书单"}
+              {addBook.isPending ? "◐ 保存中…" : "加入书单"}
             </button>
           </div>
         )}
@@ -685,6 +754,7 @@ export function Books({
         ]}
       />
 
+      <MutationStatus notice={listNotice} />
       {groups.map((g) => {
         const books = library.books.filter((b) => b.status === g.status);
         if (books.length === 0) return null;
@@ -699,6 +769,7 @@ export function Books({
                   onOpenReader={onOpenReader}
                   onImportFile={(book) => pickFileFor(book)}
                   importing={importPhase != null}
+                  onDeleted={(text) => setListNotice({ state: "saved", text })}
                 />
               ))}
             </div>
@@ -780,16 +851,37 @@ export function Books({
             <label htmlFor="log-note" className={labelCls}>备注（可空）</label>
             <input {...FIELDS.logReading.note} id="log-note" value={lNote} onChange={(e) => setLNote(e.target.value)} className={inputCls} />
           </div>
-          {logMsg && <p role="status" className="text-sm text-[var(--dim)]">{logMsg}</p>}
+          <MutationStatus
+            notice={logOp.notice}
+            pending={logReading.isPending}
+            pendingText="正在记下这次阅读…"
+            onRetry={retryHandler(logOp, (v) => logReading.mutate(v))}
+          />
           <button
             type="button"
             disabled={logReading.isPending}
-            onClick={() => logReading.mutate()}
+            onClick={() =>
+              logReading.mutate({
+                requestId: logKeyRef.current,
+                bookId: lBookId ? Number(lBookId) : null,
+                date: lDate || undefined,
+                minutes: lMinutes.trim() === "" ? null : Number(lMinutes),
+                progressValue: lProgress.trim() === "" ? null : Number(lProgress),
+                progressUnit: lProgress.trim() === "" ? null : lUnit,
+                note: lNote.trim() || undefined,
+              })
+            }
             className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
-            {logReading.isPending ? "保存中…" : "记下这次阅读"}
+            {logReading.isPending ? "◐ 保存中…" : "记下这次阅读"}
           </button>
         </div>
+        <MutationStatus
+          notice={sessionDeleteOp.notice}
+          pending={deleteSession.isPending}
+          pendingText="正在删除这条阅读记录…"
+          onRetry={retryHandler(sessionDeleteOp, (v) => deleteSession.mutate(v))}
+        />
         {sessions.length > 0 && (
           <ul className="mt-4 divide-y divide-[var(--border)] border-t border-[var(--border)]">
             {sessions.map((s) => (
@@ -808,6 +900,7 @@ export function Books({
                 <button
                   type="button"
                   aria-label={`删除 ${s.date} 的阅读记录`}
+                  disabled={deleteSession.isPending}
                   onClick={() => deleteSession.mutate(s.id)}
                   className="shrink-0 rounded px-2 py-1 text-xs text-[var(--dim)]"
                 >

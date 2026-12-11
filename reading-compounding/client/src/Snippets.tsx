@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
-import { api } from "./api";
+import { api, type ApiRequest } from "./api";
+import { MutationStatus, rejectionText, retryHandler, useOpNotice, type MutationNotice } from "./MutationStatus";
 import { Provenance } from "./Provenance";
 import {
 FIELDS,
@@ -26,7 +27,17 @@ function parseTagInput(raw: string): string[] {
   return [...new Set(raw.split(/[,，、]/).map((t) => t.trim()).filter(Boolean))];
 }
 
-function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
+function DraftCard({
+  draft,
+  books,
+  onDone,
+}: {
+  draft: Snippet;
+  books: Book[];
+  // L2.3: confirm/discard success lives in the parent list — this
+  // draft card unmounts on the confirming refetch either way.
+  onDone: (text: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [text, setText] = useState(draft.text);
   const [bookTitle, setBookTitle] = useState(
@@ -34,7 +45,8 @@ function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
   );
   const [chapterLabel, setChapterLabel] = useState(draft.chapterLabel ?? "");
   const [bookId, setBookId] = useState<string>("");
-  const [msg, setMsg] = useState<string | null>(null);
+  const confirmOp = useOpNotice<ApiRequest<typeof api, "confirmSnippetDraft">>();
+  const discardOp = useOpNotice<number>();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const invalidate = () => {
@@ -43,27 +55,29 @@ function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
   };
 
   const confirm = useMutation({
-    mutationFn: () =>
-      api.confirmSnippetDraft({
-        id: draft.id,
-        version: draft.version,
-        text: text.trim(),
-        bookTitle: bookTitle.trim(),
-        chapterLabel: chapterLabel.trim() || null,
-        bookId: bookId ? Number(bookId) : null,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "confirmSnippetDraft">) =>
+      api.confirmSnippetDraft(args),
     onSuccess: (res) => {
-      if (res.ok) invalidate();
-      else setMsg(statusMessage(res.status) ?? "确认失败，草稿还在。");
+      if (res.ok) {
+        onDone("草稿已确认存为片段");
+        invalidate();
+      } else {
+        if (res.status === "conflict") invalidate();
+        confirmOp.failed(rejectionText(res.status, "确认失败，草稿还在。"));
+      }
     },
-    onError: () => setMsg("确认失败，草稿还在。"),
+    onError: (_e, args) => confirmOp.failed("确认失败，草稿还在。", args),
   });
 
   const discard = useMutation({
-    mutationFn: () => api.deleteSnippet({ id: draft.id }),
+    mutationFn: (id: number) => api.deleteSnippet({ id }),
     onSuccess: (res) => {
-      if (res.ok) invalidate();
+      if (res.ok) {
+        onDone("草稿已丢弃");
+        invalidate();
+      } else discardOp.failed(rejectionText(res.status, "丢弃失败，草稿还在。"));
     },
+    onError: (_e, id) => discardOp.failed("丢弃失败，草稿还在。", id),
   });
 
   return (
@@ -95,24 +109,44 @@ function DraftCard({ draft, books }: { draft: Snippet; books: Book[] }) {
             ))}
           </select>
         </div>
-        {msg && <p role="status" className="text-sm text-[var(--accent2)]">▲ {msg}</p>}
+        <MutationStatus
+          notice={confirmOp.notice}
+          pending={confirm.isPending}
+          pendingText="正在确认存为片段…"
+          onRetry={retryHandler(confirmOp, (v) => confirm.mutate(v))}
+        />
+        <MutationStatus
+          notice={discardOp.notice}
+          pending={discard.isPending}
+          pendingText="正在丢弃草稿…"
+          onRetry={retryHandler(discardOp, (v) => discard.mutate(v))}
+        />
         <div className="flex gap-2">
           <button
             type="button"
             disabled={confirm.isPending || !text.trim() || !bookTitle.trim()}
-            onClick={() => confirm.mutate()}
+            onClick={() =>
+              confirm.mutate({
+                id: draft.id,
+                version: draft.version,
+                text: text.trim(),
+                bookTitle: bookTitle.trim(),
+                chapterLabel: chapterLabel.trim() || null,
+                bookId: bookId ? Number(bookId) : null,
+              })
+            }
             className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
-            {confirm.isPending ? "确认中…" : "确认存为片段"}
+            {confirm.isPending ? "◐ 确认中…" : "确认存为片段"}
           </button>
           {confirmDiscard ? (
             <button
               type="button"
               disabled={discard.isPending}
-              onClick={() => discard.mutate()}
+              onClick={() => discard.mutate(draft.id)}
               className="rounded-lg bg-[var(--accent2)] px-4 py-2 text-sm font-medium text-white"
             >
-              确认丢弃草稿？
+              {discard.isPending ? "◐ 正在丢弃…" : "确认丢弃草稿？"}
             </button>
           ) : (
             <button
@@ -194,6 +228,7 @@ function SnippetQaPanel({
   const [turns, setTurns] = useState<QaTurn[]>([]);
   const [question, setQuestion] = useState("");
   const [askError, setAskError] = useState<string | null>(null);
+  const [askDone, setAskDone] = useState<string | null>(null);
   // Per-turn card draft: which turn is being distilled, and the
   // owner's own words for it. The conclusion starts from that
   // turn's suggestion (labeled 建议） but is the owner's to rewrite;
@@ -207,6 +242,13 @@ function SnippetQaPanel({
   const [sourceChoicePending, setSourceChoicePending] = useState(false);
   const [sourceCompare, setSourceCompare] = useState<"pinned" | "current">("pinned");
   const [cardMsg, setCardMsg] = useState<string | null>(null);
+  // L2.3: only a THROWN card-save failure is verbatim-retryable
+  // (same save key + same args, so the ledger replays); conflict /
+  // moved-source / deleted keep their dedicated choice UI below.
+  const [cardRetry, setCardRetry] = useState<{
+    useCurrentSource: boolean;
+    args: ApiRequest<typeof api, "createCard">;
+  } | null>(null);
   const [receipt, setReceipt] = useState<QaReceipt | null>(null);
   // The receipt's card was saved but a fresh read says it is gone
   // (deleted since): stated plainly, never rebuilt from the answer.
@@ -291,10 +333,11 @@ function SnippetQaPanel({
           questionRef.current = "";
         }
         setAskError(null);
+        setAskDone("已得到回答（问答只在本面板内存里、未落库，关掉即失；确认存卡才写记录）");
       } else if (res.forbidden) {
-        setAskError("当前身份无权提问（仅所有者可用）。问题草稿还在输入框里。");
+        setAskError("当前身份无权提问（仅所有者可用），原样重试仍会被拒绝。问题草稿还在输入框里，请以所有者身份打开后再问。");
       } else {
-        setAskError("这段片段暂时无法提问（可能已被删除或已更新）。问题草稿还在输入框里。");
+        setAskError("这段片段暂时无法提问（可能已被删除或已更新）。问题草稿还在输入框里；片段更新过的话，刷新列表后重新打开提问再问。");
       }
     },
     // Failure/timeout: the draft is NOT cleared and no turn is
@@ -305,7 +348,7 @@ function SnippetQaPanel({
       const pending = pendingAskRef.current;
       if (!pending || pending.text !== q) return;
       pendingAskRef.current = null;
-      setAskError("提问失败或超时。问题草稿还在输入框里，原文上下文没有丢，可以直接重试。");
+      setAskError("提问失败或超时。问题草稿还在输入框里，原文上下文没有丢；重试提交的是输入框现在的文字——没改动时沿用同一问题键，改过就是一个新问题。");
     },
   });
 
@@ -317,6 +360,7 @@ function SnippetQaPanel({
     // text nor the key changed).
     keyBoundTextRef.current = q;
     pendingAskRef.current = { id: questionKeyRef.current, text: q };
+    setAskDone(null);
     ask.mutate(q);
   };
 
@@ -352,39 +396,47 @@ function SnippetQaPanel({
       draftData.sourceText !== snippet.text ||
       draftData.sourceLabel !== sourceLabelOf(snippet));
 
+  const buildCardArgs = (
+    useCurrentSource: boolean,
+  ): ApiRequest<typeof api, "createCard"> => {
+    const t = draftTurn != null ? turns[draftTurn] : undefined;
+    // The save carries the turn's pinned citation as its binding.
+    // When the owner explicitly chose the current source after a
+    // move, the binding is re-based on the CURRENT stored row —
+    // by their tap, never silently. A turn without a binding
+    // saves as a plain card, exactly like before.
+    const binding =
+      t && t.questionRequestId != null && t.snippetVersion != null
+        ? useCurrentSource
+          ? {
+              qaQuestionRequestId: t.questionRequestId,
+              qaSnippetVersion: snippet.version,
+              qaSourceText: snippet.text,
+              qaSourceLabel: sourceLabelOf(snippet),
+            }
+          : {
+              qaQuestionRequestId: t.questionRequestId,
+              qaSnippetVersion: t.snippetVersion,
+              qaSourceText: t.sourceText,
+              qaSourceLabel: t.sourceLabel,
+            }
+        : {};
+    return {
+      requestId: cardKeyRef.current,
+      core: core.trim(),
+      snippetId: snippet.id,
+      annotation: annotation.trim() || undefined,
+      ...binding,
+    };
+  };
+
   const saveCard = useMutation({
-    mutationFn: (useCurrentSource: boolean) => {
-      const t = draftTurn != null ? turns[draftTurn] : undefined;
-      // The save carries the turn's pinned citation as its binding.
-      // When the owner explicitly chose the current source after a
-      // move, the binding is re-based on the CURRENT stored row —
-      // by their tap, never silently. A turn without a binding
-      // saves as a plain card, exactly like before.
-      const binding =
-        t && t.questionRequestId != null && t.snippetVersion != null
-          ? useCurrentSource
-            ? {
-                qaQuestionRequestId: t.questionRequestId,
-                qaSnippetVersion: snippet.version,
-                qaSourceText: snippet.text,
-                qaSourceLabel: sourceLabelOf(snippet),
-              }
-            : {
-                qaQuestionRequestId: t.questionRequestId,
-                qaSnippetVersion: t.snippetVersion,
-                qaSourceText: t.sourceText,
-                qaSourceLabel: t.sourceLabel,
-              }
-          : {};
-      return api.createCard({
-        requestId: cardKeyRef.current,
-        core: core.trim(),
-        snippetId: snippet.id,
-        annotation: annotation.trim() || undefined,
-        ...binding,
-      });
-    },
-    onSuccess: (res, useCurrentSource) => {
+    mutationFn: (vars: {
+      useCurrentSource: boolean;
+      args: ApiRequest<typeof api, "createCard">;
+    }) => api.createCard(vars.args),
+    onSuccess: (res, { useCurrentSource }) => {
+      setCardRetry(null);
       if (res.ok && res.id != null) {
         cardKeyRef.current = newRequestId();
         // Keep the receipt bound to the SERVER's actual card id and
@@ -419,7 +471,7 @@ function SnippetQaPanel({
         // the ledger resultId the server returns for this key
         // (res.resultId), never by guessing another card from this
         // snippet or from a list position.
-        setCardMsg("这个保存键先前已经存下过一张卡（内容和这次输入不同），你的输入保留在下面，没有被覆盖。");
+        setCardMsg("这个保存键先前已经存下过一张卡（内容和这次输入不同），你的输入保留在下面，没有被覆盖。原样重试会被再次拒绝，所以没有原样重试按钮；要把现在的输入另存一张，先取消整理再重新整理这轮（会换一把新保存键）。");
         const authoritativeId = res.resultId;
         if (authoritativeId != null) {
           setConflictCardId(authoritativeId);
@@ -437,12 +489,18 @@ function SnippetQaPanel({
         }
       } else {
         // Deleted / notFound / refused: inputs stay in the form.
+        // A tombstoned key rotates so the form's own save button
+        // can store the kept input as a new card.
+        if (res.status === "deleted") cardKeyRef.current = newRequestId();
         setCardMsg(statusMessage(res.status) ?? "保存知识卡失败，输入还在下面。");
       }
     },
     // A lost response does NOT rotate the key: retrying replays the
     // same save instead of creating a second card.
-    onError: () => setCardMsg("保存知识卡失败，输入还在下面，可以重试（会沿用同一次保存，不会重复建卡）。"),
+    onError: (_e, vars) => {
+      setCardMsg("保存知识卡失败，输入还在下面，可以重试（会沿用同一次保存，不会重复建卡）。");
+      setCardRetry(vars);
+    },
   });
 
   // Read-only receipt read-back: refetch the library and look the
@@ -586,9 +644,19 @@ function SnippetQaPanel({
           placeholder="例如：这句话里的「想要」和「需要」怎么区分？"
           className={inputCls}
         />
+        {ask.isPending && (
+          <p role="status" className="mt-2 text-sm font-medium">
+            ◐ Muse 正在思考…（回答只进本面板，不会自动保存）
+          </p>
+        )}
+        {!ask.isPending && askDone && (
+          <p role="status" className="mt-2 text-sm font-medium">
+            ✓ {askDone}
+          </p>
+        )}
         {askError && (
           <p role="alert" className="mt-2 text-sm text-[var(--accent2)]">
-            ▲ {askError}
+            ⚠ {askError}
           </p>
         )}
         <div className="mt-2 flex gap-2">
@@ -598,7 +666,7 @@ function SnippetQaPanel({
             onClick={submitAsk}
             className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
           >
-            {ask.isPending ? "Muse 思考中…" : turns.length > 0 ? "继续提问" : "提问"}
+            {ask.isPending ? "◐ Muse 思考中…" : turns.length > 0 ? "继续提问" : "提问"}
           </button>
           {askError && (
             <button
@@ -607,7 +675,7 @@ function SnippetQaPanel({
               onClick={submitAsk}
               className="rounded-lg border border-[var(--accent2)] px-4 py-2 text-sm font-medium text-[var(--accent2)] disabled:opacity-50"
             >
-              重试提问
+              ↻ 重试提问
             </button>
           )}
         </div>
@@ -765,10 +833,24 @@ function SnippetQaPanel({
                 className={inputCls}
               />
             </div>
-            {cardMsg && (
-              <p role="status" className="text-sm text-[var(--accent2)]">
-                ▲ {cardMsg}
-              </p>
+            {saveCard.isPending && (
+              <p role="status" className="text-sm font-medium">◐ 正在保存知识卡…</p>
+            )}
+            {cardMsg && !saveCard.isPending && (
+              <div>
+                <p role="alert" className="text-sm text-[var(--accent2)]">
+                  ⚠ {cardMsg}
+                </p>
+                {cardRetry && (
+                  <button
+                    type="button"
+                    onClick={() => saveCard.mutate(cardRetry)}
+                    className="mt-2 rounded-lg border border-[var(--accent2)] px-3 py-1.5 text-sm font-medium text-[var(--accent2)]"
+                  >
+                    ↻ 重试（原样重交刚才失败的内容）
+                  </button>
+                )}
+              </div>
             )}
             {conflictCard && (
               <div className="rounded-lg border border-[var(--border)] p-3">
@@ -859,10 +941,10 @@ function SnippetQaPanel({
                   <button
                     type="button"
                     disabled={saveCard.isPending || !core.trim()}
-                    onClick={() => saveCard.mutate(true)}
+                    onClick={() => saveCard.mutate({ useCurrentSource: true, args: buildCardArgs(true) })}
                     className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                   >
-                    {saveCard.isPending ? "保存中…" : "改用当前片段出处保存"}
+                    {saveCard.isPending ? "◐ 保存中…" : "改用当前片段出处保存"}
                   </button>
                   <button
                     type="button"
@@ -878,10 +960,10 @@ function SnippetQaPanel({
                 <button
                   type="button"
                   disabled={saveCard.isPending || !core.trim()}
-                  onClick={() => saveCard.mutate(false)}
+                  onClick={() => saveCard.mutate({ useCurrentSource: false, args: buildCardArgs(false) })}
                   className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  {saveCard.isPending ? "保存中…" : "确认存为知识卡"}
+                  {saveCard.isPending ? "◐ 保存中…" : "确认存为知识卡"}
                 </button>
                 <button
                   type="button"
@@ -905,6 +987,7 @@ function SnippetCard({
   onOpenReader,
   onViewCard,
   highlighted,
+  onDeleted,
 }: {
   snippet: Snippet;
   books: Book[];
@@ -912,6 +995,8 @@ function SnippetCard({
   onOpenReader: (book: Book, chapter?: number, offset?: number) => void;
   onViewCard: (cardId: number) => void;
   highlighted: boolean;
+  // L2.3: delete success lives in the parent list.
+  onDeleted: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [showCardForm, setShowCardForm] = useState(false);
@@ -922,7 +1007,12 @@ function SnippetCard({
   const [tagDraft, setTagDraft] = useState<string | null>(null);
   const [reflectionDraft, setReflectionDraft] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const suggestOp = useOpNotice<number>();
+  const tagsOp = useOpNotice<string[]>();
+  const reflectionOp = useOpNotice<ApiRequest<typeof api, "updateSnippetReflection">>();
+  const internalizedOp = useOpNotice<boolean>();
+  const deleteOp = useOpNotice<number>();
+  const cardOp = useOpNotice<ApiRequest<typeof api, "createCard">>();
   // Compact by default (LIFE-DESIGN-001-B2A): first two lines of the
   // quote + one source line + one status line; the full text and the
   // four action areas （提问/成卡/批注/标签） appear on expand via the
@@ -948,12 +1038,20 @@ function SnippetCard({
   const suggestedTags = snippet.tags.filter((t) => t.origin === "suggested").map((t) => t.tag);
 
   const suggest = useMutation({
-    mutationFn: () => api.suggestSnippetMeta({ id: snippet.id }),
+    mutationFn: (id: number) => api.suggestSnippetMeta({ id }),
     onSuccess: (res) => {
-      if (res.ok) invalidate();
-      else setMsg("生成建议失败，请稍后重试。");
+      if (res.ok) {
+        suggestOp.saved("思考提示与标签建议已生成并保存（建议标签要你采用才算你的）");
+        invalidate();
+      } else {
+        suggestOp.failed(
+          res.forbidden
+            ? "当前身份无权生成建议（仅所有者可用），原样重试仍会被拒绝。"
+            : "这条片段暂时无法生成建议（可能已被删除），原样重试仍会失败；请刷新列表确认现状。",
+        );
+      }
     },
-    onError: () => setMsg("生成建议失败，请稍后重试。"),
+    onError: (_e, id) => suggestOp.failed("生成建议失败，片段本身没有改变。", id),
   });
 
   const saveTags = useMutation({
@@ -961,48 +1059,55 @@ function SnippetCard({
     onSuccess: (res) => {
       if (res.ok) {
         setTagDraft(null);
+        tagsOp.saved("标签已保存");
         invalidate();
-      } else setMsg(statusMessage(res.status) ?? "标签保存失败。");
+      } else tagsOp.failed(rejectionText(res.status, "标签保存失败，输入还在。"));
     },
+    onError: (_e, tags) => tagsOp.failed("标签保存失败，输入还在。", tags),
   });
 
   const saveReflection = useMutation({
-    mutationFn: () =>
-      api.updateSnippetReflection({
-        id: snippet.id,
-        version: snippet.version,
-        reflection: reflectionDraft ?? "",
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "updateSnippetReflection">) =>
+      api.updateSnippetReflection(args),
     onSuccess: (res) => {
       if (res.ok) {
         setReflectionDraft(null);
+        reflectionOp.saved("批注已保存");
         invalidate();
-      } else setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+      } else {
+        if (res.status === "conflict") invalidate();
+        reflectionOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
+      }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => reflectionOp.failed("保存失败，输入还在。", args),
   });
 
   const toggleInternalized = useMutation({
     mutationFn: (v: boolean) => api.setSnippetInternalized({ id: snippet.id, internalized: v }),
-    onSuccess: () => invalidate(),
+    onSuccess: (res, v) => {
+      if (res.ok) {
+        internalizedOp.saved(v ? "已标为已内化" : "已取消内化");
+        invalidate();
+      } else {
+        internalizedOp.failed(rejectionText(res.status, "更新失败，标记没有改变。"));
+      }
+    },
+    onError: (_e, v) => internalizedOp.failed("更新失败，标记没有改变。", v),
   });
 
   const del = useMutation({
-    mutationFn: () => api.deleteSnippet({ id: snippet.id }),
+    mutationFn: (id: number) => api.deleteSnippet({ id }),
     onSuccess: (res) => {
-      if (res.ok) invalidate();
+      if (res.ok) {
+        onDeleted("这条片段已删除");
+        invalidate();
+      } else deleteOp.failed(rejectionText(res.status, "删除失败，这条片段还在。"));
     },
+    onError: (_e, id) => deleteOp.failed("删除失败，这条片段还在。", id),
   });
 
   const createCard = useMutation({
-    mutationFn: () =>
-      api.createCard({
-        requestId: cardKeyRef.current,
-        core: core.trim(),
-        snippetId: snippet.id,
-        annotation: annotation.trim() || undefined,
-        tags: parseTagInput(cardTags),
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "createCard">) => api.createCard(args),
     onSuccess: (res) => {
       if (res.ok) {
         cardKeyRef.current = newRequestId();
@@ -1011,13 +1116,14 @@ function SnippetCard({
         setCore("");
         setAnnotation("");
         setCardTags("");
-        setMsg(res.status === "replayed" ? "✓ 原键已保存，就是先前那张卡。" : "✓ 已写成知识卡。");
+        cardOp.saved(res.status === "replayed" ? "原键已保存，就是先前那张卡，没有重复建卡。" : "已写成知识卡。");
         invalidate();
       } else {
-        setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        if (res.status === "conflict" || res.status === "deleted") cardKeyRef.current = newRequestId();
+        cardOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => cardOp.failed("保存失败，输入还在。", args),
   });
 
   return (
@@ -1088,13 +1194,19 @@ function SnippetCard({
         <button
           type="button"
           disabled={suggest.isPending}
-          onClick={() => suggest.mutate()}
+          onClick={() => suggest.mutate(snippet.id)}
           className="mt-3 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm disabled:opacity-50"
         >
-          {suggest.isPending ? "生成中…" : "生成思考提示 + 标签建议"}
+          {suggest.isPending ? "◐ 生成中…" : "生成思考提示 + 标签建议"}
         </button>
       )}
 
+      <MutationStatus
+        notice={suggestOp.notice}
+        pending={suggest.isPending}
+        pendingText="正在生成思考提示与标签建议…"
+        onRetry={retryHandler(suggestOp, (v) => suggest.mutate(v))}
+      />
       {snippet.reflection && reflectionDraft == null && (
         <p className="mt-3 border-l-2 border-[var(--ok)] pl-3 text-[15px] leading-relaxed">
           <span className="mr-2 text-xs font-medium text-[var(--ok)]">我的批注</span>
@@ -1115,10 +1227,16 @@ function SnippetCard({
             <button
               type="button"
               disabled={saveReflection.isPending}
-              onClick={() => saveReflection.mutate()}
+              onClick={() =>
+                saveReflection.mutate({
+                  id: snippet.id,
+                  version: snippet.version,
+                  reflection: reflectionDraft ?? "",
+                })
+              }
               className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--on-accent)]"
             >
-              保存批注
+              {saveReflection.isPending ? "◐ 保存中…" : "保存批注"}
             </button>
             <button
               type="button"
@@ -1170,7 +1288,7 @@ function SnippetCard({
                 onClick={() => saveTags.mutate(parseTagInput(tagDraft))}
                 className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]"
               >
-                保存
+                {saveTags.isPending ? "◐ 保存中…" : "保存"}
               </button>
               <button
                 type="button"
@@ -1184,6 +1302,18 @@ function SnippetCard({
         )}
       </div>
 
+      <MutationStatus
+        notice={reflectionOp.notice}
+        pending={saveReflection.isPending}
+        pendingText="正在保存批注…"
+        onRetry={retryHandler(reflectionOp, (v) => saveReflection.mutate(v))}
+      />
+      <MutationStatus
+        notice={tagsOp.notice}
+        pending={saveTags.isPending}
+        pendingText="正在保存标签…"
+        onRetry={retryHandler(tagsOp, (v) => saveTags.mutate(v))}
+      />
       {showCardForm && (
         <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
           <div>
@@ -1202,10 +1332,18 @@ function SnippetCard({
             <button
               type="button"
               disabled={createCard.isPending || !core.trim()}
-              onClick={() => createCard.mutate()}
+              onClick={() =>
+                createCard.mutate({
+                  requestId: cardKeyRef.current,
+                  core: core.trim(),
+                  snippetId: snippet.id,
+                  annotation: annotation.trim() || undefined,
+                  tags: parseTagInput(cardTags),
+                })
+              }
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
-              {createCard.isPending ? "保存中…" : "存为知识卡"}
+              {createCard.isPending ? "◐ 保存中…" : "存为知识卡"}
             </button>
             <button
               type="button"
@@ -1248,10 +1386,11 @@ function SnippetCard({
         <button
           type="button"
           aria-pressed={snippet.internalized}
+          disabled={toggleInternalized.isPending}
           onClick={() => toggleInternalized.mutate(!snippet.internalized)}
           className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm"
         >
-          {snippet.internalized ? "↩ 取消内化" : "✓ 标为已内化"}
+          {toggleInternalized.isPending ? "◐ 保存中…" : snippet.internalized ? "↩ 取消内化" : "✓ 标为已内化"}
         </button>
         {book != null && book.chapterCount > 0 && snippet.chapterIdx != null && (() => {
           // Provenance honesty (CMP-READ-001): "回原文" may claim a
@@ -1296,10 +1435,10 @@ function SnippetCard({
           <button
             type="button"
             disabled={del.isPending}
-            onClick={() => del.mutate()}
+            onClick={() => del.mutate(snippet.id)}
             className="rounded-lg bg-[var(--accent2)] px-3 py-1.5 text-sm font-medium text-white"
           >
-            确认删除？
+            {del.isPending ? "◐ 正在删除…" : "确认删除？"}
           </button>
         ) : (
           <button
@@ -1311,20 +1450,33 @@ function SnippetCard({
           </button>
         )}
       </div>
-      {msg && (
-        <p role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[var(--dim)]">
-          <span>{msg}</span>
-          {lastCardId != null && (
-            <button
-              type="button"
-              onClick={() => onViewCard(lastCardId)}
-              className="rounded-lg border border-[var(--accent)] px-2.5 py-1 text-sm font-medium text-[var(--accent)]"
-            >
-              查看这张卡
-            </button>
-          )}
-        </p>
+      <MutationStatus
+        notice={cardOp.notice}
+        pending={createCard.isPending}
+        pendingText="正在保存知识卡…"
+        onRetry={retryHandler(cardOp, (v) => createCard.mutate(v))}
+      />
+      {cardOp.notice?.state === "saved" && lastCardId != null && (
+        <button
+          type="button"
+          onClick={() => onViewCard(lastCardId)}
+          className="mt-2 rounded-lg border border-[var(--accent)] px-2.5 py-1 text-sm font-medium text-[var(--accent)]"
+        >
+          查看这张卡
+        </button>
       )}
+      <MutationStatus
+        notice={internalizedOp.notice}
+        pending={toggleInternalized.isPending}
+        pendingText="正在保存内化标记…"
+        onRetry={retryHandler(internalizedOp, (v) => toggleInternalized.mutate(v))}
+      />
+      <MutationStatus
+        notice={deleteOp.notice}
+        pending={del.isPending}
+        pendingText="正在删除这条片段…"
+        onRetry={retryHandler(deleteOp, (v) => del.mutate(v))}
+      />
       {showQa && (
         <SnippetQaPanel snippet={snippet} cards={cards} onViewCard={onViewCard} />
       )}
@@ -1369,7 +1521,9 @@ export function Snippets({
   const [source, setSource] = useState<"paste" | "ocr">("paste");
   const [bookTitle, setBookTitle] = useState("");
   const [chapterLabel, setChapterLabel] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
+  const draftOp = useOpNotice<ApiRequest<typeof api, "createSnippetDraft">>();
+  const ocrOp = useOpNotice<File>();
+  const [listNotice, setListNotice] = useState<MutationNotice | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   // Default list shows the 10 most recent saved snippets; the rest
   // is one tap away （查看全部）. Never persisted across opens.
@@ -1386,14 +1540,8 @@ export function Snippets({
   }, [focusId]);
 
   const createDraft = useMutation({
-    mutationFn: () =>
-      api.createSnippetDraft({
-        requestId: draftKeyRef.current,
-        source,
-        text: text.trim(),
-        bookTitle: bookTitle.trim() || undefined,
-        chapterLabel: chapterLabel.trim() || undefined,
-      }),
+    mutationFn: (args: ApiRequest<typeof api, "createSnippetDraft">) =>
+      api.createSnippetDraft(args),
     onSuccess: (res) => {
       if (res.ok) {
         draftKeyRef.current = newRequestId();
@@ -1401,18 +1549,19 @@ export function Snippets({
         setBookTitle("");
         setChapterLabel("");
         setSource("paste");
-        setMsg("已存为待确认草稿 — 在下方核对后确认，才会成为正式片段。");
+        draftOp.saved(res.status === "replayed" ? "原键已保存，就是先前那条待确认草稿，没有重复存。" : "已存为待确认草稿 — 在下方核对后确认，才会成为正式片段。");
         void queryClient.invalidateQueries({ queryKey: ["library"] });
       } else {
-        setMsg(statusMessage(res.status) ?? "保存失败，输入还在。");
+        if (res.status === "conflict" || res.status === "deleted") draftKeyRef.current = newRequestId();
+        draftOp.failed(rejectionText(res.status, "保存失败，输入还在。"));
       }
     },
-    onError: () => setMsg("保存失败，输入还在。"),
+    onError: (_e, args) => draftOp.failed("保存失败，输入还在。", args),
   });
 
   const runOcr = async (file: File) => {
     setOcrBusy(true);
-    setMsg(null);
+    ocrOp.clear();
     try {
       let blob: Blob = file;
       let mime: "image/jpeg" | "image/png" = file.type === "image/png" ? "image/png" : "image/jpeg";
@@ -1448,14 +1597,21 @@ export function Snippets({
       const { dataBase64 } = await fileToBase64(blob);
       const res = await api.ocrExtract({ dataBase64, mimeType: mime });
       if (!res.ok) {
-        setMsg("识别失败（可能无权或图片不清晰），可以改用粘贴。");
+        ocrOp.failed(
+          res.forbidden
+            ? "当前身份无权识别（仅所有者可用），原样重试仍会被拒绝；文本框里的输入没有改变。"
+            : "识别失败，文本框里的输入没有改变，可以改用粘贴。",
+        );
         return;
       }
       setText(res.text);
       setSource("ocr");
-      setMsg("OCR 结果已填入下方，先核对文字，再存为待确认草稿。");
+      ocrOp.saved("识别完成，OCR 结果已填入下方（尚未保存）— 先核对文字，再存为待确认草稿。");
     } catch (e) {
-      setMsg(fixedFailureText(e, "识别失败，可以改用粘贴。"));
+      ocrOp.failed(
+        `${fixedFailureText(e, "识别失败，可以改用粘贴。")}文本框里的输入没有改变。`,
+        file,
+      );
     } finally {
       setOcrBusy(false);
     }
@@ -1504,15 +1660,35 @@ export function Snippets({
             </div>
           </div>
           <p className="text-xs text-[var(--dim)]">本次来源：{source === "ocr" ? "截图 OCR" : "粘贴"}</p>
-          {msg && <p role="status" className="text-sm text-[var(--dim)]">{msg}</p>}
+          <MutationStatus
+            notice={draftOp.notice}
+            pending={createDraft.isPending}
+            pendingText="正在存为待确认草稿…"
+            onRetry={retryHandler(draftOp, (v) => createDraft.mutate(v))}
+          />
+          <MutationStatus
+            notice={ocrOp.notice}
+            pending={ocrBusy}
+            pendingText="正在识别截图…（结果只填入文本框，不会自动保存）"
+            onRetry={retryHandler(ocrOp, (f) => void runOcr(f))}
+            retryLabel="重试识别（同一张截图）"
+          />
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={createDraft.isPending || !text.trim()}
-              onClick={() => createDraft.mutate()}
+              onClick={() =>
+                createDraft.mutate({
+                  requestId: draftKeyRef.current,
+                  source,
+                  text: text.trim(),
+                  bookTitle: bookTitle.trim() || undefined,
+                  chapterLabel: chapterLabel.trim() || undefined,
+                })
+              }
               className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
             >
-              {createDraft.isPending ? "保存中…" : "存为待确认草稿"}
+              {createDraft.isPending ? "◐ 保存中…" : "存为待确认草稿"}
             </button>
             <button
               type="button"
@@ -1520,7 +1696,7 @@ export function Snippets({
               onClick={() => ocrRef.current?.click()}
               className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-50"
             >
-              {ocrBusy ? "识别中…" : "上传截图 OCR"}
+              {ocrBusy ? "◐ 识别中…" : "上传截图 OCR"}
             </button>
           </div>
         </div>
@@ -1538,6 +1714,7 @@ export function Snippets({
         />
       </section>
 
+      <MutationStatus notice={listNotice} />
       {drafts.length > 0 && (
         <section aria-label="待确认草稿" className="space-y-3">
           <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
@@ -1555,7 +1732,7 @@ export function Snippets({
             ]}
           />
           {drafts.map((d) => (
-            <DraftCard key={d.id} draft={d} books={library.books} />
+            <DraftCard key={d.id} draft={d} books={library.books} onDone={(text) => setListNotice({ state: "saved", text })} />
           ))}
         </section>
       )}
@@ -1589,7 +1766,8 @@ export function Snippets({
             onOpenReader={onOpenReader}
             onViewCard={onViewCard}
             highlighted={focusId === s.id}
-          />
+            onDeleted={(text) => setListNotice({ state: "saved", text })}
+            />
         ))}
         {!showAllSnippets && saved.length > 10 && focusIdx < 10 && (
           <button

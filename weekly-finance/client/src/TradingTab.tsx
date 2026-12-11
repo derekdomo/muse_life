@@ -13,6 +13,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import { Provenance } from "./Provenance";
+import { MutationState, type MutationFeedback } from "./MutationState";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import {
@@ -1578,22 +1579,46 @@ const probeStageLabel: Record<string, string> = {
 // symbols plus text, never colour alone.
 function TradingIngestDiagnostics({ observations }: { observations: TradingIngestObservationsData }) {
   const [probeUrl, setProbeUrl] = useState("");
-  const [urlError, setUrlError] = useState<string | null>(null);
-  const [probeError, setProbeError] = useState<string | null>(null);
+  const [probeFeedback, setProbeFeedback] = useState<MutationFeedback | null>(null);
+  const [failedProbeUrl, setFailedProbeUrl] = useState<string | null>(null);
   const probe = useMutation({
     mutationFn: async (url: string) => await api.probeTradingFetch({ url }),
-    onSuccess: () => setProbeError(null),
-    onError: () => setProbeError("探测请求未完成，请稍后重试。"),
+    onMutate: () => {
+      setFailedProbeUrl(null);
+      setProbeFeedback({ kind: "saving", text: "正在只读测试抓取，不保存任何数据…" });
+    },
+    onSuccess: (result, url) => {
+      if (result.ok !== true) {
+        const terminal = result.access === "forbidden" || result.stage === "gate";
+        setFailedProbeUrl(terminal ? null : url);
+        setProbeFeedback({
+          kind: "error",
+          text: terminal
+            ? "探测失败：链接或权限未通过检查；输入已保留，原样重试不会改变结果，请修正链接或换所有者账号。"
+            : "探测失败：链接输入已保留，未保存任何数据。",
+        });
+      } else {
+        setProbeFeedback({ kind: "saved", text: "探测完成：只读测试，未保存任何数据。" });
+      }
+    },
+    onError: (_error, url) => {
+      setFailedProbeUrl(url);
+      setProbeFeedback({ kind: "error", text: "探测请求未完成：链接输入已保留，未保存任何数据。" });
+    },
   });
   const result: ProbeResult | undefined = probe.data;
+  const startProbe = (url: string) => {
+    probe.reset();
+    probe.mutate(url);
+  };
   const runProbe = () => {
     const trimmed = probeUrl.trim();
     if (!trimmed) {
-      setUrlError("请先粘贴要测试的文件链接");
+      setFailedProbeUrl(null);
+      setProbeFeedback({ kind: "error", text: "尚未探测：请先粘贴要测试的文件链接。" });
       return;
     }
-    setUrlError(null);
-    probe.mutate(trimmed);
+    startProbe(trimmed);
   };
   const stored = observations.stored;
   return (
@@ -1645,14 +1670,13 @@ function TradingIngestDiagnostics({ observations }: { observations: TradingInges
             onClick={runProbe}
             disabled={probe.isPending}
           >
-            {probe.isPending ? "测试中…" : "测试抓取"}
+            {probe.isPending ? "◐ 测试中…" : "测试抓取"}
           </button>
         </div>
-        {urlError ? <p className="mt-1 text-xs text-[var(--dim)]" role="alert">✕ {urlError}</p> : null}
-        {probeError ? <p className="mt-1 text-xs text-[var(--dim)]" role="alert">✕ {probeError}</p> : null}
+        <MutationState feedback={probeFeedback} onRetry={failedProbeUrl ? () => startProbe(failedProbeUrl) : undefined} />
         {result ? (
           <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-            <span aria-hidden="true">{result.ok ? "✓" : "✕"}</span>{" "}
+            <span aria-hidden="true">{result.ok ? "✓" : "⚠"}</span>{" "}
             探测结果：{probeStageLabel[result.stage] ?? result.stage}
             {result.issue ? ` · ${result.issue}` : ""}
             {result.http_status != null ? ` · HTTP ${result.http_status}` : ""}

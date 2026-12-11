@@ -11,6 +11,7 @@ decideSaveOutcome,
 draftsEqual,
 outcomeKindOfResult,
 type SaveDecision,
+type SaveOutcomeKind,
 type SubmittedDraft,
 } from "./saveOutcome";
 
@@ -524,6 +525,15 @@ function MonthCalendar({
 // with an explicit "not saved" note and is only ever stored when the
 // owner explicitly saves again (under the fresh request key).
 
+type SaveVars = {
+  date: string;
+  typeName: string;
+  minutes: number | null;
+  note: string | null;
+  requestKey: string;
+  submittedSnapshot: SubmittedDraft;
+};
+
 function RecordForm({ data }: { data: Dashboard }) {
   const queryClient = useQueryClient();
   const [date, setDate] = useState(data.today);
@@ -534,6 +544,12 @@ function RecordForm({ data }: { data: Dashboard }) {
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [conflictPending, setConflictPending] = useState(false);
+  // L2.3 presentation only: which outcome kind produced the current
+  // status/error (symbol + exception wording), and the exact failed
+  // variables for an as-is retry of a transient failure. The save
+  // state machine in saveOutcome.ts is unchanged.
+  const [outcomeKind, setOutcomeKind] = useState<SaveOutcomeKind | null>(null);
+  const [failedSave, setFailedSave] = useState<SaveVars | null>(null);
   const requestKeyRef = useRef<string>(newRequestKey());
   // Live mirrors of the form fields. The mutation's onSuccess reads
   // these (not the render-scope state, which its closure may predate)
@@ -583,7 +599,12 @@ function RecordForm({ data }: { data: Dashboard }) {
 
   // Apply a SaveDecision from saveOutcome.ts to the form state.
   // Fields the decision leaves undefined stay exactly as they are.
-  function applySaveDecision(decision: SaveDecision) {
+  function applySaveDecision(decision: SaveDecision, kind: SaveOutcomeKind, vars: SaveVars) {
+    setOutcomeKind(kind);
+    // Only a transient failure is retryable as-is (same request key,
+    // so it can never double-count). Deterministic / terminal
+    // refusals get exception wording instead of a retry button.
+    setFailedSave(kind === "internal" || kind === "networkError" ? vars : null);
     if (decision.statusMessage !== undefined) setSavedMsg(decision.statusMessage);
     if (decision.errorMessage !== undefined) setError(decision.errorMessage);
     if (decision.conflictPending !== undefined) setConflictPending(decision.conflictPending);
@@ -595,14 +616,7 @@ function RecordForm({ data }: { data: Dashboard }) {
   }
 
   const add = useMutation({
-    mutationFn: (vars: {
-      date: string;
-      typeName: string;
-      minutes: number | null;
-      note: string | null;
-      requestKey: string;
-      submittedSnapshot: SubmittedDraft;
-    }) =>
+    mutationFn: (vars: SaveVars) =>
       api.addActivity({
         date: vars.date,
         typeName: vars.typeName,
@@ -611,20 +625,22 @@ function RecordForm({ data }: { data: Dashboard }) {
         requestKey: vars.requestKey,
       }),
     onSuccess: (res, variables) => {
+      const kind = outcomeKindOfResult(res);
       applySaveDecision(
-        decideSaveOutcome(
-          outcomeKindOfResult(res),
-          draftMatchesSnapshot(variables.submittedSnapshot),
-        ),
+        decideSaveOutcome(kind, draftMatchesSnapshot(variables.submittedSnapshot)),
+        kind,
+        variables,
       );
     },
-    onError: () => {
-      applySaveDecision(decideSaveOutcome("networkError", false));
+    onError: (_err, variables) => {
+      applySaveDecision(decideSaveOutcome("networkError", false), "networkError", variables);
     },
   });
 
   function submitDraft() {
     setSavedMsg(null);
+    setOutcomeKind(null);
+    setFailedSave(null);
     const typeName = typeNames.length > 0 ? effectiveType : customType.trim();
     if (!typeName) {
       setError("先选一个类型，或填一个类型名。");
@@ -769,14 +785,54 @@ function RecordForm({ data }: { data: Dashboard }) {
       </div>
       {error ? (
         <p role="alert" className="text-sm font-bold text-[var(--accent-2)]">
-          ⚠ {error}
+          ⚠ 未保存（error）：{error}
+        </p>
+      ) : null}
+      {add.isPending ? (
+        <p role="status" className="text-sm font-bold text-[var(--text)]">
+          ◐ 保存中（saving）…请等这次提交返回，不要重复点。
         </p>
       ) : null}
       {savedMsg ? (
-        <p role="status" className="text-sm text-[var(--dim)]">
+        <p
+          role={outcomeKind === "deleted" ? "alert" : "status"}
+          className={`text-sm ${outcomeKind === "deleted" ? "font-bold text-[var(--accent-2)]" : "text-[var(--dim)]"}`}
+        >
+          {outcomeKind === "deleted" ? "⚠ 未保存（error）：" : "✓ 已保存（saved）："}
           {savedMsg}
         </p>
       ) : null}
+      {outcomeKind === "deleted" ? (
+        <p className="text-sm text-[var(--dim)]">
+          这是终局拒绝，原样重试不成立：原请求键不能复活已删记录，请求键已轮换；只有你明确再点「记下这一次」，当前内容才会作为新的一条提交。
+        </p>
+      ) : null}
+      {outcomeKind === "future" || outcomeKind === "invalid" ? (
+        <p className="text-sm text-[var(--dim)]">
+          原样重试仍会被拒绝：改好日期后点「记下这一次」重新提交（请求键未变，草稿保留）。
+        </p>
+      ) : null}
+      {outcomeKind === "forbidden" ? (
+        <p className="text-sm text-[var(--dim)]">
+          原样重试不会改变权限：请以所有者身份打开后再保存；草稿保留在本页。
+        </p>
+      ) : null}
+      {failedSave && !add.isPending ? (
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setSavedMsg(null);
+            add.mutate(failedSave);
+          }}
+          className="w-full rounded-lg border border-[var(--accent)] px-4 py-2.5 text-sm font-bold text-[var(--accent)]"
+        >
+          原样重试这次保存（同请求键，不重复计数）
+        </button>
+      ) : null}
+      <p className="text-xs text-[var(--faint)]">
+        未点保存前，草稿只留在这次打开的页面里：收起表单或刷新不会保存。
+      </p>
       <button
         type="submit"
         disabled={add.isPending}
@@ -830,24 +886,41 @@ function RecordForm({ data }: { data: Dashboard }) {
 
 /* ---------------- recent list ---------------- */
 
-function ActivityItem({ row, today }: { row: ActivityRow; today: string }) {
+function ActivityItem({
+  row,
+  today,
+  onDeleted,
+}: {
+  row: ActivityRow;
+  today: string;
+  // L2.3: success is reported to the parent, so the ✓ line survives
+  // this row unmounting on refetch.
+  onDeleted: () => void;
+}) {
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState<{ text: string; retryable: boolean } | null>(null);
   const del = useMutation({
-    mutationFn: () => api.deleteActivity({ id: row.id }),
+    mutationFn: (id: number) => api.deleteActivity({ id }),
     onSuccess: (res) => {
       if (res.ok) {
+        setDeleteFailed(null);
+        onDeleted();
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      } else if (res.forbidden) {
+        setDeleteFailed({ text: "当前身份无权删除，原样重试不会改变权限；请以所有者身份打开。", retryable: false });
+      } else if (res.failure === "internal") {
+        setDeleteFailed({ text: "服务端未确认删除，计数以重新读取为准。", retryable: true });
       } else {
-        setConfirmDelete(false);
-        setDeleteFailed(true);
+        setDeleteFailed({
+          text: "服务端说这条已不存在，原样重试不成立；点「重新读取账本」以现存记录为准。",
+          retryable: false,
+        });
       }
     },
     // L0.5: fixed wording only; the raw error is never rendered.
     onError: () => {
-      setConfirmDelete(false);
-      setDeleteFailed(true);
+      setDeleteFailed({ text: "请求没有返回，是否删掉无法确认；原样重试同一条是安全的。", retryable: true });
     },
   });
   return (
@@ -864,17 +937,42 @@ function ActivityItem({ row, today }: { row: ActivityRow; today: string }) {
           来源：{row.source === null ? "旧来源未记录" : row.source}
         </p>
         {row.note ? <p className="mt-0.5 break-words text-sm text-[var(--dim)]">{row.note}</p> : null}
-        {deleteFailed ? (
-          <p role="alert" className="mt-1 text-sm font-bold text-[var(--accent-2)]">
-            ⚠ 删除失败：这条记录还在，计数没有变化。点「删除」可重试。
+        {del.isPending ? (
+          <p role="status" className="mt-1 text-sm font-bold text-[var(--text)]">
+            ◐ 删除中（saving）…
           </p>
+        ) : null}
+        {deleteFailed ? (
+          <div className="mt-1">
+            <p role="alert" className="text-sm font-bold text-[var(--accent-2)]">
+              ⚠ 删除失败：{deleteFailed.text}
+            </p>
+            {deleteFailed.retryable ? (
+              <button
+                type="button"
+                disabled={del.isPending}
+                onClick={() => del.mutate(row.id)}
+                className="mt-1.5 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-sm font-bold text-[var(--accent)] disabled:opacity-50"
+              >
+                原样重试删除这条
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void queryClient.invalidateQueries({ queryKey: ["dashboard"] })}
+                className="mt-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm font-bold text-[var(--text)]"
+              >
+                重新读取账本
+              </button>
+            )}
+          </div>
         ) : null}
       </div>
       {confirmDelete ? (
         <div className="flex shrink-0 gap-2">
           <button
             type="button"
-            onClick={() => del.mutate()}
+            onClick={() => del.mutate(row.id)}
             disabled={del.isPending}
             className="rounded-lg border border-[var(--accent-2)] px-3 py-1.5 text-sm font-bold text-[var(--accent-2)] disabled:opacity-50"
           >
@@ -911,33 +1009,60 @@ function TypeManager({ types }: { types: TypeRow[] }) {
   // L2.2: kind drives a ✓/⚠ symbol + weight, so success vs failure
   // never rides on color (both used to be identical dim text).
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // L2.3: exact failed parameters for as-is retries (transient only).
+  const [failedAddName, setFailedAddName] = useState<string | null>(null);
+  const [failedDeleteId, setFailedDeleteId] = useState<number | null>(null);
+  const [deleteStaleId, setDeleteStaleId] = useState<number | null>(null);
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
   const addType = useMutation({
     mutationFn: (name: string) => api.addType({ name }),
-    onSuccess: (res) => {
+    onSuccess: (res, name) => {
       if (res.ok) {
-        setMsg({ ok: true, text: res.duplicate ? "这个类型已经在列表里了。" : "类型已添加。" });
+        setFailedAddName(null);
+        setMsg({ ok: true, text: res.duplicate ? "已保存（saved）：这个类型已经在列表里了。" : "已保存（saved）：类型已添加。" });
         setNewName("");
         invalidate();
+      } else if (res.forbidden) {
+        setFailedAddName(null);
+        setMsg({ ok: false, text: "添加失败（error）：当前身份无权写入，原样重试不会改变权限；输入已保留。" });
       } else {
-        setMsg({ ok: false, text: "添加失败，请重试。" });
+        setFailedAddName(name);
+        setMsg({ ok: false, text: "添加失败（error）：服务端未确认，输入已保留，可原样重试。" });
       }
     },
-    onError: () => setMsg({ ok: false, text: "添加失败，请重试。" }),
+    onError: (_err, name) => {
+      setFailedAddName(name);
+      setMsg({ ok: false, text: "添加失败（error）：请求没有返回，输入已保留，可原样重试（同名不会重复添加）。" });
+    },
   });
   const deleteType = useMutation({
     mutationFn: (id: number) => api.deleteType({ id }),
-    onSuccess: (res) => {
-      setConfirmId(null);
+    onSuccess: (res, id) => {
       if (res.ok) {
-        setMsg({ ok: true, text: "类型已从列表删除。已记录的活动仍保留原来的类型名，不受影响。" });
+        setConfirmId(null);
+        setFailedDeleteId(null);
+        setDeleteStaleId(null);
+        // This message lives in TypeManager, so it survives the row
+        // unmounting on refetch.
+        setMsg({ ok: true, text: "已删除（saved）：类型已从列表删除。已记录的活动仍保留原来的类型名，不受影响。" });
         invalidate();
+      } else if (res.forbidden) {
+        setFailedDeleteId(null);
+        setMsg({ ok: false, text: "删除失败（error）：当前身份无权删除，原样重试不会改变权限。" });
+      } else if (res.failure === "internal") {
+        setFailedDeleteId(id);
+        setMsg({ ok: false, text: "删除失败（error）：服务端未确认删除，可原样重试。" });
       } else {
-        setMsg({ ok: false, text: "删除失败，请重试。" });
+        setFailedDeleteId(null);
+        setDeleteStaleId(id);
+        setMsg({ ok: false, text: "删除失败（error）：服务端说这个类型已不存在，原样重试不成立；点该行的「重新读取账本」。" });
       }
     },
-    onError: () => setMsg({ ok: false, text: "删除失败，请重试。" }),
+    onError: (_err, id) => {
+      setFailedDeleteId(id);
+      setMsg({ ok: false, text: "删除失败（error）：请求没有返回，是否删掉无法确认，可原样重试。" });
+    },
   });
 
   function onAdd(e: FormEvent) {
@@ -955,7 +1080,7 @@ function TypeManager({ types }: { types: TypeRow[] }) {
     <div>
       <ul className="divide-y divide-[var(--border)]">
         {types.map((t) => (
-          <li key={t.id} className="flex items-center justify-between gap-3 py-2.5">
+          <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
             <span className="text-base text-[var(--text)]">
               {t.name}
               {t.isPreset ? <span className="ml-2 text-xs text-[var(--faint)]">预置</span> : null}
@@ -988,6 +1113,29 @@ function TypeManager({ types }: { types: TypeRow[] }) {
                 删除
               </button>
             )}
+            {deleteType.isPending && deleteType.variables === t.id ? (
+              <p role="status" className="w-full text-sm font-bold text-[var(--text)]">
+                ◐ 删除类型中（saving）…
+              </p>
+            ) : null}
+            {failedDeleteId === t.id && !deleteType.isPending ? (
+              <button
+                type="button"
+                onClick={() => deleteType.mutate(t.id)}
+                className="rounded-lg border border-[var(--accent)] px-3 py-1.5 text-sm font-bold text-[var(--accent)]"
+              >
+                原样重试删除这个类型
+              </button>
+            ) : null}
+            {deleteStaleId === t.id ? (
+              <button
+                type="button"
+                onClick={() => invalidate()}
+                className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm font-bold text-[var(--text)]"
+              >
+                重新读取账本
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -1014,6 +1162,12 @@ function TypeManager({ types }: { types: TypeRow[] }) {
           添加类型
         </button>
       </form>
+      {addType.isPending ? (
+        <p role="status" className="mt-2 text-sm font-bold text-[var(--text)]">
+          ◐ 添加类型中（saving）…
+        </p>
+      ) : null}
+      <p className="mt-1.5 text-xs text-[var(--faint)]">未点「添加类型」前，输入只留在这次打开的页面里，不会保存。</p>
       {msg ? (
         <p
           role={msg.ok ? "status" : "alert"}
@@ -1022,6 +1176,15 @@ function TypeManager({ types }: { types: TypeRow[] }) {
           {msg.ok ? "✓ " : "⚠ "}
           {msg.text}
         </p>
+      ) : null}
+      {failedAddName !== null && !addType.isPending ? (
+        <button
+          type="button"
+          onClick={() => addType.mutate(failedAddName)}
+          className="mt-2 rounded-lg border border-[var(--accent)] px-3 py-1.5 text-sm font-bold text-[var(--accent)]"
+        >
+          原样重试添加这个类型
+        </button>
       ) : null}
     </div>
   );
@@ -1075,11 +1238,19 @@ function FoldSection({
 // per-row two-step delete confirmation is unchanged.
 function RecentRecords({ data }: { data: Dashboard }) {
   const [showAll, setShowAll] = useState(false);
+  // L2.3: delete success lives here, above the rows, so refetch /
+  // row unmount (even to an empty list) cannot drop it.
+  const [deletedMsg, setDeletedMsg] = useState<string | null>(null);
   const rows = data.recentActivities;
   const visible = showAll ? rows : rows.slice(0, 5);
   return (
     <section className={sectionCls} aria-label="最近记录">
       <h2 className="font-display text-lg font-bold">最近记录</h2>
+      {deletedMsg ? (
+        <p role="status" className="mt-2 text-sm text-[var(--dim)]">
+          ✓ 已删除（saved）：{deletedMsg}
+        </p>
+      ) : null}
       <RecentProvenance data={data} />
       {rows.length === 0 ? (
         <p className="py-4 text-sm text-[var(--dim)]">
@@ -1089,7 +1260,12 @@ function RecentRecords({ data }: { data: Dashboard }) {
         <>
           <ul>
             {visible.map((row) => (
-              <ActivityItem key={row.id} row={row} today={data.today} />
+              <ActivityItem
+                key={row.id}
+                row={row}
+                today={data.today}
+                onDeleted={() => setDeletedMsg("这条记录已从账本删除，总数、时长、曲线和日历按现存记录重新读取。")}
+              />
             ))}
           </ul>
           {rows.length > 5 ? (

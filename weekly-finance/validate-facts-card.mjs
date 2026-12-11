@@ -245,8 +245,8 @@ const bandApi = new Function(
 )();
 const { refreshStatusSymbol, refreshStatusText, nextRefreshActionText, monthAvailabilityFacts, sourceLedgerRows, isValidBalanceDateText } = bandApi;
 check("band: status carries a symbol AND text per state (never color alone)",
-  refreshStatusSymbol("running") === "↻" && refreshStatusText("running", true) === "正在更新"
-  && refreshStatusSymbol("error") === "▲" && refreshStatusText("error", true).includes("上次成功数据")
+  refreshStatusSymbol("running") === "◐" && refreshStatusText("running", true) === "正在更新"
+  && refreshStatusSymbol("error") === "⚠" && refreshStatusText("error", true).includes("上次成功数据")
   && refreshStatusSymbol("idle") === "✓" && refreshStatusText("idle", true) === "已同步"
   && refreshStatusText("error", false).includes("暂无可用数据") && refreshStatusText("idle", false) === "等待首次同步");
 check("band: next action is state-bound (running waits, error retries with old data kept)",

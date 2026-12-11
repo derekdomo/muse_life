@@ -111,7 +111,7 @@ check(
 );
 check(
   "client: card sedimentation goes through createCard with the request-key ref",
-  panel.includes("api.createCard({") && panel.includes("requestId: cardKeyRef.current"),
+  panel.includes("api.createCard(vars.args)") && panel.includes("buildCardArgs") && panel.includes("requestId: cardKeyRef.current"),
 );
 check(
   "client: suggested core is labeled a suggestion and stays editable",

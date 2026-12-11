@@ -66,7 +66,7 @@ function runChecks({ app, main, theme }) {
         app.replace(/role="alert" className="[^"]*font-bold[^"]*"/g, ""),
       ),
     "error: form/delete/load failures each prefixed ⚠":
-      app.includes("⚠ {error}") &&
+      app.includes("⚠ 未保存（error）：{error}") &&
       app.includes("⚠ 删除失败：") &&
       app.includes("⚠ 账本暂时打不开。"),
     "type manager: success ✓ vs failure ⚠ + bold, kind tracked in state":

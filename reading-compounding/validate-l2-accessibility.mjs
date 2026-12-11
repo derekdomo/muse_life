@@ -36,13 +36,14 @@ const SRC = {
   cards: read("./client/src/Cards.tsx"),
   tags: read("./client/src/Tags.tsx"),
   lib: read("./client/src/lib.ts"),
+  mutationStatus: read("./client/src/MutationStatus.tsx"),
 };
-const allTsx = [SRC.app, SRC.home, SRC.books, SRC.reader, SRC.snippets, SRC.cards, SRC.tags].join("\n");
+const allTsx = [SRC.app, SRC.home, SRC.books, SRC.reader, SRC.snippets, SRC.cards, SRC.tags, SRC.mutationStatus].join("\n");
 
 /* ---- inventory ---- */
 const count = (re) => (allTsx.match(re) ?? []).length;
-check("inventory: interactive JSX sites (100 button / 25 input / 9 select / 12 textarea / 0 a / 0 summary)",
-  count(/<button[\s>]/g) === 100 && count(/<input[\s>]/g) === 25 &&
+check("inventory: interactive JSX sites (103 button / 25 input / 9 select / 12 textarea / 0 a / 0 summary)",
+  count(/<button[\s>]/g) === 103 && count(/<input[\s>]/g) === 25 &&
   count(/<select[\s>]/g) === 9 && count(/<textarea[\s>]/g) === 12 &&
   count(/<a[\s>]/g) === 0 && count(/<summary[\s>]/g) === 0,
   `${count(/<button[\s>]/g)}/${count(/<input[\s>]/g)}/${count(/<select[\s>]/g)}/${count(/<textarea[\s>]/g)}`);
@@ -80,9 +81,10 @@ const cues = {
     s.lib.includes('"○ 想读"') && s.lib.includes('"● 在读"') && s.lib.includes('"✓ 读完"'),
   "import failed carries ▲ (ready already ✓)": (s) =>
     s.lib.includes('"▲ 导入失败"') && s.lib.includes('"✓ 可读"'),
-  "book import/error lines carry ▲, success note ✓": (s) =>
-    s.books.includes("▲ 失败原因") && s.books.includes("▲ 导入失败：") &&
-    s.books.includes("▲ {msg}") && s.books.includes("▲ {addMsg}") && s.books.includes("✓ {importNote}"),
+  "book import/error lines carry ▲/⚠, success note ✓ (L2.3: mutation errors via shared MutationStatus ⚠)": (s) =>
+    s.books.includes("▲ 失败原因") && s.books.includes("⚠ 导入失败：") &&
+    s.books.includes("notice={saveOp.notice}") && s.books.includes("notice={addOp.notice}") &&
+    s.mutationStatus.includes("⚠ {shown.text}") && s.books.includes("✓ {importNote}"),
   "reader stale + switch-failed banners carry ▲ (not border color alone)": (s) =>
     s.reader.includes("▲ 书籍已有新版本") && s.reader.includes("▲ 新版本切换失败"),
   "highlighted card is labeled ◎ 已定位到这张卡 (not ring color alone)": (s) =>
@@ -93,9 +95,9 @@ const cues = {
     (s.snippets.match(/border-2 border-\[var\(--text\)\] font-semibold underline/g) ?? []).length === 2 &&
     s.snippets.includes('sourceCompare === "pinned" ? "● " : "○ "') &&
     s.snippets.includes('sourceCompare === "current" ? "● " : "○ "'),
-  "draft: dashed border-2 + 待确认 text; its error carries ▲": (s) =>
+  "draft: dashed border-2 + 待确认 text; its error carries ⚠ via MutationStatus (L2.3)": (s) =>
     s.snippets.includes("border-2 border-dashed") && s.snippets.includes("待确认草稿") &&
-    s.snippets.includes("▲ {msg}"),
+    s.snippets.includes("notice={confirmOp.notice}") && s.mutationStatus.includes("⚠ {shown.text}"),
   "suggested tags: dashed + （建议）text": (s) =>
     s.home.includes("border-dashed") && s.home.includes("（建议）"),
   "internalized: ✓/○ text + aria-pressed": (s) =>

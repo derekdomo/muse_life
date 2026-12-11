@@ -174,20 +174,54 @@ const ERROR_TEXT: Record<string, string> = {
     "这笔提交与先前已保存的内容不一致，已保留你的草稿、没有重复记录。请核对后重新提交。",
   stale_conflict:
     "这条记录在你打开修改之后又被保存了新版本，你的草稿没有覆盖它。下方列出了当前存行：核对后再次点「保存记录」，就会按你的草稿保存；也可以先把草稿改成存行内容。",
-  deleted: "这条记录已被删除，无法再修改。你的草稿已保留，可以关掉后重新记一笔。",
+  deleted:
+    "这条记录已被删除，无法再修改，原样重试也不会成功。你的草稿已保留：点「改为新的一笔」可保留草稿内容、按新记录保存。",
   future_interval: "未来的时间还不能记为已发生。草稿已保留，把结束时间改到现在以前再提交。",
   invalid_range: "时间范围不对：结束时间要晚于开始时间，单条记录最长 31 天。草稿已保留。",
-  not_found: "这条记录已经不存在了。",
-  unavailable: "账本暂时不可用，草稿或当前选择已保留，请稍后再试。",
+  not_found:
+    "这条记录已经不存在了，原样重试也不会成功。草稿已保留：点「改为新的一笔」可保留草稿内容、按新记录保存。",
+  unavailable: "账本暂时不可用，草稿或当前选择已保留，可以原样重试。",
 };
 
-// A page-level notice always knows whether it reports success or failure,
-// so it can carry a ✓ / ⚠ symbol and the right live role — success and
-// failure must never be told apart by color alone.
+// L2.3 mutation states: every user write (addEntry / updateEntry /
+// deleteEntry / setPriorities) shows its state next to the control that
+// started it — ◐ while pending (the button label), then ✓ saved or
+// ⚠ failed here. A notice always knows whether it reports success or
+// failure, so it can carry a symbol and the right live role — success and
+// failure must never be told apart by color alone. Thrown transport errors
+// AND business rejections (ok !== true: forbidden / conflict /
+// stale_conflict / deleted / not_found / future_interval / invalid_range /
+// unavailable) are all failures, never success and never silent.
 interface Notice {
   kind: "success" | "error";
   text: string;
 }
+
+function MutationNotice({ notice }: { notice: Notice }) {
+  return (
+    <p
+      role={notice.kind === "error" ? "alert" : "status"}
+      className={
+        notice.kind === "error"
+          ? "mt-3 text-sm font-medium text-[var(--danger)]"
+          : "mt-3 text-sm text-[var(--accent-soft)]"
+      }
+    >
+      <span aria-hidden="true">{notice.kind === "error" ? "⚠ " : "✓ "}</span>
+      {notice.text}
+    </p>
+  );
+}
+
+// Delete rejections get delete wording (the shared ERROR_TEXT speaks of a
+// preserved draft, which a delete does not have).
+const DELETE_ERROR_TEXT: Record<string, string> = {
+  forbidden: "只有所有者可以修改记录，这一笔没有删除。",
+  conflict: "这次删除与先前已保存的内容不一致，这一笔没有删除。请关掉确认后重新点删除。",
+  deleted: "这一笔已经删除了（可能已在别处删除），不用再重试，列表已刷新。",
+  not_found: "这一笔已经不存在了，不用再重试，列表已刷新。",
+  unavailable: "账本暂时不可用，这一笔没有删除，可以原样重试。",
+};
 
 // ------------------------------------------------------------------- draft
 
@@ -473,9 +507,37 @@ export function App() {
   // explicitly confirming a save over it.
   const [conflictEntry, setConflictEntry] = useState<Entry | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  // L2.3: how the last form failure may proceed. "retry" = the exact failed
+  // draft is snapshotted in failedDraft and can be resent as-is (same
+  // requestId, so the server ledger replays instead of duplicating; a
+  // conflict first swaps in a fresh key). "confirm" = stale_conflict, saving
+  // again is the explicit overwrite confirmation. "terminal" = deleted /
+  // not_found, resending can never succeed — the draft can become a new
+  // record instead. "edit" = validation / forbidden, fix or stop first.
+  const [formFailureKind, setFormFailureKind] = useState<
+    "retry" | "confirm" | "terminal" | "edit" | null
+  >(null);
+  const [failedDraft, setFailedDraft] = useState<Draft | null>(null);
+  // Saved state for add/update, rendered where the form was so it survives
+  // the form unmounting; delete success/terminal state lives at section
+  // level so it survives the row (or the whole list) unmounting on refetch.
+  const [entryStatus, setEntryStatus] = useState<Notice | null>(null);
+  const [deleteStatus, setDeleteStatus] = useState<Notice | null>(null);
+  const [deleteRowError, setDeleteRowError] = useState<{
+    entryId: number;
+    text: string;
+    retryable: boolean;
+  } | null>(null);
+  // The open delete confirmation carries its requestId: a retry resends the
+  // exact same key + entry, so a delete that committed before a transport
+  // failure replays as success instead of erroring.
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    id: number;
+    requestId: string;
+  } | null>(null);
   const [priorityDraft, setPriorityDraft] = useState<string[] | null>(null);
+  const [priorityStatus, setPriorityStatus] = useState<Notice | null>(null);
+  const [failedPriorities, setFailedPriorities] = useState<string[] | null>(null);
   // Category filter: narrows ONLY the interval list below — the week's
   // summary, cutoff and timezone stay exactly as computed.
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
@@ -508,24 +570,36 @@ export function App() {
   const addMutation = useMutation({
     mutationFn: api.addEntry,
     onSuccess: () => invalidate(),
-    onError: () => setFormError("账本暂时不可用，草稿已保留，请稍后再试。"),
+    onError: () =>
+      setFormError("账本暂时不可用，草稿已保留，可以原样重试。"),
   });
   const updateMutation = useMutation({
     mutationFn: api.updateEntry,
     onSuccess: () => invalidate(),
-    onError: () => setFormError("账本暂时不可用，草稿已保留，请稍后再试。"),
+    onError: () =>
+      setFormError("账本暂时不可用，草稿已保留，可以原样重试。"),
   });
   const deleteMutation = useMutation({
     mutationFn: api.deleteEntry,
     onSuccess: () => invalidate(),
-    onError: () =>
-      setNotice({ kind: "error", text: "账本暂时不可用，这笔记录没有删除，请稍后再试。" }),
+    onError: () => {
+      if (deleteConfirm) {
+        setDeleteRowError({
+          entryId: deleteConfirm.id,
+          text: "账本暂时不可用，这一笔可能还没有删除，可以原样重试（同一提交键，不会重复处理）。",
+          retryable: true,
+        });
+      }
+    },
   });
   const prioritiesMutation = useMutation({
     mutationFn: api.setPriorities,
     onSuccess: () => invalidate(),
     onError: () =>
-      setNotice({ kind: "error", text: "账本暂时不可用，重点选择已保留，请稍后再试。" }),
+      setPriorityStatus({
+        kind: "error",
+        text: "账本暂时不可用，重点选择已保留，可以原样重试。",
+      }),
   });
 
   const data = dashboard.data;
@@ -537,84 +611,132 @@ export function App() {
   const canGoPrev = weekIndex > 0;
   const canGoNext = data != null && summary != null && !isCurrentWeek;
 
-  async function submitDraft() {
-    if (!draft) return;
-    const startMs = fromLocalInput(draft.startLocal);
-    const endMs = fromLocalInput(draft.endLocal);
+  // target is the snapshotted failed draft on an exact retry; otherwise the
+  // draft as currently typed.
+  async function submitDraft(target?: Draft) {
+    const submitted = target ?? draft;
+    if (!submitted) return;
+    const startMs = fromLocalInput(submitted.startLocal);
+    const endMs = fromLocalInput(submitted.endLocal);
     if (startMs == null || endMs == null) {
-      setFormError("时间填写不完整，请检查开始和结束时间。草稿已保留。");
+      setFormError("时间填写不完整，请检查开始和结束时间。草稿已保留，补全后再保存。");
+      setFormFailureKind("edit");
+      setFailedDraft(null);
       return;
     }
     setFormError(null);
+    setFormFailureKind(null);
+    setFailedDraft(null);
     const payload = {
-      category: draft.category as (typeof CATEGORY_NAMES)[number],
+      category: submitted.category as (typeof CATEGORY_NAMES)[number],
       startMs,
       endMs,
-      note: draft.note.trim(),
+      note: submitted.note.trim(),
     };
     let res;
     try {
       res =
-        draft.entryId == null
-          ? await addMutation.mutateAsync({ requestId: draft.requestId, ...payload })
+        submitted.entryId == null
+          ? await addMutation.mutateAsync({ requestId: submitted.requestId, ...payload })
           : await updateMutation.mutateAsync({
-              requestId: draft.requestId,
-              entryId: draft.entryId,
-              baseVersion: draft.baseVersion ?? undefined,
+              requestId: submitted.requestId,
+              entryId: submitted.entryId,
+              baseVersion: submitted.baseVersion ?? undefined,
               ...payload,
             });
     } catch {
-      return; // fixed copy was set by the mutation's onError
+      // Fixed copy was set by the mutation's onError. The outcome is unknown
+      // (the write may have committed), so the retry must resend this exact
+      // draft with the same requestId — the ledger replays, never duplicates.
+      setFormFailureKind("retry");
+      setFailedDraft(submitted);
+      return;
     }
     if (res.ok) {
       setDraft(null);
       setConflictEntry(null);
-      setNotice({
+      setEntryStatus({
         kind: "success",
-        text: draft.entryId == null ? "已记下这一笔。" : "修改已保存。",
+        text: submitted.entryId == null ? "已保存：已记下这一笔。" : "已保存：修改已保存。",
       });
     } else {
-      // Draft (and its text) stays exactly as typed; only a conflict swaps in
-      // a fresh requestId so the corrected resubmission can go through.
-      setFormError(ERROR_TEXT[res.error ?? ""] ?? "保存失败，草稿已保留，请再试一次。");
+      // Business rejection (ok !== true) is a failure, never success. The
+      // draft (and its text) stays exactly as typed; only a conflict swaps
+      // in a fresh requestId so the resubmission can go through.
+      setFormError(ERROR_TEXT[res.error ?? ""] ?? "保存失败，草稿已保留，可以原样重试。");
       if (res.error === "stale_conflict" && res.entry) {
         // The stored row moved under this draft. Keep the draft untouched,
         // show the current stored row for comparison, and adopt its version
         // as the draft's new base: saving again is then the user's explicit
-        // confirmation, never an automatic overwrite.
+        // confirmation, never an automatic overwrite or a blind retry.
+        setFormFailureKind("confirm");
         setConflictEntry(res.entry);
         setDraft({
-          ...draft,
+          ...submitted,
           requestId: newRequestId(),
           baseVersion: res.entry.version,
         });
       } else if (res.error === "conflict") {
-        setDraft({ ...draft, requestId: newRequestId() });
+        const fresh = { ...submitted, requestId: newRequestId() };
+        setDraft(fresh);
+        setFormFailureKind("retry");
+        setFailedDraft(fresh);
+      } else if (res.error === "deleted" || res.error === "not_found") {
+        setFormFailureKind("terminal");
+      } else if (
+        res.error === "invalid_range" ||
+        res.error === "future_interval" ||
+        res.error === "forbidden"
+      ) {
+        setFormFailureKind("edit");
+      } else {
+        // unavailable or an unknown category: nothing was confirmed saved,
+        // the exact draft may be resent with its original requestId.
+        setFormFailureKind("retry");
+        setFailedDraft(submitted);
       }
     }
   }
 
   async function confirmDelete(entry: Entry) {
+    if (!deleteConfirm || deleteConfirm.id !== entry.id) return;
+    setDeleteRowError(null);
     let res;
     try {
+      // Same requestId on every attempt of this confirmation, so a retry
+      // after a transport failure replays the ledger instead of re-deleting.
       res = await deleteMutation.mutateAsync({
-        requestId: newRequestId(),
+        requestId: deleteConfirm.requestId,
         entryId: entry.id,
       });
     } catch {
-      return; // fixed copy was set by the mutation's onError
+      return; // row error + retry were set by the mutation's onError
     }
-    setConfirmDeleteId(null);
     if (res.ok) {
-      setNotice({ kind: "success", text: "已删除这一笔。" });
+      setDeleteConfirm(null);
+      // Section-level, so the confirmation survives this row (or the whole
+      // list) unmounting when the refetch lands.
+      setDeleteStatus({ kind: "success", text: "已保存：已删除这一笔。" });
       if (draft?.entryId === entry.id) {
         setDraft(null);
         setConflictEntry(null);
       }
-    } else {
-      setNotice({
+    } else if (res.error === "deleted" || res.error === "not_found") {
+      // Terminal: the row is already gone and will unmount on refetch, so
+      // this failure also lives at section level; no retry is offered.
+      setDeleteConfirm(null);
+      setDeleteStatus({
         kind: "error",
-        text: ERROR_TEXT[res.error ?? ""] ?? "删除失败，请再试一次。",
+        text: DELETE_ERROR_TEXT[res.error] ?? "删除失败。",
+      });
+    } else {
+      // The row still exists: keep the confirmation open next to the error.
+      // Only unavailable / unknown may be resent as-is; forbidden and
+      // conflict name their own next step in the copy.
+      setDeleteRowError({
+        entryId: entry.id,
+        text: DELETE_ERROR_TEXT[res.error ?? ""] ?? "删除失败，这一笔没有删除，可以原样重试。",
+        retryable: res.error !== "forbidden" && res.error !== "conflict",
       });
     }
   }
@@ -633,8 +755,11 @@ export function App() {
     const s = data?.detail?.summary;
     if (!s) return;
     setFormError(null);
-    setNotice(null);
-    setConfirmDeleteId(null);
+    setFormFailureKind(null);
+    setFailedDraft(null);
+    setEntryStatus(null);
+    setDeleteConfirm(null);
+    setDeleteRowError(null);
     setConflictEntry(null);
     setDraft(
       draftForWeek(s, s.weekStartMs === data.currentWeekStartMs, Date.now()),
@@ -642,24 +767,33 @@ export function App() {
     window.setTimeout(() => scrollToId("entry-form"), 60);
   }
 
-  async function savePriorities() {
-    if (!priorityDraft) return;
+  // target is the snapshotted failed selection on an exact retry.
+  async function savePriorities(target?: string[]) {
+    const submitted = target ?? priorityDraft;
+    if (!submitted) return;
+    setPriorityStatus(null);
+    setFailedPriorities(null);
     let res;
     try {
       res = await prioritiesMutation.mutateAsync({
-        priorities: priorityDraft as (typeof CATEGORY_NAMES)[number][],
+        priorities: submitted as (typeof CATEGORY_NAMES)[number][],
       });
     } catch {
-      return; // fixed copy was set by the mutation's onError
+      setFailedPriorities(submitted); // fixed copy set by onError
+      return;
     }
     if (res.ok) {
       setPriorityDraft(null);
-      setNotice({ kind: "success", text: "本周重点已保存。" });
+      setPriorityStatus({ kind: "success", text: "已保存：本周重点已保存。" });
     } else {
-      setNotice({
+      // Selection stays exactly as checked. setPriorities is an upsert with
+      // no idempotency key, so resending the same selection is safe — except
+      // forbidden, where a retry cannot succeed and none is offered.
+      setPriorityStatus({
         kind: "error",
-        text: ERROR_TEXT[res.error ?? ""] ?? "保存失败，请再试一次。",
+        text: ERROR_TEXT[res.error ?? ""] ?? "保存失败，重点选择已保留，可以原样重试。",
       });
+      if (res.error !== "forbidden") setFailedPriorities(submitted);
     }
   }
 
@@ -837,29 +971,6 @@ export function App() {
               记录的录入设备与录入渠道未记录/无法确认。
             </p>
           </Provenance>
-          {notice ? (
-            <p
-              role={notice.kind === "error" ? "alert" : "status"}
-              className={
-                notice.kind === "error"
-                  ? "mt-3 text-sm font-medium text-[var(--danger)]"
-                  : "mt-3 text-sm text-[var(--accent-soft)]"
-              }
-            >
-              <span aria-hidden="true">{notice.kind === "error" ? "⚠ " : "✓ "}</span>
-              {notice.text}
-            </p>
-          ) : null}
-          {notice ? (
-            <Provenance surface="操作结果通知">
-              <p>
-                来源与判定：保存、删除或保存重点的服务端返回。返回 ok 时才显示「✓」成功文字；返回类型化错误、或请求本身失败时显示「⚠」加固定中文说明，状态不只靠颜色。公式：无数值公式，本通知不重新计算任何时长。
-              </p>
-              <p>
-                当前缺失项：若为暂时不可用，具体异常原因不会送到页面，未记录/无法确认；失败时草稿或当前选择按原样保留。本表面不显示【原始记录】数值，也没有【派生值】、【推断值】、【计划值】或【自设值】。
-              </p>
-            </Provenance>
-          ) : null}
         </header>
 
         {/* ---- Hero: coverage state (zero / partial / full) ---- */}
@@ -1124,6 +1235,9 @@ export function App() {
               <p className="font-[family-name:var(--font-ledger)] text-base">
                 {draft.entryId == null ? "记一笔时间" : "修改这笔记录"}
               </p>
+              <p className="mt-1 text-xs text-[var(--dim)]">
+                草稿只存在本页，点「保存记录」并看到「✓ 已保存」前不会入库，关掉页面即消失。
+              </p>
               <div className="mt-3 grid gap-3">
                 <label className="grid gap-1 text-sm">
                   <span className="text-[var(--dim)]">分类</span>
@@ -1220,7 +1334,7 @@ export function App() {
                   className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
                   {addMutation.isPending || updateMutation.isPending
-                    ? "保存中…"
+                    ? "◐ 保存中…"
                     : "保存记录"}
                 </button>
                 <button
@@ -1228,6 +1342,8 @@ export function App() {
                   onClick={() => {
                     setDraft(null);
                     setFormError(null);
+                    setFormFailureKind(null);
+                    setFailedDraft(null);
                     setConflictEntry(null);
                   }}
                   className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
@@ -1235,6 +1351,35 @@ export function App() {
                   取消
                 </button>
               </div>
+              {formFailureKind === "retry" && failedDraft === draft ? (
+                <button
+                  type="button"
+                  disabled={addMutation.isPending || updateMutation.isPending}
+                  onClick={() => void submitDraft(failedDraft)}
+                  className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium disabled:opacity-50"
+                >
+                  重试保存（按刚才失败的内容原样重发）
+                </button>
+              ) : null}
+              {formFailureKind === "terminal" && draft.entryId != null ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft({
+                      ...draft,
+                      requestId: newRequestId(),
+                      entryId: null,
+                      baseVersion: null,
+                    });
+                    setFormError(null);
+                    setFormFailureKind(null);
+                    setConflictEntry(null);
+                  }}
+                  className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium"
+                >
+                  改为新的一笔（保留草稿内容）
+                </button>
+              ) : null}
               <Provenance surface="记录表单校验与冲突判定">
                 <p>
                   来源：你在这张表单里填的分类、洛杉矶开始/结束时间与备注，保存后才成为【原始记录】。新记录预填只是表单默认值（本周为打开表单前 1 小时到打开时刻；过去周为该周周一 09:00–10:00），修改时预填当前存行；预填不是【计划值】，保存前不入库。备注可空、保存时去掉首尾空白、最长 500 字；时间只填到分钟。
@@ -1257,6 +1402,22 @@ export function App() {
               {hasRecords ? "＋ 记一笔时间" : "补记一段"}
             </button>
           )}
+
+          {/* L2.3 saved/failed state for add/update/delete, at section
+              level: survives the form, the row, or the whole list
+              unmounting when the refetch lands. */}
+          {entryStatus ? <MutationNotice notice={entryStatus} /> : null}
+          {deleteStatus ? <MutationNotice notice={deleteStatus} /> : null}
+          {entryStatus || deleteStatus ? (
+            <Provenance surface="操作结果通知">
+              <p>
+                来源与判定：保存、删除或保存重点的服务端返回，状态显示在各自操作处：进行中按钮带「◐」并写明正在保存或删除，返回 ok 时才显示「✓ 已保存」；返回类型化错误（ok 不是 true）、或请求本身失败时显示「⚠」加固定中文说明，状态不只靠颜色。公式：无数值公式，本通知不重新计算任何时长。
+              </p>
+              <p>
+                当前缺失项：若为暂时不可用，具体异常原因不会送到页面，未记录/无法确认；失败时草稿或当前选择按原样保留，可原样重试的会给出重试按钮，已删除等终局拒绝会明说重试不会成功与正确下一步。本表面不显示【原始记录】数值，也没有【派生值】、【推断值】、【计划值】或【自设值】。
+              </p>
+            </Provenance>
+          ) : null}
 
           {/* This week's records (the interval list the category filter
               narrows — week, cutoff and timezone are untouched) */}
@@ -1307,8 +1468,11 @@ export function App() {
                         aria-label={`修改记录 ${e.category} ${fmtDateTime(e.startMs)}`}
                         onClick={() => {
                           setFormError(null);
-                          setNotice(null);
-                          setConfirmDeleteId(null);
+                          setFormFailureKind(null);
+                          setFailedDraft(null);
+                          setEntryStatus(null);
+                          setDeleteConfirm(null);
+                          setDeleteRowError(null);
                           setConflictEntry(null);
                           setDraft({
                             requestId: newRequestId(),
@@ -1327,7 +1491,11 @@ export function App() {
                       <button
                         type="button"
                         aria-label={`删除记录 ${e.category} ${fmtDateTime(e.startMs)}`}
-                        onClick={() => setConfirmDeleteId(e.id)}
+                        onClick={() => {
+                          setDeleteStatus(null);
+                          setDeleteRowError(null);
+                          setDeleteConfirm({ id: e.id, requestId: newRequestId() });
+                        }}
                         className="rounded-md border border-[var(--border)] px-2.5 py-1"
                       >
                         删除
@@ -1338,26 +1506,41 @@ export function App() {
                     {fmtDateTime(e.startMs)} – {fmtDateTime(e.endMs)}
                     {e.note ? ` · ${e.note}` : ""}
                   </p>
-                  {confirmDeleteId === e.id ? (
-                    <div className="mt-2 flex items-center gap-2 text-sm">
-                      <span className="font-medium">
-                        <span aria-hidden="true">⚠ </span>确定删除这一笔？
-                      </span>
-                      <button
-                        type="button"
-                        disabled={deleteMutation.isPending}
-                        onClick={() => void confirmDelete(e)}
-                        className="rounded-md bg-[var(--danger)] px-2.5 py-1 font-medium text-[var(--on-danger)] disabled:opacity-50"
-                      >
-                        {deleteMutation.isPending ? "删除中…" : "确认删除"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-md border border-[var(--border)] px-2.5 py-1"
-                      >
-                        不删了
-                      </button>
+                  {deleteConfirm?.id === e.id ? (
+                    <div className="mt-2 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">
+                          <span aria-hidden="true">⚠ </span>确定删除这一笔？
+                        </span>
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => void confirmDelete(e)}
+                          className="rounded-md bg-[var(--danger)] px-2.5 py-1 font-medium text-[var(--on-danger)] disabled:opacity-50"
+                        >
+                          {deleteMutation.isPending
+                            ? "◐ 删除中…"
+                            : deleteRowError?.entryId === e.id && deleteRowError.retryable
+                              ? "重试删除（原样重发）"
+                              : "确认删除"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteConfirm(null);
+                            setDeleteRowError(null);
+                          }}
+                          className="rounded-md border border-[var(--border)] px-2.5 py-1"
+                        >
+                          不删了
+                        </button>
+                      </div>
+                      {deleteRowError?.entryId === e.id ? (
+                        <p role="alert" className="mt-2 font-medium text-[var(--danger)]">
+                          <span aria-hidden="true">⚠ </span>
+                          {deleteRowError.text}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
                 </li>
@@ -1407,11 +1590,15 @@ export function App() {
                   onClick={() => void savePriorities()}
                   className="rounded-md bg-[var(--accent)] px-3 py-1 font-medium text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  {prioritiesMutation.isPending ? "保存中…" : "保存重点"}
+                  {prioritiesMutation.isPending ? "◐ 保存中…" : "保存重点"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPriorityDraft(null)}
+                  onClick={() => {
+                    setPriorityDraft(null);
+                    setPriorityStatus(null);
+                    setFailedPriorities(null);
+                  }}
                   className="rounded-md border border-[var(--border)] px-3 py-1"
                 >
                   取消
@@ -1429,10 +1616,21 @@ export function App() {
             ) : null}
           </div>
 
+          {priorityStatus ? <MutationNotice notice={priorityStatus} /> : null}
+          {failedPriorities !== null && failedPriorities === priorityDraft ? (
+            <button
+              type="button"
+              disabled={prioritiesMutation.isPending}
+              onClick={() => void savePriorities(failedPriorities)}
+              className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium disabled:opacity-50"
+            >
+              重试保存重点（按刚才失败的选择原样重发）
+            </button>
+          ) : null}
           {editingPriorities ? (
             <fieldset className="mt-3">
               <legend className="text-sm text-[var(--dim)]">
-                勾选现阶段想优先投入时间的分类（这是你的自述重点，只用来和实际记录对照，不打分、不排名）
+                勾选现阶段想优先投入时间的分类（这是你的自述重点，只用来和实际记录对照，不打分、不排名；勾选只存在本页，点「保存重点」并看到「✓ 已保存」前不会保存）
               </legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {CATEGORY_NAMES.map((c) => {
@@ -1473,7 +1671,11 @@ export function App() {
               </p>
               <button
                 type="button"
-                onClick={() => setPriorityDraft([...data.priorities])}
+                onClick={() => {
+                  setPriorityStatus(null);
+                  setFailedPriorities(null);
+                  setPriorityDraft([...data.priorities]);
+                }}
                 className="mt-3 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm"
               >
                 选我的重点
@@ -1518,7 +1720,11 @@ export function App() {
               </p>
               <button
                 type="button"
-                onClick={() => setPriorityDraft([...data.priorities])}
+                onClick={() => {
+                  setPriorityStatus(null);
+                  setFailedPriorities(null);
+                  setPriorityDraft([...data.priorities]);
+                }}
                 className="mt-3 rounded-md border border-[var(--border)] px-3 py-1 text-sm"
               >
                 修改重点
