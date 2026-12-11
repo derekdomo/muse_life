@@ -43,10 +43,10 @@ check("theme: old red/green pair is gone",
 // conclusion built by conclusionOneLiner — glyph, signed
 // amount and direction word travel together in that sentence.
 check("conclusion one-liner carries glyph + signed amount (OVERVIEW-TRIM-001: the card's single delta home)",
-  app.includes("conclusionOneLiner(delta, view, arch != null)")
+  app.includes("conclusionOneLiner(delta, view, arch != null, data.previousSnapshotAsOf)")
   && app.includes("${view.direction} ${trendIndicator(delta)} ${signedCurrency(delta)}"));
 check("conclusion one-liner carries direction word next to the glyph",
-  app.includes("view.direction == null") && app.includes("较上次成功快照（日期未留存）${view.direction}"));
+  app.includes("view.direction == null") && app.includes("较上次成功快照${previousSnapshotText(previousSnapshotAsOf)}${view.direction}"));
 check("snapshot compare delta carries glyph",
   app.includes("`${trendIndicator(monthDelta)} ${signedCurrency(monthDelta)} 环比`"));
 check("savings rate carries glyph",

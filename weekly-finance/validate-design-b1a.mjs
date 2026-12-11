@@ -67,6 +67,7 @@ function extractFn(src, name, specific = []) {
   let text = src.slice(start, end).replace("export function", "function");
   for (const [from, to] of specific) text = text.replace(from, to);
   return text
+    .replaceAll(": string | null | undefined", "")
     .replaceAll(": string | null", "")
     .replaceAll(": number | null", "")
     .replaceAll(": boolean", "")
@@ -103,6 +104,7 @@ function loadHelpers() {
     extractFn(appSrc, "trendIndicator"),
     extractFn(appSrc, "signedCurrency"),
     extractFn(appSrc, "weeklyDeltaView", [["delta: number | null", "delta"], ["netWorth: number", "netWorth"], [": WeeklyDeltaView", ""]]),
+    extractFn(appSrc, "previousSnapshotText"),
     extractFn(appSrc, "conclusionOneLiner", [["view: WeeklyDeltaView", "view"], ["hasArch: boolean", "hasArch"]]),
     extractFn(appSrc, "signedCompactCurrency"),
     extractFn(appSrc, "signedPreciseCurrency"),
@@ -229,6 +231,10 @@ const viewUp = H.weeklyDeltaView(5000, 105000);
 check("one-liner: comparable + arch -> 结论 sentence with caliber label, glyph, direction, signed amount",
   H.conclusionOneLiner(5000, viewUp, true).startsWith("结论：旧同步口径 · 较上次成功快照（日期未留存）增加 ▲ +$5,000"));
 check("one-liner: percent rides in the same sentence", H.conclusionOneLiner(5000, viewUp, true).includes("（+5%）"));
+check("one-liner: F-COMPARE-001 retained previous date is named instead of 日期未留存",
+  H.conclusionOneLiner(5000, viewUp, true, "2026-09-20T08:45:09-07:00").includes("（上次快照 ")
+  && !H.conclusionOneLiner(5000, viewUp, true, "2026-09-20T08:45:09-07:00").includes("日期未留存")
+  && H.conclusionOneLiner(5000, viewUp, true, "2026-09-20T08:45:09-07:00").includes("增加 ▲ +$5,000"));
 check("one-liner: no arch -> no old-caliber label", !H.conclusionOneLiner(5000, viewUp, false).includes("旧同步口径"));
 const viewDown = H.weeklyDeltaView(-2500, 100000);
 check("one-liner: decrease carries ▼ + direction word", H.conclusionOneLiner(-2500, viewDown, true).includes("减少 ▼ -$2,500"));
@@ -707,7 +713,7 @@ const card = componentSlice("TotalAssetsConclusionCard");
 const caliber = componentSlice("ConclusionCaliberDetail");
 check("card: F-ARCH total is the headline when present", card.includes("arch ? arch.total : data.live.netWorth"));
 check("card: the delta is exactly one conclusion sentence (conclusionOneLiner), no delta paragraph remains",
-  card.includes("conclusionOneLiner(delta, view, arch != null)") && card.includes("本次未更新"));
+  card.includes("conclusionOneLiner(delta, view, arch != null, data.previousSnapshotAsOf)") && card.includes("本次未更新"));
 check("card: archived snapshot compare line kept (numbers + 环比 only)", card.includes("月度快照 · {data.sourceMonth}（存档口径）") && card.includes("环比"));
 check("card text budget: at most 5 paragraphs (eyebrow / conclusion / coverage / partial / stale)",
   (card.match(/<p/g) ?? []).length <= 5);
@@ -739,7 +745,7 @@ check("label: headline calibre statement preserved in the caliber fold",
 check("label: amounts/dates coverage counts + Plaid pull time adjacent to the headline (short numeric line stays)",
   card.includes("金额已计入 {arch.amountIncluded}/{arch.amountTotal} 个账户 · 有效余额日期 {arch.validDateCount}/{arch.dateTotal} 个账户 · Plaid 层拉取于 {pulledText}"));
 check("label: the one-line conclusion carries the 旧同步口径 short label in place",
-  appSrc.includes('const caliber = hasArch ? "旧同步口径 · " : "";') && card.includes("conclusionOneLiner(delta, view, arch != null)"));
+  appSrc.includes('const caliber = hasArch ? "旧同步口径 · " : "";') && card.includes("conclusionOneLiner(delta, view, arch != null, data.previousSnapshotAsOf)"));
 check("label: delta explanation states its denominator is the old caliber and forbids cross-derivation (caliber fold)",
   caliber.includes("分母同为旧同步净资产") && caliber.includes("不是上方新架构主数字的变化，两者不要互相推导"));
 check("label: old sync net worth amount is named in the caliber fold as the delta's basis",
@@ -748,7 +754,7 @@ check("label: delta view is never computed against the arch total (no 95->100 im
   !appSrc.includes("weeklyDeltaView(delta, arch") && !card.includes("arch.total -"));
 check("label: detail view traces back to the old sync net worth",
   appSrc.includes("旧同步口径对照（明细追溯）：旧同步净资产 {currency.format(liveNetWorth)}")
-  && appSrc.includes("旧同步口径 · 较上次成功快照（日期未留存）${trendIndicator(weeklyDelta)}")
+  && appSrc.includes("旧同步口径 · 较上次成功快照${previousSnapshotText(previousSnapshotAsOf)}${trendIndicator(weeklyDelta)}")
   && appSrc.includes("与旧同步口径不要互相推导"));
 
 // --- NW-TREND-SEAM-001 structure: seam annotation, line

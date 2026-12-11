@@ -120,6 +120,13 @@
       "when": 1796922211487,
       "tag": "0017_readiness_tip_sync_state",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796927136159,
+      "tag": "0018_reposition_rotation_progress_by_code",
+      "breakpoints": true
     }
   ]
 }

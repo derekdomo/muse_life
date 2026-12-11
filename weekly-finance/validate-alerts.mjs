@@ -77,7 +77,7 @@ const BANNED = ["建议", "推荐", "应当", "买入", "卖出", "减仓", "加
 // A fresh, unremarkable dashboard: snapshot 3 days old, bank
 // balance dated inside the source month, previous month
 // present, no holding above threshold, loans flat, previous
-// coverage absent (the production construction).
+// coverage absent (the pre-F-COMPARE-001 payload construction).
 function baseInput(overrides = {}) {
   return {
     asOf: "2026-10-30",
@@ -92,6 +92,7 @@ function baseInput(overrides = {}) {
     holdingsAll: [{ ticker: "AAA", name: "Aaa Corp", share: 0.1 }],
     coverageMonths: 6,
     previousCoverageMonths: null,
+    previousSnapshotAsOf: null,
     ...overrides,
   };
 }
@@ -172,6 +173,9 @@ check("coverage change: fires with both figures, direction word, glyph and signe
   && covUp[0].text.includes("由上次 5 个月变为当前 6.5 个月") && covUp[0].text.includes("增加 ▲ +1.5 个月"));
 check("coverage change: the interval is stated honestly (previous date unretained, current data date named)",
   covUp[0].text.includes("上次快照日期未留存") && covUp[0].text.includes("本次数据日期 2026-10-30") && covUp[0].text.includes("F1.1 口径"));
+const covDated = deriveFactAlerts(baseInput({ coverageMonths: 6.5, previousCoverageMonths: 5, previousSnapshotAsOf: "2026-09-20T08:45:09-07:00" }));
+check("coverage change: F-COMPARE-001 retained previous date is named by its calendar day",
+  covDated.length === 1 && covDated[0].text.includes("上次快照日期 2026-09-20") && !covDated[0].text.includes("未留存"));
 const covDown = deriveFactAlerts(baseInput({ coverageMonths: 5, previousCoverageMonths: 6.5 }));
 check("coverage decrease: ▼ with a signed negative diff",
   covDown.length === 1 && covDown[0].symbol === "▼" && covDown[0].text.includes("减少 ▼ -1.5 个月"));
@@ -283,8 +287,9 @@ const sectionSrc = appSrc.slice(sectionStart, appSrc.indexOf("\n}\n", sectionSta
 check("wiring: the section consumes only getDashboard fields (asOf / sourceMonth / months / bank rows / holdingsAll)",
   sectionSrc.includes("data.asOf") && sectionSrc.includes("data.sourceMonth") && sectionSrc.includes("data.months")
   && sectionSrc.includes('account.type === "account"') && sectionSrc.includes("data.holdingsAll"));
-check("wiring: previous coverage is null by construction (payload carries no such fact)",
-  sectionSrc.includes("previousCoverageMonths: null"));
+check("wiring: previous coverage comes from the payload's F-COMPARE-001 fact (null only while the trial runs)",
+  sectionSrc.includes("previousCoverageMonths: trialActive ? null : data.previousCoverageMonths")
+  && sectionSrc.includes("previousSnapshotAsOf: data.previousSnapshotAsOf"));
 check("wiring: an empty alert set renders nothing (fresh state needs no box)",
   sectionSrc.includes("if (alerts.length === 0) return null"));
 const overviewStart = appSrc.indexOf("function OverviewTab");

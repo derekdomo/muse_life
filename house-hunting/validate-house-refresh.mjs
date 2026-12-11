@@ -161,17 +161,22 @@ check("HH0.3 migration: additive columns + backfill of the latest pre-existing r
 
 // --- L0.2 wiring (builder-delivered alongside HH0.2) ---
 check("refreshReport admits owner or scheduled platform call only", serverSrc.includes("if (!isOwner(ctx) && !isScheduledPlatformCall(ctx))"));
-check("ingest admits owner or task-return callback only", serverSrc.includes("if (!isOwner(ctx) && !isTaskReturnCallback(ctx)) return { ok: false, saved: 0 };"));
-check("initializeReport is owner-only", serverSrc.includes("if (!isOwner(ctx)) return { ok: false, created: false };"));
+// L0 access-error classification added `status: "forbidden"` to both
+// guard returns; the assertions lock the guard condition AND the
+// forbidden status together (AUDIT-12 reconciliation, 2026-12-11).
+check("ingest admits owner or task-return callback only", serverSrc.includes('if (!isOwner(ctx) && !isTaskReturnCallback(ctx)) return { ok: false, saved: 0, status: "forbidden" as const };'));
+check("initializeReport is owner-only", serverSrc.includes('if (!isOwner(ctx)) return { ok: false, created: false, status: "forbidden" as const };'));
 check("getReport withholds taskId from non-owner", serverSrc.includes("taskId: owner ? (state?.taskId ?? null) : null"));
 
 // --- HH0.1 wiring: hero never falls back to global listings ---
 check("client top is filtered[0] only", clientSrc.includes("const top = filtered[0];"));
 check("client has no global fallback", !clientSrc.includes("?? report.listings[0]"));
-check("empty hero renders when no top", clientSrc.includes("hero hero-empty") && clientSrc.includes("这个筛选下没有房源"));
+// L2.4 state designs: the empty hero carries the ○ 无符合项 label and
+// the copy is 这个筛选下没有在售房源 (AUDIT-12 reconciliation, 2026-12-11).
+check("empty hero renders when no top", (() => { const s = clientSrc.indexOf("hero hero-empty"); if (s < 0) return false; const seg = clientSrc.slice(s, s + 600); return seg.includes("○ 无符合项") && seg.includes("这个筛选下没有在售房源"); })());
 check("empty hero shows no listing link/payment", (() => { const s = clientSrc.indexOf("hero hero-empty"); const seg = clientSrc.slice(s, s + 600); return !seg.includes("top.url") && !seg.includes("topPayment") && !seg.includes("top.address"); })());
 check("non-empty hero label unchanged", clientSrc.includes("当前筛选首选（派生值）· {top.city}")); // L2.1: derived-value label added
-check("results no-results empty state retained", clientSrc.includes("这个筛选下没有房源") && clientSrc.includes("清除筛选"));
+check("results no-results empty state retained", (() => { const s = clientSrc.indexOf('className="no-results"'); if (s < 0) return false; const seg = clientSrc.slice(s, s + 600); return seg.includes("○ 无符合项") && seg.includes("这个筛选下没有在售房源") && seg.includes("清除筛选"); })());
 
 // --- mutation sensitivity: flipping the stale comparison must flip results ---
 const mutated = bundle.replace("now.getTime() - updatedAt.getTime() > staleRefreshThresholdMs", "now.getTime() - updatedAt.getTime() < staleRefreshThresholdMs");

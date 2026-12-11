@@ -114,7 +114,7 @@ const {
     if (!paint.available) unavailable.push(key);
     if (paint.unplaced.length > 0) withUnplaced.push(key);
   }
-  check('D0 coverage: all 30 mapped exercises produce an available diagram', unavailable.length === 0, unavailable.join(','));
+  check('D0 coverage: all mapped exercises produce an available diagram', unavailable.length === 0, unavailable.join(','));
   check('D0 coverage: no mapped exercise leaves a muscle name unplaced', withUnplaced.length === 0, withUnplaced.join(','));
 }
 

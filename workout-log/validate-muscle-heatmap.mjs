@@ -213,8 +213,8 @@ check('behavioral suite: all assertions pass on the real module', suiteFailures 
 {
   const serverKeys = Object.keys(H.MUSCLE_MAP).sort();
   const clientKeys = Object.keys(clientMap).sort();
-  check('map parity: server and client maps cover the same 31 exercise keys',
-    serverKeys.length === 31 && serverKeys.join('|') === clientKeys.join('|'));
+  check('map parity: server and client maps cover the same 45 exercise keys',
+    serverKeys.length === 45 && serverKeys.join('|') === clientKeys.join('|'));
   const sameList = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   const mismatches = serverKeys.filter((key) => {
     const s = H.MUSCLE_MAP[key];
@@ -223,8 +223,52 @@ check('behavioral suite: all assertions pass on the real module', suiteFailures 
   });
   check('map parity: every entry identical (primary + secondary, in order)', mismatches.length === 0,
     mismatches.join(','));
-  check('map parity: MUSCLE_MAP_VERSION matches the client (both 1)',
-    H.MUSCLE_MAP_VERSION === 1 && clientVersionMatch !== null && clientVersionMatch[1] === '1');
+  check('map parity: MUSCLE_MAP_VERSION matches the client (both 4)',
+    H.MUSCLE_MAP_VERSION === 4 && clientVersionMatch !== null && clientVersionMatch[1] === '4');
+  // --- 防漏 (anti-omission guard, added with map v2, 2026-12-07) ---
+  // Map v1 silently missed the 11 exercise keys plan v2 (template
+  // version 8) introduced, so the heatmap and the plan coverage
+  // undercounted for a day before anyone noticed. This guard pins
+  // EVERY key of the current stored plan templates (read from the
+  // live plan_exercises rows of template version 8 on 2026-12-07:
+  // push 8 + pull 5 + legs 6 + home_posture 4 + the retired
+  // home_snowboard template's keys are history, not plan) plus the
+  // retired-but-historical gym keys, and fails if any of them is
+  // missing from EITHER copy of the map. When the plan gains a new
+  // exercise key, extend this list in the same change that maps it.
+  const PLAN_TEMPLATE_KEYS = [
+    // push (plan v2 + the shoulder-day keys merged in 2026-12-09,
+    // migration 0016: smith press / front raise; push-up-plus and
+    // face-pull stay in the historical list below — same key set)
+    'seated-chest-fly', 'machine-chest-press', 'incline-dumbbell-press', 'dips',
+    'cable-fly-low', 'dumbbell-lateral-raise', 'seated-cable-curl', 'shoulder-flexed-curl',
+    'smith-shoulder-press', 'front-raise',
+    // pull (plan v2)
+    'close-lat-pulldown', 'close-seated-row', 'neutral-lat-pulldown', 'wide-elbow-row',
+    'straight-arm-pulldown',
+    // legs (plan v2; leg-press added 2026-12-08, map v4 — it
+    // replaced the squat as the legs-day main lift)
+    'lying-leg-curl', 'rhino-squat', 'bulgarian-split-squat', 'seated-leg-extension',
+    'calf-raise', 'tibialis-raise', 'leg-press',
+    // home_posture
+    'supine-chin-tuck', 'prone-ytw', 'side-external-rotation', 'thoracic-extension',
+    // historical gym keys (pre-v2 templates + home routines): their
+    // completed sets still feed this heatmap, so they stay pinned too.
+    'barbell-bench', 'overhead-press', 'lateral-raise', 'push-up-plus',
+    'wide-lat-pulldown', 'wide-seated-row', 'face-pull', 'reverse-pec-deck', 'rope-curl',
+    'back-squat', 'romanian-deadlift',
+    'single-leg-balance', 'home-bulgarian-split-squat', 'bench-step-up', 'lateral-lunge',
+    'home-calf-raise', 'wall-sit', 'dead-bug', 'side-plank',
+  ];
+  const missingServer = PLAN_TEMPLATE_KEYS.filter((key) => !H.MUSCLE_MAP[key]);
+  const missingClient = PLAN_TEMPLATE_KEYS.filter((key) => !clientMap[key]);
+  check('anti-omission: every current plan-template key is mapped (server copy)',
+    missingServer.length === 0, missingServer.join(','));
+  check('anti-omission: every current plan-template key is mapped (client copy)',
+    missingClient.length === 0, missingClient.join(','));
+  check('anti-omission: the pinned list itself covers all 45 mapped keys',
+    PLAN_TEMPLATE_KEYS.length === 45
+      && [...PLAN_TEMPLATE_KEYS].sort().join('|') === serverKeys.join('|'));
   const union = new Set();
   for (const mapping of Object.values(H.MUSCLE_MAP)) {
     for (const name of mapping.primary) union.add(name);

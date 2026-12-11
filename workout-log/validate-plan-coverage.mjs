@@ -200,9 +200,9 @@ mutate('primary-state threshold broken',
   check('wiring: client states use symbol + text (✓ 有主要动作 / ◐ 仅协同带到 / ○ 未安排）',
     clientSrc.includes('"✓"') && clientSrc.includes('"◐"') && clientSrc.includes('"○"')
       && clientSrc.includes('有主要动作') && clientSrc.includes('仅协同带到') && clientSrc.includes('未安排'));
-  check('wiring: StartScreen mounts <PlanCoverage> from planData.plan_coverage inside a >=44px details summary',
+  check('wiring: StartScreen mounts <PlanCoverage> from planData.plan_coverage on the 计划 tab',
     clientSrc.includes('<PlanCoverage data={planData?.plan_coverage} />')
-      && clientSrc.includes('计划覆盖 <span>当前计划每周肌群组数</span>'));
+      && clientSrc.includes('id="start-panel-plan"'));
   check('wiring: client computes no coverage of its own (never calls buildPlanCoverage)',
     !clientSrc.includes('buildPlanCoverage('));
 }

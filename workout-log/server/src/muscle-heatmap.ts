@@ -8,7 +8,7 @@
 // computes.
 //
 // The exercise -> muscle-group mapping below is the SAME map the
-// rest of the artifact already uses (MUSCLE-MAP.md map_version 1):
+// rest of the artifact already uses (MUSCLE-MAP.md map_version 2):
 // identical to the client's MUSCLE_MAP in client/src/App.tsx, which
 // also drives the exercise guide's muscle diagram
 // (client/src/MuscleDiagram.tsx paints from it) and the completion
@@ -51,13 +51,24 @@ export const MUSCLE_HEATMAP_VERSION = 1;
 
 // The mapping's own version (MUSCLE-MAP.md map_version). Asserted
 // equal to the client's MUSCLE_MAP_VERSION by validation.
-export const MUSCLE_MAP_VERSION = 1;
+export const MUSCLE_MAP_VERSION = 4;
 
 export type MuscleMapping = { primary: string[]; secondary: string[] };
 
-// Verbatim copy of the client's MUSCLE_MAP (MUSCLE-MAP.md v1, all
-// 31 stable exercise_keys incl. lateral-lunge). An unknown/custom
-// key is explicitly unmapped — never guessed from a similar name.
+// Verbatim copy of the client's MUSCLE_MAP (MUSCLE-MAP.md v4, all
+// 45 stable exercise_keys incl. lateral-lunge, the 11 keys the
+// 2026-12-07 plan v2 (plan template version 8) introduced — those
+// 11 spent their first day unmapped, so the heatmap and the plan
+// coverage undercounted 胸 / 肩中束 / 背阔肌 until v2 — the 2
+// shoulder-day keys (smith-shoulder-press / front-raise) the
+// rotation scheduling round added the same day, mapped from the
+// start so they never repeat that miss, and leg-press (map v4,
+// 2026-12-08), which replaced the squat as the legs-day main lift
+// when the gym had no squat rack: primary 股四头肌 / 臀大肌，
+// secondary 腘绳肌 / 小腿， matching the highlighted muscles on
+// the Life Fitness Linear Leg Press placard).
+// An unknown/custom key is explicitly unmapped — never guessed
+// from a similar name.
 export const MUSCLE_MAP: Record<string, MuscleMapping> = {
   "barbell-bench": { primary: ["胸"], secondary: ["肱三头肌", "肩前束"] },
   "overhead-press": { primary: ["肩前束", "肩中束"], secondary: ["肱三头肌", "核心"] },
@@ -65,17 +76,31 @@ export const MUSCLE_MAP: Record<string, MuscleMapping> = {
   dips: { primary: ["胸", "肱三头肌"], secondary: ["肩前束"] },
   "lateral-raise": { primary: ["肩中束"], secondary: ["斜方肌"] },
   "push-up-plus": { primary: ["前锯肌"], secondary: ["胸", "核心"] },
+  "seated-chest-fly": { primary: ["胸"], secondary: ["肩前束"] },
+  "machine-chest-press": { primary: ["胸"], secondary: ["肱三头肌", "肩前束"] },
+  "cable-fly-low": { primary: ["胸"], secondary: ["肩前束"] },
+  "dumbbell-lateral-raise": { primary: ["肩中束"], secondary: ["斜方肌"] },
+  "seated-cable-curl": { primary: ["肱二头肌"], secondary: [] },
+  "shoulder-flexed-curl": { primary: ["肱二头肌"], secondary: [] },
   "wide-lat-pulldown": { primary: ["背阔肌"], secondary: ["肱二头肌", "肩后束"] },
   "close-lat-pulldown": { primary: ["背阔肌"], secondary: ["肱二头肌"] },
+  "neutral-lat-pulldown": { primary: ["背阔肌"], secondary: ["肱二头肌"] },
   "close-seated-row": { primary: ["背阔肌", "菱形肌"], secondary: ["肱二头肌", "斜方肌"] },
   "wide-seated-row": { primary: ["菱形肌", "肩后束"], secondary: ["背阔肌", "斜方肌"] },
+  "wide-elbow-row": { primary: ["菱形肌", "肩后束"], secondary: ["背阔肌", "斜方肌"] },
+  "straight-arm-pulldown": { primary: ["背阔肌"], secondary: ["肱三头肌"] },
+  "smith-shoulder-press": { primary: ["肩前束", "肩中束"], secondary: ["肱三头肌"] },
+  "front-raise": { primary: ["肩前束"], secondary: [] },
   "face-pull": { primary: ["肩后束"], secondary: ["斜方肌", "菱形肌"] },
   "reverse-pec-deck": { primary: ["肩后束"], secondary: ["斜方肌"] },
   "rope-curl": { primary: ["肱二头肌"], secondary: [] },
   "back-squat": { primary: ["股四头肌", "臀大肌"], secondary: ["核心", "腘绳肌"] },
+  "rhino-squat": { primary: ["股四头肌", "臀大肌"], secondary: ["核心", "腘绳肌"] },
+  "leg-press": { primary: ["股四头肌", "臀大肌"], secondary: ["腘绳肌", "小腿"] },
   "romanian-deadlift": { primary: ["腘绳肌", "臀大肌"], secondary: ["斜方肌", "核心"] },
   "bulgarian-split-squat": { primary: ["股四头肌", "臀大肌"], secondary: ["小腿", "核心"] },
   "lying-leg-curl": { primary: ["腘绳肌"], secondary: ["小腿"] },
+  "seated-leg-extension": { primary: ["股四头肌"], secondary: [] },
   "calf-raise": { primary: ["小腿"], secondary: [] },
   "tibialis-raise": { primary: ["胫骨前肌"], secondary: [] },
   "supine-chin-tuck": { primary: ["颈深屈肌"], secondary: [] },

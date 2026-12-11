@@ -38,7 +38,7 @@ function check(name, ok, note = '') {
 
 const MIGRATIONS = readdirSync(new URL('./drizzle', import.meta.url)).filter(f => f.endsWith('.sql')).sort();
 check('migrations contiguous incl 0017 state table',
-  MIGRATIONS.length === 17 && MIGRATIONS[16].startsWith('0017_')
+  MIGRATIONS.length === 18 && MIGRATIONS[16].startsWith('0017_')
   && MIGRATIONS.every((f, i) => f.startsWith(`${String(i + 1).padStart(4, '0')}_`)));
 const mig17 = readFileSync(new URL(`./drizzle/${MIGRATIONS[16]}`, import.meta.url), 'utf8');
 check('0017 is additive only (one CREATE TABLE, no drop/alter/backfill)',

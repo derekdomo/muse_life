@@ -38,6 +38,7 @@ function extractFn(src, name, specific = []) {
   let text = src.slice(start, end).replace("export function", "function");
   for (const [from, to] of specific) text = text.replaceAll(from, to);
   return text
+    .replaceAll(": string | null | undefined", "")
     .replaceAll(": number | null", "")
     .replaceAll(": string | null", "")
     .replaceAll(": SummaryCardView", "")
@@ -58,6 +59,7 @@ function bundleSrc(overrides = {}) {
     extractFn(appSrc, "signedCurrency"),
     extractFn(appSrc, "trendIndicator"),
     extractFn(appSrc, "weeklyDeltaView"),
+    extractFn(appSrc, "previousSnapshotText"),
     extractFn(appSrc, "balanceSourceSummary", [ACCOUNTS_PARAM]),
     extractFn(appSrc, "integrityLabel", [INTEGRITY_PARAM]),
     extractFn(appSrc, "netWorthSummaryCard", [ACCOUNTS_PARAM]),
@@ -90,6 +92,9 @@ check("card1 complete: comparable with direction 增加", nwUp.comparable === tr
 check("card1 complete: glyph + signed amount + percent ride together", nwUp.directionGlyph === "▲" && nwUp.valueLine.includes("+") && nwUp.valueLine.includes("$5,000") && nwUp.valueLine.includes("5%"));
 check("card1 complete: comparison interval names the previous successful snapshot, date honestly unretained",
   nwUp.compareLine.includes("较上次成功快照") && nwUp.compareLine.includes("日期未留存"));
+const nwDated = netWorthSummaryCard(5000, 105000, "2026-10-24", MIXED_ACCOUNTS, "2026-09-20T08:45:09-07:00");
+check("card1 F-COMPARE-001: a retained previous date is named, no longer 未留存",
+  nwDated.comparable === true && nwDated.compareLine.includes("（上次快照 ") && !nwDated.compareLine.includes("日期未留存"));
 check("card1 complete: source completeness = asOf date + balance-source composition (facts-card caliber)",
   nwUp.sourceLine.includes("数据日期") && !nwUp.sourceLine.includes("数据日期 未提供") && nwUp.sourceLine.includes("余额来源："));
 check("card1 complete: composition counts balance rows only (income row excluded)",
@@ -126,6 +131,12 @@ check("card2 coverage not produced: no figure, no change, the blocking reason is
   ccBlocked.comparable === false && ccBlocked.valueLine === "覆盖未输出" && ccBlocked.sourceLine.includes("缺 1 个") && !ccBlocked.valueLine.includes("个月"));
 const ccTrial = cashCoverageSummaryCard(6.5, null, 19500, 3000, KEYS, null, true);
 check("card2 trial scope: the on-page trial is labelled on the source line", ccTrial.sourceLine.includes("本页试算"));
+const ccDated = cashCoverageSummaryCard(6.5, 5.0, 19500, 3000, KEYS, null, false, "2026-09-20T08:45:09-07:00");
+check("card2 F-COMPARE-001: a retained previous date rides the compare line",
+  ccDated.comparable === true && ccDated.compareLine.includes("同一 F1.1 口径") && ccDated.compareLine.includes(" · 上次快照 "));
+const ccUndated = cashCoverageSummaryCard(6.5, 5.0, 19500, 3000, KEYS, null, false, null);
+check("card2 F-COMPARE-001: no retained date keeps the plain caliber compare line",
+  ccUndated.comparable === true && ccUndated.compareLine === "比较区间：较上次成功快照的覆盖率（同一 F1.1 口径）");
 
 // --- card 3: 当月支出进度 (completeSpendBasis caliber) ---
 const spOk = monthSpendProgressCard(1800, "2026-10-24", "partial", 3000, 3, 0, KEYS);
@@ -170,10 +181,10 @@ check("mutation M3: flipping the previous-coverage gate makes the no-previous ca
 check("wiring: all three builders are exported from App.tsx",
   appSrc.includes("export function netWorthSummaryCard") && appSrc.includes("export function cashCoverageSummaryCard") && appSrc.includes("export function monthSpendProgressCard"));
 check("wiring: card 1 reuses weeklyDeltaView on the live fields (no second caliber)",
-  appSrc.includes("netWorthSummaryCard(data.live.weeklyDelta, data.live.netWorth, data.asOf, data.accounts)")
+  appSrc.includes("netWorthSummaryCard(data.live.weeklyDelta, data.live.netWorth, data.asOf, data.accounts, data.previousSnapshotAsOf)")
   && extractFn(appSrc, "netWorthSummaryCard", [ACCOUNTS_PARAM]).includes("weeklyDeltaView(delta, netWorth)"));
-check("wiring: card 2's previous coverage is null by construction (payload carries no such fact)",
-  appSrc.includes("cashCoverageSummaryCard(coverage.months, null,"));
+check("wiring: card 2's previous coverage is the payload's F-COMPARE-001 fact (null only while the trial runs)",
+  appSrc.includes("cashCoverageSummaryCard(coverage.months, trialActive ? null : data.previousCoverageMonths,"));
 check("wiring: card 3 derives from the current month + the shared completeSpendBasis result",
   appSrc.includes("monthSpendProgressCard(current.totalSpend, current.snapshotDate || current.key, current.integrity, spendBasis.averageMonthlySpend"));
 const overviewStart = appSrc.indexOf("function OverviewTab");

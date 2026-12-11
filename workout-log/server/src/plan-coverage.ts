@@ -33,7 +33,7 @@
 //     The state is a restatement of the counts, not a score.
 //   - The exercise -> muscle-group mapping is PASSED IN by the
 //     caller (actions.ts passes the one MUSCLE_MAP from
-//     muscle-heatmap.ts — MUSCLE-MAP.md v1, the same map the guide
+//     muscle-heatmap.ts — MUSCLE-MAP.md v2, the same map the guide
 //     diagram, the receipt and the W5.1 heatmap share). This module
 //     carries no second copy of the map, so it can never drift.
 //   - An exercise whose key has no mapping is reported once in
@@ -61,7 +61,7 @@ export type PlanCoverageInput = {
   // Routine code -> how many times per week the current schedule
   // places it. Missing / non-positive / non-finite counts as 0.
   weeklySessions: Record<string, number>;
-  // The one shared exercise -> muscle-group map (MUSCLE-MAP.md v1),
+  // The one shared exercise -> muscle-group map (MUSCLE-MAP.md v2),
   // passed in — never duplicated here.
   muscleMap: Record<string, PlanCoverageMuscleMapping>;
   // Display order for the report: exactly these groups are always

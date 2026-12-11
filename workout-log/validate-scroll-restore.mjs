@@ -153,8 +153,11 @@ const {
 // --- W: source wiring ---------------------------------------------
 {
   const startScreen = sliceBetween(clientSrc, 'function StartScreen(', 'export function App()');
-  check('W wiring: StartScreen restores under the start view key',
-    startScreen.includes('useViewScrollRestore(START_VIEW_KEY)'));
+  // Updated 2026-12-07: the start screen is tabbed; each tab
+  // restores under its own key derived from the start view key.
+  check('W wiring: StartScreen restores under the active tab view key',
+    startScreen.includes('useViewScrollRestore(startTabViewKey(tab))')
+    && clientSrc.includes('export const startTabViewKey'));
   const active = sliceBetween(clientSrc, 'function ActiveWorkout(', 'function StartScreen(');
   check('W wiring: ActiveWorkout restores under its per-workout view key',
     active.includes('useViewScrollRestore(activeViewKey(workout.id))'));
@@ -164,6 +167,8 @@ const {
   const clearActiveAt = runComplete.indexOf('clearViewScroll(activeViewKey(workout.id))');
   const completedAt = runComplete.indexOf('onCompleted(workout.id)');
   check('W wiring: a successful finish clears the start position', clearStartAt >= 0);
+  check('W wiring: a successful finish clears every start-tab position too',
+    runComplete.includes('clearStartTabScrolls()'));
   check('W wiring: a successful finish clears the finished workout position', clearActiveAt >= 0);
   check('W wiring: both clears happen before the completion hand-off',
     clearStartAt >= 0 && clearActiveAt >= 0 && clearStartAt < completedAt && clearActiveAt < completedAt);
@@ -171,6 +176,8 @@ const {
   const discard = sliceBetween(clientSrc, 'const discard = useMutation({', 'const previousByExercise');
   check('W wiring: discarding a workout clears both saved positions too',
     discard.includes('clearViewScroll(START_VIEW_KEY)') && discard.includes('clearViewScroll(activeViewKey(workout.id))'));
+  check('W wiring: discarding clears every start-tab position too',
+    discard.includes('clearStartTabScrolls()'));
 
   const dialog = sliceBetween(clientSrc, 'function ExerciseGuideDialog(', 'export function setDraftFromSet(');
   check('W wiring: the guide dialog captures the scroll position when it opens',
