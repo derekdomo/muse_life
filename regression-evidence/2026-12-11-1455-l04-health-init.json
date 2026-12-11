@@ -1,0 +1,56 @@
+{
+  "item": "L0.4",
+  "scope": "health production initialization boundary (source-shape gate)",
+  "runLabel": "2026-12-11 14:55 PST (America/Los_Angeles)",
+  "baselineHead": "9d2d114c6358c62d77837dbec4c3f556095842a3",
+  "productionFileCount": 17,
+  "migrationCount": 21,
+  "checks": [
+    {
+      "id": "initialize_snapshot_present",
+      "ok": true,
+      "detail": "initializeSnapshot action block found"
+    },
+    {
+      "id": "initialize_owner_gated",
+      "ok": true,
+      "detail": "strict owner gate before any other handler work"
+    },
+    {
+      "id": "initialize_zero_write",
+      "ok": true,
+      "detail": "no database, batch, fetch or spawn token in handler"
+    },
+    {
+      "id": "initialize_honest_empty_return",
+      "ok": true,
+      "detail": "owner path returns success without creating a snapshot"
+    },
+    {
+      "id": "production_no_fixture_imports",
+      "ok": true,
+      "detail": "17 production files import no validator or fixture"
+    },
+    {
+      "id": "migrations_no_literal_rows",
+      "ok": true,
+      "detail": "21 migrations; 2 insert(s), all copy-style INSERT ... SELECT"
+    }
+  ],
+  "insertStatements": [
+    {
+      "file": "health-dashboard/drizzle/0003_separate_strength_training_snapshot.sql",
+      "shape": "copy_select"
+    },
+    {
+      "file": "health-dashboard/drizzle/0010_add_game_character_system.sql",
+      "shape": "copy_select"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Source-shape gate over the repository copy; not owner runtime evidence.",
+    "Does not inspect stored data, prose semantics, pixels, or git history.",
+    "A write hidden behind a helper with a new name would need the token list extended."
+  ]
+}
