@@ -10196,3 +10196,13 @@
 - 局限：静态接线锁+合成 fixture/真实 handler 合成运行；审计身份非 owner，未活体行使 owner 面，未触发真实同步/HealthKit/mutation；owner 本人打开为准。`H-SYNC-DIVERGE-001` 整项不勾选，space-3/F3.3 财务分项仍在。仅实现方交付，非 PM 验收。
 - 顺延：`H-SYNC-DIVERGE-001` 财务分项与 `AUDIT-12` 可追溯回归证据因本轮健康全套对账、回灌与核验顺延；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。所有权在他人、运行待验与需用户拍板条目不动。
 - 回滚：反向应用本轮 12 个验证器与 DATA-PLAN 章节 diff；无生产代码、migration 或数据回滚。
+
+## 2026-12-10 23:55 PST plans-sync（muse_life）：H-SYNC-DIVERGE-001 财务分项对账收官
+
+- 任务与队列：基线 `d01f22ecd603be33444ac8fb0ecaf231ae34c714`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline d01f22ecd603be33444ac8fb0ecaf231ae34c714..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审；接上一轮顺延，推进 P1 `H-SYNC-DIVERGE-001` space-3/F3.3 财务分项。P0 条目或为运行待验、或所有权在原 Muse/协调员，未重复接单；需用户拍板条目不动；muse_incubator 未碰。
+- 改了什么：纯对账与登记，生产代码/公式/权限/schema/同步链零改动，无 migration，未触发真实 ingest/刷新/mutation，未读真实财务数据。space-3 只读代码契约核对（inspection 39dd202c-2130-427f-a3f4-a0e769d64c8e）结论：线上输入商户字段为 `plaidTransactions[].name`、`merchant` 仅输出；周期枚举一律 `yearly`；Plaid 正=流出、负=入账，forecast 支出负/收入正且退款商户入账排除；严格日历校验在纯模块 `isValidDateKey` 往返比对层（ingest schema 仅日期正则，不合格行排除而非整批拒绝）；`cashFlowForecast` 在 ingest 侧以 `live.deposits ?? 0` 为起点附加，schema `nullable().default(null)` 存于 payload JSON，client 只渲染 `days.slice` 并挂在 recurring 面板之后。与 2026-11-05 登记校验断言逐项一致，未发现后来契约变化。仓库侧复核：内部 `annual`/流出为负仍经 `detectRecurringChargesOnline` 与 `toOnlineCadence` 单点适配到在线 `yearly`/Plaid 口径，`cashFlowForecast.ts`、forecast schema 与 ingest 回填接线在位；2026-11-14 `fde6b95` 已补齐在线 13 字段形状。故健康分项（上一轮）加财务分项均已逐项判定，`H-SYNC-DIVERGE-001` 标实现方 [完成]。
+- 涉及文件：`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人/财务数据。
+- 验证证据：本轮仓库实跑 `node weekly-finance/validate-recurring-charges.mjs` 32/32、`node weekly-finance/validate-cash-flow-forecast.mjs` 133/133；线上只读核对未运行校验脚本，如实分账。提交身份经 git config 核对为 Xiangyu Sun <derekdomo@outlook.com>。
+- 局限：线上结论为当前源码对 2026-11-05 登记断言的逐项比对，置信度 probable，无全历史 diff；未读取数据库或真实 payload，未做完整 ingest→schema 保存读回→SQL/React 运行链测试。`F3.3` 整项仍 [ ] 待 PM/所有者确认，`AUDIT-12` 可追溯 runtime 回归证据仍开放；本轮只关闭双端分歧对账，不冒称运行验收。仅实现方交付，非 PM 验收。
+- 顺延：`AUDIT-12` 可追溯回归证据因本轮线上契约核对、面板核对与登记顺延至后续轮次；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。所有权在他人、运行待验与需用户拍板条目不动。
+- 回滚：反向应用本轮 plans.md 标记/登记与 changes.md 条目；无生产代码、migration 或数据回滚。
