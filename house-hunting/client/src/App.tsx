@@ -98,6 +98,17 @@ const DECISION_META: Record<Decision, { symbol: string; label: string; activeLab
   viewed: { symbol: "✓", label: "已看房", activeLabel: "已看房" },
 };
 
+// L2.3: per-listing save feedback for the decision mutation. The
+// attempted choice is kept in this state through saving / saved /
+// error, so a failure never silently drops what the owner picked —
+// the error line names the retained choice and its retry button
+// resubmits exactly that choice. Symbol + words, never colour alone.
+type DecisionSaveState = { phase: "saving" | "saved" | "error"; decision: Decision | null; errorText?: string };
+
+function decisionChoiceText(decision: Decision | null) {
+  return decision ? `${DECISION_META[decision].symbol} ${DECISION_META[decision].activeLabel}` : "清除标记";
+}
+
 // L2.1: weights mirror RUBRIC_WEIGHTS in server/src/rubric.ts (the
 // validator cross-checks them); the client still never recomputes a
 // score, it only shows the formula the server actually used.
@@ -272,8 +283,9 @@ function ChecklistBlock({ listing }: { listing: Listing }) {
   );
 }
 
-function DecisionControls({ listing, pending, onDecision }: { listing: Listing; pending: boolean; onDecision: (listing: Listing, decision: Decision | null) => void }) {
+function DecisionControls({ listing, pending, saveState, onDecision }: { listing: Listing; pending: boolean; saveState?: DecisionSaveState; onDecision: (listing: Listing, decision: Decision | null) => void }) {
   return (
+    <>
     <div className="decision-row" role="group" aria-label={`标记 ${listing.address} 的状态（三选一）`}>
       {(Object.keys(DECISION_META) as Decision[]).map((key) => {
         const meta = DECISION_META[key];
@@ -292,17 +304,31 @@ function DecisionControls({ listing, pending, onDecision }: { listing: Listing; 
       })}
       <span className="decision-hint">收藏 / 排除 / 已看房 三选一，再点一次可清除</span>
     </div>
+    {saveState?.phase === "saving" ? (
+      <p className="mutation-status" role="status">◐ 正在保存标记：{decisionChoiceText(saveState.decision)}…</p>
+    ) : null}
+    {saveState?.phase === "saved" ? (
+      <p className="mutation-status" role="status">✓ 已保存标记：{decisionChoiceText(saveState.decision)}</p>
+    ) : null}
+    {saveState?.phase === "error" ? (
+      <p className="mutation-status mutation-error" role="alert">
+        ⚠ 标记保存失败：{saveState.errorText} 刚才选择的「{decisionChoiceText(saveState.decision)}」已保留在界面上，未写入。
+        <button className="mutation-retry" disabled={pending} onClick={() => onDecision(listing, saveState.decision)} aria-label={`重试保存 ${listing.address} 的标记`}>重试保存</button>
+      </p>
+    ) : null}
+    </>
   );
 }
 
 function ListingRow({
-  listing, costs, degraded = false, isOwner, decisionPending, onDecision, compareChecked, compareDisabled, onToggleCompare,
+  listing, costs, degraded = false, isOwner, decisionPending, decisionSaveStates, onDecision, compareChecked, compareDisabled, onToggleCompare,
 }: {
   listing: Listing;
   costs: CostInputs;
   degraded?: boolean;
   isOwner: boolean;
   decisionPending: boolean;
+  decisionSaveStates: Record<string, DecisionSaveState>;
   onDecision: (listing: Listing, decision: Decision | null) => void;
   compareChecked: boolean;
   compareDisabled: boolean;
@@ -383,7 +409,7 @@ function ListingRow({
         </details>
 
         {isOwner ? (
-          <DecisionControls listing={listing} pending={decisionPending} onDecision={onDecision} />
+          <DecisionControls listing={listing} pending={decisionPending} saveState={decisionSaveStates[listing.stableKey]} onDecision={onDecision} />
         ) : null}
 
         <div className="listing-footer">
@@ -512,6 +538,7 @@ export function App() {
   const [compareKeys, setCompareKeys] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [decisionSaveStates, setDecisionSaveStates] = useState<Record<string, DecisionSaveState>>({});
 
   const reportQuery = useQuery({
     queryKey: ["property-report"],
@@ -531,19 +558,40 @@ export function App() {
       // persistent state after refetch, never from this response or a
       // timer. Only a forbidden click (which changes no state) needs
       // its own notice.
-      setNotice(result.status === "forbidden" ? result.message : null);
+      setNotice(result.status === "forbidden"
+        ? `⚠ 刷新失败：${result.message}。`
+        : result.status === "error"
+          ? "⚠ 刷新失败：刷新没能启动，请稍后再试。可再点刷新按钮重试。"
+          : null);
       await queryClient.invalidateQueries({ queryKey: ["property-report"] });
     },
-    onError: () => setNotice("刷新没能启动，请稍后再试。"),
+    onError: () => setNotice("⚠ 刷新失败：刷新没能启动，请稍后再试。可再点刷新按钮重试。"),
   });
 
   const decisionMutation = useMutation({
-    mutationFn: (args: { stableKey: string; decision: Decision | null }) => api.setListingDecision(args),
-    onSuccess: async (result) => {
-      if (!result.ok) setNotice("只有报告所有者可以标记收藏 / 排除 / 已看房。");
+    mutationFn: (args: { stableKey: string; decision: Decision | null; address: string }) =>
+      api.setListingDecision({ stableKey: args.stableKey, decision: args.decision }),
+    onMutate: (args) => {
+      setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "saving", decision: args.decision } }));
+    },
+    onSuccess: async (result, args) => {
+      if (!result.ok) {
+        const errorText = "只有报告所有者可以标记收藏 / 排除 / 已看房。";
+        setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "error", decision: args.decision, errorText } }));
+        setNotice(`⚠ 标记保存失败：${errorText} ${args.address} 的「${decisionChoiceText(args.decision)}」未写入，选择已保留，可点该房源下的「重试保存」。`);
+      } else {
+        setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "saved", decision: args.decision } }));
+        // Also confirm at the top: an excluded listing leaves the
+        // list by default, so its row alone could not show 已保存.
+        setNotice(`✓ 已保存标记：${args.address} · ${decisionChoiceText(args.decision)}`);
+      }
       await queryClient.invalidateQueries({ queryKey: ["property-report"] });
     },
-    onError: () => setNotice("标记没能保存，请稍后再试。"),
+    // L0.5: fixed category text only — the raw error is never shown.
+    onError: (_error, args) => {
+      setDecisionSaveStates((prev) => ({ ...prev, [args.stableKey]: { phase: "error", decision: args.decision, errorText: "标记没能保存，请稍后再试。" } }));
+      setNotice(`⚠ 标记保存失败：${args.address} 的「${decisionChoiceText(args.decision)}」未写入，选择已保留，可点该房源下的「重试保存」。`);
+    },
   });
 
   const report = reportQuery.data?.report ?? null;
@@ -588,13 +636,14 @@ export function App() {
   };
 
   const handleDecision = (listing: Listing, decision: Decision | null) => {
-    decisionMutation.mutate({ stableKey: listing.stableKey, decision });
+    decisionMutation.mutate({ stableKey: listing.stableKey, decision, address: listing.address });
   };
 
   const rowProps = {
     costs,
     isOwner,
     decisionPending: decisionMutation.isPending,
+    decisionSaveStates,
     onDecision: handleDecision,
     compareDisabled: compareKeys.length >= 4,
     onToggleCompare: toggleCompare,
@@ -621,7 +670,7 @@ export function App() {
         <p>房源短名单、街道环境和利率核对完成后会出现在这里。</p>
         {reportQuery.data ? <SyncStatus refresh={reportQuery.data.refresh} dataDate="暂无报告" /> : null}
         {notice ? <p className="notice" role="status">{notice}</p> : null}
-        <button disabled={refresh.isPending || reportQuery.data?.refresh.status === "running"} onClick={() => refresh.mutate()}>{reportQuery.data?.refresh.status === "running" ? "核对中…" : refresh.isPending ? "正在启动…" : "开始刷新"}</button>
+        <button disabled={refresh.isPending || reportQuery.data?.refresh.status === "running"} onClick={() => refresh.mutate()}>{refresh.isPending ? "◐ 正在启动刷新…" : reportQuery.data?.refresh.status === "running" ? "◐ 核对中…" : reportQuery.data?.refresh.status === "error" ? "重新刷新" : "开始刷新"}</button>
       </main>
     );
   }
@@ -649,7 +698,7 @@ export function App() {
               disabled={refresh.isPending || refreshStatus === "running"}
               aria-label="刷新看房报告"
             >
-              {refreshStatus === "running" ? "核对中…" : refreshStatus === "error" ? "重新刷新" : "刷新报告"}
+              {refresh.isPending ? "◐ 正在启动刷新…" : refreshStatus === "running" ? "◐ 核对中…" : refreshStatus === "error" ? "重新刷新" : "刷新报告"}
             </button>
           </div>
           <h1>先看这几套</h1>
@@ -745,7 +794,7 @@ export function App() {
             {report.rateFreshness === "unknown" ? " · 无法判断是否过期" : null}
           </p>
           <p className="assumption-note">
-            月成本为估算值：本金 + 利息按 30 年、360 期固定摊还（贷款额 = 房价 ×（1 − 首付比例），月利率 = 年利率 ÷ 12）；地税默认按 Santa Clara 县约 1.18%/年 × 房价、保险默认约 0.20%/年 × 房价（均可在上方修改，标「默认」即未修改，改动后是本人假设、不是实际账单）；年利率标「报告值」时来源与日期见上一行，标「已修改」时是本人假设；HOA 是报告原始字段，无记录时标「无/未知」且不计入合计。新鲜度（派生值）：来源日期严格超过 7 天标 stale，缺失或无效为未知。估算不含维修/装修。
+            月成本为估算值：本金 + 利息按 30 年、360 期固定摊还（贷款额 = 房价 ×（1 − 首付比例），月利率 = 年利率 ÷ 12）；地税默认按 Santa Clara 县约 1.18%/年 × 房价、保险默认约 0.20%/年 × 房价（均可在上方修改，标「默认」即未修改，改动后是本人假设、不是实际账单）；年利率标「报告值」时来源与日期见上一行，标「已修改」时是本人假设；HOA 是报告原始字段，无记录时标「无/未知」且不计入合计。新鲜度（派生值）：来源日期严格超过 7 天标 stale，缺失或无效为未知。估算不含维修/装修。这些假设只在本页即时计算、不保存到报告，重新打开页面后回到默认值/报告值。
           </p>
         </section>
 

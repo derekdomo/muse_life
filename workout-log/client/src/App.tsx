@@ -1977,10 +1977,10 @@ function ReadinessTipSection({ tip, sync }: { tip?: ReadinessTipData; sync?: Rea
     // running. No fixed-duration timer ever pretends the sync
     // finished.
     onSuccess: (result) => {
-      setSyncNote(result.accepted ? null : result.message);
+      setSyncNote(result.accepted ? null : `✕ ${result.message} 已显示的建议未改动，请再点「同步恢复提示」重试。`);
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
-    onError: () => setSyncNote("没能启动恢复提示同步，请稍后再试。"),
+    onError: () => setSyncNote("✕ 恢复提示同步没能启动；已显示的建议未改动，请再点「同步恢复提示」重试。"),
   });
   if (!tip) return null;
   const facts: string[] = [readinessTipScoreText(tip)];
@@ -2024,7 +2024,7 @@ function ReadinessTipSection({ tip, sync }: { tip?: ReadinessTipData; sync?: Rea
         onClick={() => refresh.mutate()}
         disabled={refresh.isPending || sync?.status === "running"}
       >
-        {refresh.isPending || sync?.status === "running" ? "正在同步…" : sync?.status === "error" ? "重试同步恢复提示" : "同步恢复提示"}
+        {refresh.isPending || sync?.status === "running" ? "⟳ 正在同步…" : sync?.status === "error" ? "重试同步恢复提示" : "同步恢复提示"}
       </button>
       {syncNote ? <p className="readiness-tip-status" role="status">{syncNote}</p> : null}
       <ProvenanceNote id="readiness" missingNow={[tip.score == null ? "分数" : null, tip.confidence == null ? "置信度" : null, tip.signal_count == null ? "可用信号数" : null, tip.advice_date == null ? "数据日期" : null, sync?.last_success_at ? null : "最后成功同步时间", sync?.last_attempt_at ? null : "尝试时间", ...tip.missing_signals].filter(Boolean).join("、") || "无"} />
@@ -2063,7 +2063,7 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
   if (phase === "reading") {
     return (
       <section className="receipt-card" aria-label="训练完成回执">
-        <p className="receipt-status" role="status">训练已结束，正在读取记录…</p>
+        <p className="receipt-status" role="status">✓ 已保存：训练已结束，正在读取记录…</p>
         <p className="receipt-note">组数以读回的已存记录为准。</p>
       </section>
     );
@@ -2100,7 +2100,7 @@ function CompletionReceipt({ workoutId, onClose, onViewRecord }: {
     <section className="receipt-card" aria-labelledby="receipt-title">
       <div className="receipt-head">
         <div>
-          <p className="receipt-kicker">训练完成回执</p>
+          <p className="receipt-kicker">✓ 已保存 · 训练完成回执</p>
           <h2 id="receipt-title">{ROUTINE_META[workout.routine].title}训练</h2>
           <p className="receipt-dates">
             训练日 {formatDate(workout.started_at)} · 实际完成 {formatDate(completedAt)} {formatClock(completedAt)}
@@ -3266,9 +3266,9 @@ function SetRow({ set, unit, locked, warmup, onSaved, onRegister, onCompleted, o
           />
         </label>
         <div className="set-status" data-status={status} role="status">
-          <span>{blocked ? "先填次数" : setSaveStatusLabel(status)}</span>
+          <span>{blocked ? "⚠ 先填次数" : `${status === "saving" ? "⟳" : status === "error" ? "✕" : status === "dirty" ? "●" : "✓"} ${setSaveStatusLabel(status)}${status === "error" ? "：这一组输入已保留" : ""}`}</span>
           {status === "error" ? (
-            <button type="button" className="set-retry" disabled={locked} onClick={() => void requestSave()}>重试</button>
+            <button type="button" className="set-retry" disabled={locked} onClick={() => void requestSave()}>重试保存这一组</button>
           ) : null}
         </div>
       </div>
@@ -3487,14 +3487,23 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
   onEnterNextSet: (setId: number, field: "weight" | "reps") => void;
 }) {
   const queryClient = useQueryClient();
+  // L2.3: visible three-state note for this exercise's add-set
+  // write. A business refusal (forbidden / no set returned) throws
+  // inside mutationFn so it takes the error path — and a finish
+  // flow joining the registered promise still sees a rejection,
+  // never a phantom success. The thrown text is internal only; the
+  // UI shows the fixed Chinese note below.
+  const [addSetNote, setAddSetNote] = useState<{ kind: "saved" | "error"; text: string } | null>(null);
   const addSet = useMutation({
-    mutationFn: () => api.addSet({ workout_id: workout.id, exercise_key: exercise.key }),
-    // A failed add is surfaced by the finish flow that joins this
-    // mutation's registered promise; this onError only marks the
-    // failure as handled so the SDK does not ALSO show it as a
-    // bottom notice.
-    onError: () => {},
+    mutationFn: async () => {
+      const result = await api.addSet({ workout_id: workout.id, exercise_key: exercise.key });
+      if (result.forbidden || !result.set) throw new Error("add-set-refused");
+      return result;
+    },
+    onMutate: () => setAddSetNote(null),
+    onError: () => setAddSetNote({ kind: "error", text: "✕ 加一组失败；已填的组次输入未改动，请点「重试加一组」再试。" }),
     onSuccess: async () => {
+      setAddSetNote({ kind: "saved", text: "✓ 已保存：新的一组已添加。" });
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onChanged();
     },
@@ -3585,8 +3594,9 @@ function ExerciseBlock({ workout, exercise, previous, suggestedTarget, suggested
           ))}
         </div>
         <button className="add-set" type="button" onClick={handleAddSet} disabled={addSet.isPending || entryLocked}>
-          {addSet.isPending ? "添加中…" : "+ 加一组"}
+          {addSet.isPending ? "⟳ 正在添加并保存一组…" : addSetNote?.kind === "error" ? "重试加一组" : "+ 加一组"}
         </button>
+        {addSetNote ? <p className={addSetNote.kind === "error" ? "error-banner" : "mutation-saved"} role={addSetNote.kind === "error" ? "alert" : "status"}>{addSetNote.text}</p> : null}
         <ProvenanceNote id="exerciseBlock" />
         <PlateWarmupTool
           exerciseName={exercise.name}
@@ -3707,7 +3717,7 @@ export function writeWarmupProgress(workoutId: number, progress: WarmupProgress)
 
 export type GuidedPhase = "warmup" | "warmup-recovery" | "work" | "rest";
 
-function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCompleted }: {
+function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCompleted, onDiscarded }: {
   workout: Workout;
   recent: Workout[];
   weekSummaries?: readonly WeekSummary[] | null;
@@ -3719,6 +3729,9 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
   // has genuinely succeeded, so App can show the completion receipt
   // for exactly this record on the start page.
   onCompleted: (workoutId: number) => void;
+  // L2.3: fired only on a confirmed discard, so App can keep the
+  // ✓ confirmation visible on the start screen this view unmounts to.
+  onDiscarded: () => void;
 }) {
   const queryClient = useQueryClient();
   // W2.2: restore this workout view's scroll position on return.
@@ -4086,9 +4099,19 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
     void handleFinish();
   }
 
+  const [discardFailed, setDiscardFailed] = useState(false);
   const discard = useMutation({
-    mutationFn: () => api.discardWorkout({ workout_id: workout.id }),
+    // L2.3: ok !== true is a failure, not a silent success; the
+    // workout and every typed draft stay on screen for a retry.
+    mutationFn: async () => {
+      const result = await api.discardWorkout({ workout_id: workout.id });
+      if (!result.ok) throw new Error("discard-refused");
+      return result;
+    },
+    onMutate: () => setDiscardFailed(false),
+    onError: () => setDiscardFailed(true),
     onSuccess: () => {
+      onDiscarded();
       // W2.2: discarding ends the workout like finishing does —
       // the start screen it returns to starts at the top.
       clearViewScroll(START_VIEW_KEY);
@@ -4679,7 +4702,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                 <p className="guided-error" role="alert">未保存：先填{timed ? "秒数" : "次数"}——目标范围不会自动当成实际{timed ? "秒数" : "次数"}存档。</p>
               ) : null}
               {guidedError === "save" ? (
-                <p className="guided-error" role="alert">未保存，输入已保留，重试即可。</p>
+                <p className="guided-error" role="alert">✕ 这一组保存失败：未保存，输入已保留，重试即可。</p>
               ) : null}
               <button
                 type="button"
@@ -4687,7 +4710,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
                 disabled={guidedSaving || finishing}
                 onClick={() => void handleGuidedComplete()}
               >
-                {guidedSaving ? "保存中…" : "完成这组"}
+                {guidedSaving ? "⟳ 正在保存这一组…" : "完成这组"}
               </button>
               {guidedError === "save" ? (
                 <button type="button" className="guided-secondary" disabled={guidedSaving || finishing} onClick={() => void handleGuidedRetry()}>
@@ -4895,7 +4918,7 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
           <span>{unsavedPresent ? "有未保存的修改，结束前会先保存" : "完成后会进入历史记录"}</span>
         </div>
         <button ref={finishButtonRef} type="button" className="finish-button" onClick={() => void handleFinish()} disabled={complete.isPending || finishing}>
-          {complete.isPending || finishing ? "正在结束…" : "结束训练"}
+          {complete.isPending || finishing ? "⟳ 正在结束并保存训练…" : "结束训练"}
         </button>
       </section>
 
@@ -4914,7 +4937,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
       ) : null}
 
       {finishFailed ? (
-        <p className="error-banner" role="alert">结束失败，修改已保留，可以继续编辑保存后重试结束</p>
+        <p className="error-banner" role="alert">
+          ✕ 结束训练保存失败：结束失败，修改已保留，可以继续编辑保存后重试结束。
+          <button type="button" className="plan-read-retry" onClick={() => void handleFinish()}>重试结束训练</button>
+        </p>
       ) : null}
 
       <div className="discard-zone">
@@ -4924,9 +4950,10 @@ function ActiveWorkout({ workout, recent, weekSummaries, progressionAdvice, onCo
           <div className="inline-confirm" role="group" aria-label="确认放弃训练">
             <span>这次记录会被删除</span>
             <button type="button" onClick={() => setConfirmDiscard(false)}>返回</button>
-            <button type="button" className="danger" onClick={() => discard.mutate()} disabled={discard.isPending}>确认删除</button>
+            <button type="button" className="danger" onClick={() => discard.mutate()} disabled={discard.isPending}>{discard.isPending ? "⟳ 正在删除并保存…" : discardFailed ? "重试确认删除" : "确认删除"}</button>
           </div>
         )}
+        {discardFailed ? <p className="error-banner" role="alert">✕ 删除这次训练失败；训练和已填输入仍保留，请点「重试确认删除」再试。</p> : null}
       </div>
       {selectedGuide ? <ExerciseGuideDialog guide={selectedGuide.guide} exerciseKey={selectedGuide.key} trigger={selectedGuide.trigger} onClose={() => setSelectedGuide(null)} /> : null}
     </main>
@@ -5686,6 +5713,10 @@ function BodyTrendsSection({ measurements, trends }: {
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
   const existingForDate = rows.find((row) => row.measured_at === date) ?? null;
+  // L2.3: the prefill effect below also re-runs when a save's
+  // refetch lands the stored row; only a DATE change may clear the
+  // ✓ saved note, or the confirmation would vanish on success.
+  const noteDateRef = useRef(date);
   // Prefill the form from the stored row whenever the picked date
   // changes (or the rows reload): a same-day save is an overwrite,
   // so the owner edits what is actually stored for that date. A
@@ -5705,8 +5736,11 @@ function BodyTrendsSection({ measurements, trends }: {
       setWeight("");
       setCirc({ waist: "", chest: "", hips: "", arm: "", thigh: "" });
     }
-    setFormError(null);
-    setSavedNote(null);
+    if (noteDateRef.current !== date) {
+      noteDateRef.current = date;
+      setFormError(null);
+      setSavedNote(null);
+    }
     // existingForDate is derived from rows + date; keying the
     // effect on the row's identity fields keeps unrelated dashboard
     // refreshes from clobbering in-progress typing.
@@ -5726,17 +5760,17 @@ function BodyTrendsSection({ measurements, trends }: {
     }) => api.saveBodyMeasurement(args),
     onSuccess: (result) => {
       if (result.ok) {
-        setSavedNote(`已保存 ${result.measurement ? formatDateKey(result.measurement.measured_at) : ""} 的记录`);
+        setSavedNote(`✓ 已保存 ${result.measurement ? formatDateKey(result.measurement.measured_at) : ""} 的围度与体重记录`);
         setFormError(null);
         queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
         setSavedNote(null);
-        setFormError(result.forbidden ? "无权保存此记录" : result.error ?? "保存失败，请重试");
+        setFormError(`✕ 围度与体重保存失败：${result.forbidden ? "无权保存此记录" : result.error ?? "请稍后再试"}。表单输入已保留，请再点「保存记录」重试。`);
       }
     },
     onError: () => {
       setSavedNote(null);
-      setFormError("保存失败，请重试");
+      setFormError("✕ 围度与体重保存失败。表单输入已保留，请再点「保存记录」重试。");
     },
   });
 
@@ -5902,7 +5936,7 @@ function BodyTrendsSection({ measurements, trends }: {
         {formError ? <p className="error-banner" role="alert">{formError}</p> : null}
         {savedNote ? <p className="plan-saved" role="status">{savedNote}</p> : null}
         <button type="submit" className="body-save" disabled={save.isPending}>
-          {save.isPending ? "正在保存…" : "保存记录"}
+          {save.isPending ? "⟳ 正在保存围度与体重…" : "保存记录"}
         </button>
         <p className="body-form-note">同一日期只保留一条记录；围度留空即未记录，不会用其他日期的数据填充。</p>
       </form>
@@ -5924,10 +5958,27 @@ function todayScheduleIndex(now = new Date()) {
 function DailyChecklist({ plan }: { plan: Plan }) {
   const queryClient = useQueryClient();
   const doneSet = new Set(plan.daily_done);
+  // L2.3: no optimistic flip — the shown state only moves on a
+  // confirmed save, so a failure leaves the original state (the
+  // user's input) untouched and the failed args are kept for retry.
+  const [toggleNote, setToggleNote] = useState<{ kind: "saved" | "error"; text: string } | null>(null);
+  const [failedToggle, setFailedToggle] = useState<{ item_key: string; done: boolean } | null>(null);
   const toggle = useMutation({
-    mutationFn: (args: { item_key: string; done: boolean }) =>
-      api.toggleDailyItem({ date_key: plan.daily_date, item_key: args.item_key, done: args.done }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["plan"] }),
+    mutationFn: async (args: { item_key: string; done: boolean }) => {
+      const result = await api.toggleDailyItem({ date_key: plan.daily_date, item_key: args.item_key, done: args.done });
+      if (!result.ok) throw new Error("daily-toggle-refused");
+      return result;
+    },
+    onMutate: () => setToggleNote(null),
+    onSuccess: async () => {
+      setFailedToggle(null);
+      setToggleNote({ kind: "saved", text: "✓ 已保存每日微练打卡。" });
+      await queryClient.invalidateQueries({ queryKey: ["plan"] });
+    },
+    onError: (_error, args) => {
+      setFailedToggle(args);
+      setToggleNote({ kind: "error", text: "✕ 每日微练打卡保存失败；原来的打卡状态未改动。" });
+    },
   });
   const doneCount = plan.daily_items.filter((item) => doneSet.has(item.key)).length;
   return (
@@ -5959,6 +6010,15 @@ function DailyChecklist({ plan }: { plan: Plan }) {
           );
         })}
       </div>
+      {toggle.isPending ? <p className="mutation-saving" role="status">⟳ 正在保存每日微练打卡…</p> : null}
+      {toggleNote ? (
+        <p className={toggleNote.kind === "error" ? "error-banner" : "mutation-saved"} role={toggleNote.kind === "error" ? "alert" : "status"}>
+          {toggleNote.text}
+          {toggleNote.kind === "error" && failedToggle ? (
+            <button type="button" className="plan-read-retry" onClick={() => toggle.mutate(failedToggle)}>重试保存打卡</button>
+          ) : null}
+        </p>
+      ) : null}
       <p className="daily-note">工作日都做，起床或工间完成即可；打卡只是记录，不影响开始训练。</p>
       <ProvenanceNote id="dailyChecklist" />
     </section>
@@ -5978,6 +6038,9 @@ function PlanConflicts({ plan }: { plan: Plan }) {
   const queryClient = useQueryClient();
   const conflicts = plan.conflicts ?? [];
   const [resolveError, setResolveError] = useState<string | null>(null);
+  // L2.3: kept even after the last conflict disappears, so the ✓
+  // confirmation is not lost with the panel it was confirmed in.
+  const [resolveSaved, setResolveSaved] = useState(false);
   const resolve = useMutation({
     mutationFn: (args: {
       routine: string;
@@ -5986,15 +6049,17 @@ function PlanConflicts({ plan }: { plan: Plan }) {
       expected_candidate_ids: number[];
       expected_plan_version: string | null;
     }) => api.resolvePlanConflict(args),
+    onMutate: () => { setResolveError(null); setResolveSaved(false); },
     onSuccess: async (result) => {
       if (result.ok) {
         // Includes the already_resolved idempotent receipt: the
         // decision is recorded either way, so just refetch.
         setResolveError(null);
+        setResolveSaved(true);
         await queryClient.invalidateQueries({ queryKey: ["plan"] });
         await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
-        setResolveError(result.error ?? "确认失败，请重试");
+        setResolveError(`✕ 计划冲突确认保存失败：${result.forbidden ? "无权保存此更改" : result.error ?? "请稍后再试"}。候选副本都还保留，请核对当前候选后再点「以这一份为准」重试。`);
         if (result.outcome === "stale") {
           // The displayed candidates are outdated: refetch so the
           // owner re-decides on the candidates actually current.
@@ -6002,9 +6067,11 @@ function PlanConflicts({ plan }: { plan: Plan }) {
         }
       }
     },
-    onError: () => setResolveError("确认失败，请再试一次"),
+    onError: () => setResolveError("✕ 计划冲突确认保存失败。候选副本都还保留，请再点「以这一份为准」重试。"),
   });
-  if (conflicts.length === 0) return null;
+  if (conflicts.length === 0) {
+    return resolveSaved ? <p className="mutation-saved" role="status">✓ 已保存计划冲突确认，没有待确认的冲突了。</p> : null;
+  }
   return (
     <section className="plan-conflict-section" aria-labelledby="plan-conflict-title">
       <div className="section-heading">
@@ -6059,6 +6126,8 @@ function PlanConflicts({ plan }: { plan: Plan }) {
           </div>
         );
       })}
+      {resolve.isPending ? <p className="mutation-saving" role="status">⟳ 正在保存计划冲突确认…</p> : null}
+      {resolveSaved ? <p className="mutation-saved" role="status">✓ 已保存计划冲突确认。</p> : null}
       {resolveError ? <p className="error-banner" role="alert">{resolveError}</p> : null}
       <p className="plan-conflict-note">确认前计划照常可用；在你选择之前，不会把任何一份当作已确认的版本。</p>
       <ProvenanceNote id="planConflicts" />
@@ -6066,7 +6135,15 @@ function PlanConflicts({ plan }: { plan: Plan }) {
   );
 }
 
-function PlanEditor({ plan }: { plan: Plan }) {
+function PlanEditor({ plan, savedNote, setSavedNote }: {
+  plan: Plan;
+  // L2.3: owned by StartScreen — this editor is keyed by the plan
+  // JSON, so a successful save's refetch remounts it and a local
+  // ✓ note would vanish exactly when it should show. Edits still
+  // clear it through the same setter.
+  savedNote: boolean;
+  setSavedNote: (value: boolean) => void;
+}) {
   const queryClient = useQueryClient();
   const [draftRoutines, setDraftRoutines] = useState<PlanDraftRoutine[]>(() =>
     plan.routines.map((entry) => ({
@@ -6084,7 +6161,6 @@ function PlanEditor({ plan }: { plan: Plan }) {
   const [draftSchedule, setDraftSchedule] = useState(() => plan.schedule.map((entry) => ({ ...entry })));
   const [draftDaily, setDraftDaily] = useState(() => plan.daily_items.map((item) => ({ ...item })));
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [savedNote, setSavedNote] = useState(false);
 
   const save = useMutation({
     mutationFn: () => api.updatePlan({ routines: draftRoutines, schedule: draftSchedule, daily_items: draftDaily }),
@@ -6096,12 +6172,12 @@ function PlanEditor({ plan }: { plan: Plan }) {
         await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
         setSavedNote(false);
-        setSaveError(result.error ?? "保存失败，请检查内容后重试");
+        setSaveError(`✕ 训练计划保存失败：${result.forbidden ? "无权保存此更改" : result.error ?? "请检查内容"}。编辑草稿已保留，请再点「保存计划（生成新版本）」重试。`);
       }
     },
     onError: () => {
       setSavedNote(false);
-      setSaveError("保存失败，请再试一次");
+      setSaveError("✕ 训练计划保存失败。编辑草稿已保留，请再点「保存计划（生成新版本）」重试。");
     },
   });
 
@@ -6367,9 +6443,9 @@ function PlanEditor({ plan }: { plan: Plan }) {
           </div>
 
           {saveError ? <p className="error-banner" role="alert">{saveError}</p> : null}
-          {savedNote ? <p className="plan-saved" role="status">已保存为新的模板版本，下次开始训练时生效</p> : null}
+          {savedNote ? <p className="plan-saved" role="status">✓ 已保存为新的模板版本，下次开始训练时生效</p> : null}
           <button type="button" className="plan-save" onClick={handleSave} disabled={save.isPending}>
-            {save.isPending ? "正在保存…" : "保存计划（生成新版本）"}
+            {save.isPending ? "⟳ 正在保存训练计划…" : "保存计划（生成新版本）"}
           </button>
           <p className="plan-editor-note">修改只保存在这里的草稿里，点保存后才生效，并生成一个新的模板版本；旧版本只读保留。已开始和已完成的训练按它开始时所用版本的快照显示，永远不会被新版本改写。</p>
           <ProvenanceNote id="planEditor" />
@@ -6446,18 +6522,24 @@ function RotationTodayCard({
   const queryClient = useQueryClient();
   const rotation = plan.rotation as RotationData;
   const [stepError, setStepError] = useState<string | null>(null);
+  // L2.3: rendered at the card's foot, outside the per-step
+  // branches — success advances the queue to another branch and
+  // the ✓ confirmation must still be there.
+  const [stepSaved, setStepSaved] = useState(false);
   const markStep = useMutation({
     mutationFn: () => api.completeRotationStep({}),
+    onMutate: () => { setStepError(null); setStepSaved(false); },
     onSuccess: async (result) => {
       if (result.ok) {
         setStepError(null);
+        setStepSaved(true);
         await queryClient.invalidateQueries({ queryKey: ["plan"] });
         await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
-        setStepError(result.error ?? "标记失败，请重试");
+        setStepError(`✕ 标记这一节完成保存失败：${result.forbidden ? "无权保存此更改" : result.error ?? "请稍后再试"}。队列未推进，请再点「标记完成，推进到下一节」重试。`);
       }
     },
-    onError: () => setStepError("标记失败，请再试一次"),
+    onError: () => setStepError("✕ 标记这一节完成保存失败。队列未推进，请再点「标记完成，推进到下一节」重试。"),
   });
   const todayKey = laTodayKey();
   const doneCount = rotation.steps.filter((step) => step.done).length;
@@ -6506,7 +6588,7 @@ function RotationTodayCard({
             onClick={() => onStart(nextRoutine)}
             disabled={starting || cycleStartsInFuture}
           >
-            {starting ? "正在开始…" : cycleStartsInFuture ? "下一轮明天开始" : "按队列开始这一节"}
+            {starting ? "⟳ 正在开始并保存训练…" : cycleStartsInFuture ? "下一轮明天开始" : "按队列开始这一节"}
           </button>
         </>
       ) : nextCode ? (
@@ -6528,9 +6610,8 @@ function RotationTodayCard({
             onClick={() => markStep.mutate()}
             disabled={markStep.isPending || cycleStartsInFuture}
           >
-            {markStep.isPending ? "正在标记…" : "标记完成，推进到下一节"}
+            {markStep.isPending ? "⟳ 正在标记并保存这一节…" : "标记完成，推进到下一节"}
           </button>
-          {stepError ? <p className="error-banner" role="alert">{stepError}</p> : null}
         </>
       ) : (
         <>
@@ -6538,6 +6619,8 @@ function RotationTodayCard({
           <p className="today-plan-note">这一轮的每一节都练完了，下一轮会从队列更新后开始。</p>
         </>
       )}
+      {stepSaved ? <p className="mutation-saved" role="status">✓ 已保存：上一节已标记完成，队列已推进。</p> : null}
+      {stepError ? <p className="error-banner" role="alert">{stepError}</p> : null}
       <RotationQueueSteps rotation={rotation} />
       <ProvenanceNote id="rotation" missingNow={nextCode ? "无（队列有下一节）" : "本轮没有下一节"} />
     </section>
@@ -6553,18 +6636,27 @@ function ScheduleModeSection({ plan }: { plan: Plan }) {
   const mode = plan.schedule_mode ?? "week";
   const rotation = plan.rotation;
   const [modeError, setModeError] = useState<string | null>(null);
+  const [modeSaved, setModeSaved] = useState<string | null>(null);
+  const [failedMode, setFailedMode] = useState<"week" | "rotation" | null>(null);
   const switchMode = useMutation({
     mutationFn: async (nextMode: "week" | "rotation") => await api.updateScheduleMode({ mode: nextMode }),
-    onSuccess: async (result) => {
+    onMutate: () => { setModeError(null); setModeSaved(null); },
+    onSuccess: async (result, nextMode) => {
       if (result.ok) {
         setModeError(null);
+        setFailedMode(null);
+        setModeSaved(`✓ 已保存排课模式：当前为${nextMode === "rotation" ? "轮转" : "固定周"}。`);
         await queryClient.invalidateQueries({ queryKey: ["plan"] });
         await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       } else {
-        setModeError(result.error ?? "切换失败，请重试");
+        setFailedMode(nextMode);
+        setModeError(`✕ 排课模式切换保存失败：${result.forbidden ? "无权保存此更改" : result.error ?? "请稍后再试"}。当前模式未改动。`);
       }
     },
-    onError: () => setModeError("切换失败，请再试一次"),
+    onError: (_error, nextMode) => {
+      setFailedMode(nextMode);
+      setModeError("✕ 排课模式切换保存失败。当前模式未改动。");
+    },
   });
   const doneCount = rotation ? rotation.steps.filter((step) => step.done).length : 0;
   return (
@@ -6609,13 +6701,20 @@ function ScheduleModeSection({ plan }: { plan: Plan }) {
           轮转序列：{rotation.sequence.map((code) => rotationStepLabel(code)).join(" → ")}
         </p>
       ) : null}
-      {modeError ? <p className="error-banner" role="alert">{modeError}</p> : null}
+      {switchMode.isPending ? <p className="mutation-saving" role="status">⟳ 正在保存排课模式…</p> : null}
+      {modeSaved ? <p className="mutation-saved" role="status">{modeSaved}</p> : null}
+      {modeError ? (
+        <p className="error-banner" role="alert">
+          {modeError}
+          {failedMode ? <button type="button" className="plan-read-retry" onClick={() => switchMode.mutate(failedMode)}>重试切换排课模式</button> : null}
+        </p>
+      ) : null}
       <ProvenanceNote id="rotation" missingNow={rotation ? (rotation.next_code ? "无（队列有下一节）" : "本轮没有下一节") : "轮转状态没有读到"} />
     </section>
   );
 }
 
-function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory, actionTrends, weekFrequency, muscleHeatmap, muscleMap, muscleMapVersion, bodyMeasurements, bodyTrends, readinessTip, readinessSync, receiptId, onCloseReceipt }: {
+function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory, actionTrends, weekFrequency, muscleHeatmap, muscleMap, muscleMapVersion, bodyMeasurements, bodyTrends, readinessTip, readinessSync, receiptId, onCloseReceipt, onStarted }: {
   recent: Workout[];
   weekSummaries?: readonly WeekSummary[] | null;
   progressionAdvice?: ProgressionAdviceEntry[];
@@ -6647,6 +6746,9 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
   // receipt renders non-blockingly at the top of the start page.
   receiptId: number | null;
   onCloseReceipt: () => void;
+  // L2.3: fired on a confirmed start so App keeps the ✓ text
+  // visible on the workout screen this screen unmounts to.
+  onStarted: () => void;
 }) {
   const queryClient = useQueryClient();
   // Tabbed start screen (2026-12-07): four tabs — 今日 / 训练 /
@@ -6665,9 +6767,24 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
     queryKey: ["plan"],
     queryFn: () => api.getPlan({}),
   });
+  // L2.3: a refused start (forbidden / no workout) is an error,
+  // never a silent no-op; the failed routine is kept so the retry
+  // button re-sends exactly the user's choice (unit state is
+  // untouched by the failure too).
+  const [failedStart, setFailedStart] = useState<Routine | null>(null);
+  const [planSavedNote, setPlanSavedNote] = useState(false);
   const start = useMutation({
-    mutationFn: (routine: Routine) => api.startWorkout({ routine, unit }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+    mutationFn: async (routine: Routine) => {
+      const result = await api.startWorkout({ routine, unit });
+      if (result.forbidden || !result.workout) throw new Error("start-refused");
+      return result;
+    },
+    onMutate: () => setFailedStart(null),
+    onSuccess: async () => {
+      onStarted();
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (_error, routine) => setFailedStart(routine),
   });
   // W-PLAN-SAFE-001 P0 tail: a getPlan read_error (bounded retries
   // exhausted by another window's saves) carries NO plan body — the
@@ -6741,6 +6858,13 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
           </button>
         ))}
       </div>
+      {start.isPending ? <p className="mutation-saving" role="status">⟳ 正在开始并保存训练…</p> : null}
+      {failedStart ? (
+        <p className="error-banner" role="alert">
+          ✕ 开始训练保存失败；你选的训练日和单位已保留，没有创建训练。
+          <button type="button" className="plan-read-retry" onClick={() => start.mutate(failedStart)}>重试开始训练</button>
+        </p>
+      ) : null}
       {tab === "today" ? (
         <div role="tabpanel" id="start-panel-today" aria-labelledby="start-tab-today">
       <section className="start-hero">
@@ -6821,7 +6945,7 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
                   onClick={() => start.mutate(todayRoutine)}
                   disabled={start.isPending}
                 >
-                  {start.isPending ? "正在开始…" : "按计划开始"}
+                  {start.isPending ? "⟳ 正在开始并保存训练…" : "按计划开始"}
                 </button>
               </>
             ) : todayEntry ? (
@@ -6842,7 +6966,6 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
         );
       })()}
 
-      {tab === "today" && start.isError ? <p className="error-banner">没能开始训练，请再试一次。</p> : null}
 
       {planData ? <DailyChecklist key={`daily-${planData.daily_date}`} plan={planData} /> : null}
 
@@ -6878,7 +7001,6 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
             })}
           </section>
           <ProvenanceNote id="routineSelector" />
-          {start.isError ? <p className="error-banner">没能开始训练，请再试一次。</p> : null}
           <ThisWeekSection plan={planData} workouts={recent} weekSummaries={weekSummaries} focus={historyFocus} />
         </div>
       ) : null}
@@ -6896,12 +7018,14 @@ function StartScreen({ recent, weekSummaries, progressionAdvice, deloadAdvisory,
 
       {tab === "plan" ? (
         <div role="tabpanel" id="start-panel-plan" aria-labelledby="start-tab-plan">
-          {planData ? <ScheduleModeSection key={`mode-${planData.schedule_mode ?? "week"}`} plan={planData} /> : null}
+          {planData ? <ScheduleModeSection plan={planData} /> : null}
           <PlanCoverage data={planData?.plan_coverage} />
           {planData ? (
             <PlanEditor
               key={JSON.stringify([planData.routines, planData.schedule, planData.daily_items])}
               plan={planData}
+              savedNote={planSavedNote}
+              setSavedNote={setPlanSavedNote}
             />
           ) : null}
         </div>
@@ -6926,12 +7050,20 @@ export function App() {
   // Refresh strategy (see CompletionReceipt): a page refresh drops
   // the receipt; it is never rebuilt from the most recent record.
   const [receiptId, setReceiptId] = useState<number | null>(null);
+  // L2.3: saved confirmations for the two mutations whose success
+  // swaps the whole screen (start / discard) live here, above both
+  // screens, so the ✓ text survives the swap until dismissed.
+  const [screenNotice, setScreenNotice] = useState<string | null>(null);
   const activeWorkoutId = dashboard.data?.active_workout?.id ?? null;
   useEffect(() => {
     // A (new) active workout supersedes any receipt: the start page
     // is no longer what is on screen.
     if (activeWorkoutId != null) setReceiptId(null);
   }, [activeWorkoutId]);
+  useEffect(() => {
+    // The receipt itself is the completion confirmation.
+    if (receiptId != null) setScreenNotice(null);
+  }, [receiptId]);
 
   if (dashboard.isPending) {
     return <main className="loading-shell"><div className="loading-bar" /><p>正在打开训练表…</p></main>;
@@ -6958,6 +7090,12 @@ export function App() {
   return (
     <div className="app-root">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
+      {screenNotice ? (
+        <p className="mutation-saved mutation-saved-screen" role="status">
+          {screenNotice}
+          <button type="button" className="plan-read-retry" onClick={() => setScreenNotice(null)}>关闭状态提示</button>
+        </p>
+      ) : null}
       {dashboard.data.active_workout ? (
         <ActiveWorkout
           workout={dashboard.data.active_workout}
@@ -6965,6 +7103,7 @@ export function App() {
           weekSummaries={dashboard.data.week_summaries}
           progressionAdvice={dashboard.data.progression_advice}
           onCompleted={(workoutId) => setReceiptId(workoutId)}
+          onDiscarded={() => setScreenNotice("✓ 已保存：这次训练已删除，没有进入历史记录。")}
         />
       ) : (
         <StartScreen
@@ -6983,6 +7122,7 @@ export function App() {
           readinessSync={dashboard.data.readiness_sync}
           receiptId={receiptId}
           onCloseReceipt={() => setReceiptId(null)}
+          onStarted={() => setScreenNotice("✓ 已保存：训练已开始，动作和组数已排好。")}
         />
       )}
     </div>

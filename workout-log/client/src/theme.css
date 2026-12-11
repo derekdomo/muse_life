@@ -731,3 +731,8 @@ button.current-week-row { cursor: pointer; font: inherit; font-size: 12px; }
 .provenance-note[open] > summary::after { content: "▴"; }
 .provenance-note ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 5px; font-size: 12px; line-height: 1.6; opacity: .86; }
 .provenance-note li { overflow-wrap: anywhere; }
+
+/* L2.3: mutation three-state text (symbol + words, never colour alone). */
+.mutation-saving { margin: 10px 0 0; color: var(--dim); font-size: 13px; font-weight: 800; }
+.mutation-saved { margin: 10px 0 0; color: color-mix(in srgb, var(--accent) 72%, var(--text)); font-size: 13px; font-weight: 800; }
+.mutation-saved-screen { margin: 0; padding: 10px 16px 0; }

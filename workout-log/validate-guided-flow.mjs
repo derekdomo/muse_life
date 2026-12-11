@@ -10,6 +10,8 @@
 //   B. Warmup: warmupStepsFor runs over the REAL ROUTINE_META text —
 //      movements/durations/counts unchanged, the barbell 2×12 stays
 //      ONE prep step, and joining the steps reproduces the original.
+//      (2026-12-07: push/pull/legs counts include the owner-approved
+//      flexibility sets — see the B checks below.)
 //   C. Work card: 完成这组 submits through the row's own save handle
 //      (completeAndFlush) and advances ONLY after a confirmed save;
 //      saving locks against double submits; a blocked/failed save
@@ -69,7 +71,9 @@ function sliceBetween(source, startMarker, endMarker) {
 
 // --- A: home default path --------------------------------------------
 const startScreen = sliceBetween(clientSrc, 'function StartScreen(', 'export function App()');
-const todaySection = sliceBetween(startScreen, 'const todayIndex = todayScheduleIndex()', 'start.isError');
+// L2.3: the start error moved to a screen-level failedStart banner
+// above the tabs; the today section now ends at the daily checklist.
+const todaySection = sliceBetween(startScreen, 'const todayIndex = todayScheduleIndex()', '<DailyChecklist');
 check('A1 exactly one 按计划开始 primary on the start screen',
   (startScreen.match(/按计划开始/g) ?? []).length === 1);
 check('A2 today comes from the real plan schedule (todayScheduleIndex + planData.schedule)',
@@ -85,12 +89,17 @@ check('A5 failed read keeps the last good plan and labels it unverified',
   startScreen.includes('lastGoodPlan')
   && startScreen.includes('未经本次核实')
   && startScreen.includes('planReadFailed'));
-check('A6 other days + review/history/analysis behind labelled secondary entries',
-  startScreen.includes('<summary>换个训练')
-  && startScreen.includes('<summary>本周安排')
-  && startScreen.includes('<summary>上周复盘')
-  && startScreen.includes('<summary>历史与趋势')
-  && startScreen.includes('<summary>肌群分析'));
+// A6 updated 2026-12-07: the labelled <details> entries became the
+// four start-screen tabs （今日 / 训练 / 历史 / 计划） — the same
+// surfaces, one tap away instead of buried in one long scroll.
+check('A6 other days + review/history/analysis behind the labelled tabs',
+  startScreen.includes('role="tablist"')
+  && startScreen.includes('START_TABS.map')
+  && startScreen.includes('tab === "today"') && startScreen.includes('tab === "train"')
+  && startScreen.includes('tab === "history"') && startScreen.includes('tab === "plan"')
+  && startScreen.includes('<ThisWeekSection') && startScreen.includes('<WeeklyReview')
+  && startScreen.includes('<MuscleHeatmap') && startScreen.includes('<PlanCoverage')
+  && !startScreen.includes('home-details'));
 check('A7 an active workout takes over the screen (continue beats starting over)',
   clientSrc.includes('dashboard.data.active_workout ? (')
   && clientSrc.includes('<ActiveWorkout'));
@@ -109,11 +118,30 @@ function buildWarmup(metaCode, stepsCode) {
 const { ROUTINE_META, warmupStepsFor } = buildWarmup(metaLiteral, wfSrc);
 {
   const push = warmupStepsFor('push');
-  check('B1 push warmup = original 4 steps, 空杆卧推 2×12 stays ONE prep step',
-    push.length === 4 && push[3] === '空杆卧推 2×12' && push[0] === '单车 5 分钟',
+  check('B1 push warmup = 9 steps (4 original + 3 flexibility + 2 shoulder-activation steps merged in with the shoulder day, 2026-12-09), 空杆卧推 2×12 stays ONE prep step and stays last',
+    push.length === 9 && push[8] === '空杆卧推 2×12' && push[0] === '单车 5 分钟',
     push.join(' | '));
-  const counts = { push: 4, pull: 4, legs: 5, home_posture: 3, home_snowboard: 4 };
-  check('B2 every routine keeps its original step count (nothing added or dropped)',
+  check('B1b push flexibility set present verbatim, after the bike and before the barbell ramp-up',
+    push[1] === '开书式胸椎旋转每侧 6 次' && push[2] === '墙面滑墙 10 次'
+    && push[3] === '门框胸小肌动态拉伸每侧 20 秒×2',
+    push.join(' | '));
+  check('B1b2 push shoulder-activation set present verbatim, after the arm circles and before the barbell ramp-up (the retired shoulder day warmup, merged 2026-12-09)',
+    push[6] === '外旋推举 2 组' && push[7] === '侧平举双旋转位激活各 2 组轻重量',
+    push.join(' | '));
+  const pull = warmupStepsFor('pull');
+  check('B1c pull flexibility set present verbatim, after the rower and before the pulldown ramp-up',
+    pull.length === 8 && pull[0] === '划船机 5 分钟' && pull[7] === '轻重量高位下拉 2×12'
+    && pull[1] === '泡沫轴胸椎伸展 8 次' && pull[2] === '弹力带肩外旋 12 次'
+    && pull[3] === '过头上举 8 次' && pull[4] === '半跪髋屈肌拉伸每侧 30 秒×2',
+    pull.join(' | '));
+  const legs = warmupStepsFor('legs');
+  check('B1d legs flexibility set present verbatim, after the bike and before the squat ramp-up',
+    legs.length === 8 && legs[0] === '单车 5 分钟' && legs[7] === '空杆深蹲 2×10'
+    && legs[1] === '靠墙膝触墙踝泵每侧 10 次（脚跟不离地）' && legs[2] === '90/90 髋旋转 8 次'
+    && legs[3] === '半跪髋屈肌拉伸每侧 30 秒×2',
+    legs.join(' | '));
+  const counts = { push: 9, pull: 8, legs: 8, home_posture: 3, home_snowboard: 4 };
+  check('B2 every routine keeps its expected step count (gym routines include the 2026-12-07 flexibility sets and the 2026-12-09 shoulder-merge activation steps; home routines unchanged)',
     Object.entries(counts).every(([r, n]) => warmupStepsFor(r).length === n));
   check('B3 steps re-join to the exact original warmup text for all routines',
     Object.keys(ROUTINE_META).every((r) => warmupStepsFor(r).join(' · ') === ROUTINE_META[r].warmup));
@@ -208,7 +236,7 @@ check('E5 guided touch targets ≥44px (primary 56, secondary rows 48)',
   const mutant = buildWarmup(metaLiteral, wfSrc.replace('.split("·")', '.split("；")'));
   const steps = mutant.warmupStepsFor('push');
   check('M1 breaking the · split flips B1 (steps collapse to one blob)',
-    !(steps.length === 4 && steps[3] === '空杆卧推 2×12'), `mutant steps: ${steps.length}`);
+    !(steps.length === 9 && steps[8] === '空杆卧推 2×12'), `mutant steps: ${steps.length}`);
 }
 {
   const reordered = completeChunk.replace(

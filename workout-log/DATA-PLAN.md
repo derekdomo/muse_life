@@ -1784,3 +1784,42 @@ days. Only push/pull/legs remain as gym templates (plus Home A).
   validators under bun, as their headers specify); typecheck.
 - **Rollback:** revert `client/src/App.tsx`, `client/src/theme.css`
   and drop the validator; nothing stored was touched.
+
+## L2.3 — mutation saving / saved / error (2026-12-10)
+
+- **Audit (12 client mutations):** refreshReadinessTip (L1 persistent
+  ⟳/✓/✕ + retry verified, not rebuilt; start-failure note gained ✕ +
+  retry wording), updateSet (row + guided already three-state with
+  draft-preserving failure; gained symbols, named error, explicit
+  retry labels), completeWorkout (already pending/error/receipt;
+  gained ⟳/✓/✕ + retry button), saveBodyMeasurement and updatePlan
+  (three-state text existed but the ✓ note could vanish on the
+  success refetch — same-date refetch no longer clears it, and the
+  plan note is owned above the plan-keyed editor), and the gaps:
+  addSet, discardWorkout, toggleDailyItem, resolvePlanConflict,
+  completeRotationStep, updateScheduleMode, startWorkout had missing
+  saved and/or error text, and addSet/discard/toggle/start treated a
+  business refusal as success.
+- **Change (client only):** every mutation now shows Chinese
+  symbol+text ⟳ saving / ✓ saved / ✕ error naming what failed;
+  refusals take the error path; failure keeps the user's input
+  (drafts, form, plan draft, unflipped checklist state, unmoved
+  queue/mode, chosen routine+unit) with a clickable retry (dedicated
+  button keeping the failed args, or the same control named in the
+  text). Screen-swapping successes (start/discard) keep their ✓ in an
+  App-level notice; conflict/rotation ✓ survives the panel/branch
+  change. Error copy is fixed Chinese or the server's sanitized
+  message — no raw JSON, paths or training detail. No formula, plan
+  content, rotation logic, data, schema, permission gate or sync
+  state machine changed; no sync or real mutation was triggered.
+- **Evidence:** `validate-l2-mutation-states.mjs` 29/29 (inventory of
+  exactly 12 mutations, three-state/retry/preservation wiring, 12
+  mutation flips); typecheck; existing relevant validators green
+  (autosave 69, finish 98, guided 38, start 66, rotation 54,
+  plan-safe 226, body 26, receipt 37, readiness-sync 42,
+  readiness-tip 34, dialog-focus 69, provenance 20, l0-privacy 112,
+  plan-versioning 34, rir-rpe 103, scroll 28). One guided-flow slice
+  marker updated for the moved start-error banner.
+- **Rollback:** revert `client/src/App.tsx`, `client/src/theme.css`,
+  `validate-guided-flow.mjs` marker and drop the new validator;
+  nothing stored was touched.

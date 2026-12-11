@@ -270,7 +270,7 @@ footer { padding: 26px 0 8px; color: var(--dim); font-size: 11px; line-height: 1
 
 @media (min-width: 980px) {
   .listing-main { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(230px, .75fr); column-gap: 34px; }
-  .listing-heading, .status-line, .change-line, .verdict, .fact-strip, details, .decision-row, .listing-footer { grid-column: 1; }
+  .listing-heading, .status-line, .change-line, .verdict, .fact-strip, details, .decision-row, .mutation-status, .listing-footer { grid-column: 1; }
   .cost-block { grid-column: 2; grid-row: 1 / span 3; align-self: start; margin: 26px 0 0; }
   .cost-head strong { font-size: 26px; }
 }
@@ -283,3 +283,10 @@ footer { padding: 26px 0 8px; color: var(--dim); font-size: 11px; line-height: 1
 .sync-times dt { color: var(--dim); font-size: 11px; }
 .sync-times dd { margin: 2px 0 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .empty-shell .sync-status { margin: 18px 0; }
+
+/* L2.3 mutation feedback: symbol + words carry the state, colour is
+   only a secondary cue. */
+.mutation-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--forest-soft); }
+.mutation-error { color: var(--text); }
+.mutation-retry { min-height: 44px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--text); padding: 8px 13px; cursor: pointer; font-size: 13px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.mutation-retry:disabled { color: var(--dim); cursor: wait; }
