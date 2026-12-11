@@ -1,0 +1,76 @@
+{
+  "baseHead": "52ab5298bf688f33e2b820e329a70b8783d3f215",
+  "batch": {
+    "actions": [
+      "refreshFinanceData",
+      "ingestFinanceData",
+      "getRefreshObservations",
+      "ingestArchNetWorth",
+      "ingestArchDailyIncome",
+      "ingestArchDailyInvest",
+      "saveTradingData",
+      "appendTradingJournal",
+      "getTradingSummary",
+      "ingestTradingDataFromUrl"
+    ],
+    "app": "weekly-finance",
+    "artifact": "space-3",
+    "artifactRepositoryByteIdentical": true,
+    "directNamedHandlerCallsOutsideIdentityValidator": 10,
+    "followUpAfter": 18,
+    "followUpAfterByApp": {
+      "health-dashboard": 18
+    },
+    "followUpBefore": 28,
+    "validator": "weekly-finance/validate-audit12-finance-handlers.mjs",
+    "validatorSha256": "e6b6c057e392fa501856dc0c2b724c5b786827f746e530d1ff12755467e74c4e"
+  },
+  "coverage": "Each handler has synthetic success or honest-empty checks plus guard/rejection/zero-write or no-advance checks, as named in the validator check() labels (generation gate, mismatch/identity rejection, guest forbidden, loopback blocked before fetch, honest empty distinct from forbidden).",
+  "generatedForRun": "2026-12-11 07:55 PST (America/Los_Angeles)",
+  "limitations": [
+    "Synthetic doubles do not prove real SQLite WHERE/CAS, transaction atomicity, zod transport-layer validation, or real agent/network backends.",
+    "Synthetic validator evidence is not PM acceptance and not owner runtime evidence.",
+    "The two repository-only old migration copies (0011_add_readiness_tip_cache / 0012_plan_versioning, neither in the journal) remain undeleted pending user confirmation."
+  ],
+  "mutantControls": [
+    "generation gate always-pass",
+    "net-worth mismatch tolerance widened",
+    "daily-invest identity tolerance widened",
+    "journal append dropping existing tail",
+    "literal blocked-host gate removed"
+  ],
+  "requirement": "AUDIT-12",
+  "runs": [
+    {
+      "command": "bun validate-audit12-finance-handlers.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "mutantsFlipped": 5,
+      "mutantsTotal": 5,
+      "passed": 57
+    },
+    {
+      "command": "bun validate-l0-access-errors.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 46
+    },
+    {
+      "command": "bun validate-monthly-facts.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 73
+    },
+    {
+      "command": "bun weekly-finance/validate-audit12-finance-handlers.mjs",
+      "environment": "repository",
+      "exitCode": 1,
+      "reason": "missing-package:@hatch/space-sdk",
+      "status": "environment-blocked"
+    }
+  ],
+  "safety": "Validator and evidence only. Builder production baseline 43 files (server/, client/src/, drizzle/, space.json, package.json): before platform build 43/43 OK; after required platform build 41 hashes unchanged, only platform-generated server/dist/actions.meta.json and server/dist/privileged.meta.json changed, all server/src, client/src, drizzle, space.json, package.json and dist JS unchanged. Fetch replaced before production import, spawn/privileged doubles; no real network/agent/Plaid/sync/ingest/mutation; no app.db or real personal/financial data read. Repository sensitive scan: only hit was a comment stating app.db is never read."
+}
