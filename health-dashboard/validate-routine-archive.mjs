@@ -191,10 +191,13 @@ check('source: an additive migration adds both revision columns (no table rebuil
     body.includes('readiness.date !== todayLA'));
   check('source: laTodayString computes the LA calendar date via Intl',
     extractFunction(actionsSrc, 'laTodayString').includes('America/Los_Angeles'));
-  const noteMatch = body.match(/note: `([^`]*)`/);
+  // H-SYNC-DIVERGE-001: L0.5 replaced free-text ledger notes with a fixed
+  // category (sync-log-text.ts) — stricter than the old no-values-in-note
+  // check: no caller string can reach the note at all.
   check('source: archive failure is ledger-visible and its note carries no health values',
     body.includes('recordSyncLog') && body.includes('status: "failed"')
-    && noteMatch !== null && !noteMatch[1].includes('${readiness.score}') && !noteMatch[1].includes('components'));
+    && body.includes('category: "readiness_archive_failed"')
+    && !/note:/.test(body));
   check('source: trend points are built only from archived rows (gaps stay null)',
     extractFunction(actionsSrc, 'buildReadinessTrendPoints').includes('byDate.get(date) ?? null'));
 }
@@ -264,7 +267,7 @@ function colRef(table, col) { return { __colsql: `"${table}"."${col}"`, __colnam
 const schemaStub = {
   healthSnapshot: { __table: 'health_snapshot', __cols: { id: 'id', payload: 'payload', sourceUpdatedAt: 'source_updated_at', createdAt: 'created_at', updatedAt: 'updated_at' }, id: colRef('health_snapshot', 'id'), payload: colRef('health_snapshot', 'payload'), sourceUpdatedAt: colRef('health_snapshot', 'source_updated_at') },
   strengthTrainingSnapshot: { __table: 'strength_training_snapshot', __cols: { id: 'id', payload: 'payload', sourceUpdatedAt: 'source_updated_at', createdAt: 'created_at', updatedAt: 'updated_at' }, id: colRef('strength_training_snapshot', 'id'), payload: colRef('strength_training_snapshot', 'payload'), sourceUpdatedAt: colRef('strength_training_snapshot', 'source_updated_at') },
-  morningCheckin: { __table: 'morning_checkin', __cols: { date: 'date', feeling: 'feeling', revision: 'revision', createdAt: 'created_at', updatedAt: 'updated_at' }, date: colRef('morning_checkin', 'date'), feeling: colRef('morning_checkin', 'feeling'), revision: colRef('morning_checkin', 'revision'), updatedAt: colRef('morning_checkin', 'updated_at') },
+  morningCheckin: { __table: 'morning_checkin', __cols: { date: 'date', feeling: 'feeling', behaviorTags: 'behavior_tags', revision: 'revision', createdAt: 'created_at', updatedAt: 'updated_at' }, date: colRef('morning_checkin', 'date'), feeling: colRef('morning_checkin', 'feeling'), behaviorTags: colRef('morning_checkin', 'behavior_tags'), revision: colRef('morning_checkin', 'revision'), updatedAt: colRef('morning_checkin', 'updated_at') },
   readinessHistory: { __table: 'readiness_history', __cols: { date: 'date', score: 'score', components: 'components', confidence: 'confidence', snapshotVersion: 'snapshot_version', checkinVersion: 'checkin_version', checkinRevision: 'checkin_revision', createdAt: 'created_at', updatedAt: 'updated_at' }, date: colRef('readiness_history', 'date'), score: colRef('readiness_history', 'score'), snapshotVersion: colRef('readiness_history', 'snapshot_version'), checkinVersion: colRef('readiness_history', 'checkin_version'), checkinRevision: colRef('readiness_history', 'checkin_revision') },
   syncLog: { __table: 'sync_log', __cols: { id: 'id', source: 'source', status: 'status', itemCount: 'item_count', note: 'note', sourceUpdatedAt: 'source_updated_at', createdAt: 'created_at' }, id: colRef('sync_log', 'id') },
 };
@@ -366,7 +369,7 @@ function freshSqlite() {
   for (const t of ['health_snapshot', 'strength_training_snapshot']) {
     db.exec(`CREATE TABLE "${t}" (id INTEGER PRIMARY KEY, payload TEXT NOT NULL, source_updated_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
   }
-  db.exec('CREATE TABLE "morning_checkin" (date TEXT PRIMARY KEY, feeling INTEGER NOT NULL, revision INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
+  db.exec('CREATE TABLE "morning_checkin" (date TEXT PRIMARY KEY, feeling INTEGER NOT NULL, behavior_tags TEXT, revision INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
   db.exec('CREATE TABLE "readiness_history" (date TEXT PRIMARY KEY, score REAL, components TEXT NOT NULL, confidence TEXT NOT NULL, snapshot_version TEXT, checkin_version TEXT, checkin_revision INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)');
   db.exec('CREATE TABLE "sync_log" (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, status TEXT NOT NULL, item_count INTEGER NOT NULL, note TEXT NOT NULL, source_updated_at INTEGER, created_at INTEGER NOT NULL)');
   return db;
@@ -386,13 +389,16 @@ function makeCtx(sqlite, viewer, failTables = new Set()) {
 // ------------------------------------------------- real server functions
 const SERVER_FNS = [
   'clamp', 'round', 'signed', 'totalSleepHours', 'timeInBedHours', 'shiftDate', 'mondayWeekStart',
-  'stats', 'scoreFromZ', 'tierFor', 'downgradeOneTier', 'bedtimeMinutes',
+  // H-SYNC-DIVERGE-001: H1 credibility replaced stats() (see
+  // validate-readiness-credibility for the same dependency list).
+  'medianOf', 'robustStats', 'readinessGateFailures', 'readinessConfidence',
+  'scoreFromZ', 'tierFor', 'downgradeOneTier', 'bedtimeMinutes',
   'convertVolumeToUnit', 'sumWorkoutVolumeInUnit', 'sleepStartOrderKey', 'selectMainSleep', 'normalizeStrengthSeries', 'normalizeHistorySeries', 'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'fieldCoverageStatus', 'fieldMissingLabel', 'fieldCoverageGated', 'calculateReadiness',
   'normalizeStoredSnapshot', 'normalizeStoredStrength', 'isOwner',
   'loadHealthSnapshot', 'loadStrengthSnapshot', 'effectiveStrength',
   'persistStrengthSnapshot', 'recordSyncLog', 'loadRecentLogs',
-  'freshnessFor', 'buildDataStatus', 'buildUnifiedTimeline',
-  'buildReadinessTrendPoints', 'loadReadinessTrendPoints', 'archiveReadiness', 'maybeAutoSyncStrength', 'laTodayString',
+  'freshnessFor', 'refreshOverallText', 'buildDataStatus', 'buildUnifiedTimeline',
+  'buildReadinessTrendPoints', 'loadReadinessTrendPoints', 'archiveReadiness', 'laTodayString',
 ];
 function buildServerImpl(source) {
   let code = SERVER_FNS.map((n) => extractFunction(source, n)).join('\n');
@@ -400,7 +406,35 @@ function buildServerImpl(source) {
   code += '\n' + extractConstObject(source, 'CORRUPT_STRENGTH_PLACEHOLDER');
   code += '\n' + extractHandler(source, 'getDashboard');
   code += '\n' + extractHandler(source, 'saveMorningCheckin');
-  const prelude = 'const LB_TO_KG = 0.45359237;\nconst STRENGTH_SYNC_PROMPT = "stub";\nlet lastAutoStrengthSpawnAt = 0;\nlet lastAutoStrengthTaskId = null;\n';
+  // H-SYNC-DIVERGE-001 harness isolation: getDashboard has since gained
+  // derivations that each carry their OWN green validator (ACWR, sleep
+  // debt, sleep-training, month review, trend ranges, behaviour impact,
+  // focus feedback, L1 refresh reconcile/telemetry, status periods).
+  // This suite's subject is the routine pipeline + readiness archive, so
+  // those unrelated derivations are stubbed to their honest empty states
+  // here; everything on the archive/check-in/readiness/snapshot path —
+  // handlers, calculateReadiness, archiveReadiness, status-mode module,
+  // sync-log text, refresh-state view — runs real production code.
+  const moduleCode = ['status-mode', 'sync-log-text', 'refresh-state', 'behavior-impact', 'readiness-advice']
+    .map((name) => stripTypeScriptTypes(
+      readFileSync(new URL(`./server/src/${name}.ts`, import.meta.url), 'utf8')
+        .replace(/^import[^;]+;$/gm, '').replace(/^export /gm, ''))).join('\n');
+  const consts = (source.match(/^const (LB_TO_KG|READINESS_BASELINE_WINDOW_DAYS|READINESS_BASELINE_MIN_DAYS) = .*;$/gm) ?? []).join('\n');
+  const prelude = consts + '\n' + moduleCode + `
+const EMPTY_BEHAVIOR_IMPACT = { items: [], threshold: 0, todayDate: null, todayTags: [] };
+const EMPTY_STATUS_MODE = { periods: [], active: null, suppressed: false, note: null, description: null, marks: [] };
+async function reconcileRefreshStates() { return { health: idleRefreshState('health'), strength: idleRefreshState('strength') }; }
+async function maybeAutoSyncStrength(ctx, states) { return states; }
+async function loadRefreshTelemetry() { return { health: null, strength: null }; }
+async function loadStatusPeriods() { return []; }
+async function loadBehaviorImpact() { return EMPTY_BEHAVIOR_IMPACT; }
+async function loadFocusFeedback() { return { current: null, previous: null, readStatus: 'ok' }; }
+async function loadSleepTrainingCorrelation() { return null; }
+async function buildTrendRanges() { return null; }
+function buildAcwr() { return null; }
+function buildSleepDebt() { return null; }
+function buildMonthReview() { return null; }
+`;
   const factory = new Function('schema', 'sql', 'eq', 'desc', 'asc', 'and', 'gte', 'lte', 'snapshotSchema', 'strengthTrainingSchema',
     prelude + stripTypeScriptTypes(code)
     + '\nreturn { persistStrengthSnapshot, loadStrengthSnapshot, loadHealthSnapshot, calculateReadiness, buildUnifiedTimeline, buildReadinessTrendPoints, loadReadinessTrendPoints, archiveReadiness, getDashboardHandler, saveMorningCheckinHandler, laTodayString };');

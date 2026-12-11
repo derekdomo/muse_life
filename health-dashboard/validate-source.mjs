@@ -34,8 +34,10 @@ check('strength loader marks schema-mismatch payload corrupt, not missing',
   src.includes('return strength ? { state: "ok", strength } : { state: "corrupt", strength: null };'));
 check('getDashboard no longer early-returns on a missing health row',
   !src.includes('if (!first) {\n        const logs = await loadRecentLogs(ctx);\n        return { forbidden: false, snapshot: null, readiness: null, strengthSyncTaskId: null, dataStatus: buildDataStatus(null, logs), unifiedTimeline: [] };'));
+// H-SYNC-DIVERGE-001: L1 added refreshStates/telemetry/now params; the
+// two independent loads still lead the signature, never a merged snapshot.
 check('buildDataStatus takes both loads, not a merged snapshot',
-  src.includes('function buildDataStatus(health: HealthLoad, strength: StrengthLoad, logs: SyncLogEntry[]): DataStatus'));
+  /function buildDataStatus\(\s*health: HealthLoad,\s*strength: StrengthLoad,\s*logs: SyncLogEntry\[\],\s*refreshStates: Record<RefreshSource, StoredRefreshState>,/.test(src));
 check('corrupt health detail says damaged, distinct from never-synced',
   src.includes('"健康快照损坏，等待重新同步"') && src.includes('"尚未同步过健康数据"'));
 check('corrupt strength detail says damaged, distinct from never-synced',
@@ -47,7 +49,7 @@ check('response carries additive per-source fields',
 {
   // Auto-sync must be spawned before the health-state branch so the
   // health missing/corrupt path also triggers it.
-  const spawnIdx = src.indexOf('const strengthSyncTaskId = await maybeAutoSyncStrength(ctx);');
+  const spawnIdx = src.indexOf('refreshStates = await maybeAutoSyncStrength(ctx, refreshStates);');
   const branchIdx = src.indexOf('if (healthLoad.state !== "ok" || !healthLoad.snapshot) {');
   check('auto strength sync runs before the health-state branch (every owner path)',
     spawnIdx > 0 && branchIdx > spawnIdx, `spawn=${spawnIdx} branch=${branchIdx}`);
@@ -75,12 +77,28 @@ function extractFunction(source, name) {
   return source.slice(idx, bodyEnd + 1);
 }
 const FN = ['clamp', 'round', 'totalSleepHours', 'timeInBedHours', 'convertVolumeToUnit',
-  'freshnessFor', 'effectiveStrength', 'buildDataStatus', 'buildUnifiedTimeline'];
+  'freshnessFor', 'refreshOverallText', 'effectiveStrength', 'buildDataStatus', 'buildUnifiedTimeline'];
 const lbDecl = src.match(/const LB_TO_KG = [0-9.]+;/)?.[0] ?? '';
 if (!lbDecl) throw new Error('LB_TO_KG declaration not found');
+// H-SYNC-DIVERGE-001: L1/H0.4 moved refreshStateView/idleRefreshState/
+// refreshDataIsStale into server/src/refresh-state.ts and freshnessFor
+// now takes the durable refresh state + clock. Load that module verbatim
+// (imports/exports stripped; its DB functions are never called here).
+const refreshStateCode = stripTypeScriptTypes(
+  readFileSync(new URL('./server/src/refresh-state.ts', import.meta.url), 'utf8')
+    .replace(/^import[^;]+;$/gm, '').replace(/^export /gm, ''));
 const code = `${lbDecl}\n${FN.map((n) => extractFunction(src, n)).join('\n')}`;
 const stripped = stripTypeScriptTypes(code);
-const impl = new Function(`${stripped}\nreturn { effectiveStrength, buildDataStatus, buildUnifiedTimeline };`)();
+const impl = new Function('schema', 'eq', 'and', 'sql',
+  `${refreshStateCode}\n${stripped}\nreturn { effectiveStrength, buildDataStatus, buildUnifiedTimeline, idleRefreshState };`)({}, () => {}, () => {}, () => {});
+// L1: buildDataStatus now also takes durable refresh states + telemetry;
+// idle states are the real historical no-attempt state, telemetry is
+// pass-through summary data this matrix does not exercise.
+const rawBuildDataStatus = impl.buildDataStatus;
+impl.buildDataStatus = (health, strength, logs) => rawBuildDataStatus(
+  health, strength, logs,
+  { health: impl.idleRefreshState('health'), strength: impl.idleRefreshState('strength') },
+  { health: null, strength: null }, new Date());
 
 // ------------------------------------------------------------- fixtures
 const nowIso = new Date().toISOString();
@@ -99,7 +117,7 @@ function healthSnap({ embedded = strengthData() } = {}) {
     dataDate: '2026-10-14', updatedAt: nowIso, timezone: 'America/Los_Angeles', coverageIncomplete: false,
     strengthTraining: embedded,
     historyDaily: [{ date: '2026-10-14', steps: 5000, activeKcal: 300, exerciseMinutes: 30, restingHr: 60, hrvMs: 40, respiratoryRate: 14, weightKg: 80, swimMeters: 0 }],
-    historySleeps: [],
+    historySleeps: [], historyWorkouts: [], // H-SYNC-DIVERGE-001: timeline now also reads HK workouts
   };
 }
 const okHealth = (embedded) => ({ state: 'ok', snapshot: healthSnap({ embedded }) });

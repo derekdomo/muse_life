@@ -48,11 +48,16 @@ check('source: swim records are carried by the in-section filter (standalone swi
   && clientSrc.includes('workoutFilter === "swim" ? allWorkouts.filter((workout) => isSwimWorkout(workout.type)) : allWorkouts')
   && clientSrc.indexOf('workout-filter') > clientSrc.indexOf('all-workouts-title')
   && clientSrc.includes('aria-label="只看游泳记录"') && clientSrc.includes('setWorkoutFilter("swim")'));
+// H-SYNC-DIVERGE-001 对账 (2026-12-10): L2.4 状态设计 (validate-l2-state-designs
+// green) replaced the plain empty strings with StateNotice kinds — a swim
+// filter that matches nothing while records exist is filterEmpty (naming
+// the unfiltered count), a truly empty store is empty. Same reachability,
+// stricter distinction; both branches and their exact guards are locked.
 check('source: swim reachability retained in HistoryView (filter empty state + fold summary swim count)',
-  clientSrc.includes('workoutFilter === "swim" ? "近30天没有游泳 workout 记录。" : "近30天没有 HealthKit 运动记录。"')
+  clientSrc.includes('workoutFilter === "swim" && allWorkouts.length ? <StateNotice kind="filterEmpty" text={filterEmptyStateLine("只看游泳", allWorkouts.length, "次 HealthKit 运动记录")} />')
   && clientSrc.includes('其中游泳 {swimWorkoutCount} 次'));
 check('source: empty state for the all-workouts list',
-  clientSrc.includes('近30天没有 HealthKit 运动记录。'));
+  clientSrc.includes('<StateNotice kind="empty" text={emptyStateLine("已存快照里近30天确实没有 HealthKit 运动记录。")} />'));
 check('source: HistoryView consumes allWorkoutsList(snapshot.historyWorkouts)',
   clientSrc.includes('allWorkoutsList(snapshot.historyWorkouts)'));
 // H-SYNC-DIVERGE-001 (2026-10-18 回灌)：源码自 2026-10-16 起演进——

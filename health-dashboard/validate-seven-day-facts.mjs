@@ -54,8 +54,10 @@ const sevenDayFacts = (rows, dataDate, coverageIncomplete, metricKey, todayLa = 
 
 // ---------------------------------------------------------- source wiring
 check('source: strip renders once in TodayView below the hero (H-UI-002 sunk layout)',
-  clientSrc.split('<SevenDayFacts snapshot={snapshot} />').length - 1 === 1
-  && clientSrc.indexOf('<SevenDayFacts snapshot={snapshot} />') > clientSrc.indexOf('<WhoopHero'));
+  // H-SYNC-DIVERGE-001: H4.4 statusMode prop added; exactly-once/below-hero kept.
+  clientSrc.split('<SevenDayFacts snapshot={snapshot} statusMode={statusMode} />').length - 1 === 1
+  && clientSrc.split('<SevenDayFacts').length - 1 === 1
+  && clientSrc.indexOf('<SevenDayFacts snapshot={snapshot} statusMode={statusMode} />') > clientSrc.indexOf('<WhoopHero'));
 check('source: default metric is exerciseMinutes',
   clientSrc.includes('useState<SevenDayMetricKey>("exerciseMinutes")'));
 const sevenFactsComponentSrc = extractFunction(clientSrc, 'SevenDayFacts');

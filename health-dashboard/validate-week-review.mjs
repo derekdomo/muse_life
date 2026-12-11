@@ -88,11 +88,19 @@ check('source: rolling-window vs natural-week note is present verbatim',
   clientSrc.includes('健康复盘用滚动完整 7 天，与训练记录的自然周窗口不同，不直接同窗比较。'));
 check('source: the cannot-judge line is present verbatim',
   clientSrc.includes('无法判断：现有数据未达到生成洞察的门槛。'));
-check('source: panel is rendered on the today page inside the hero',
-  clientSrc.includes('<WeekReviewPanel snapshot={snapshot} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={onViewTraining} />'));
-check('source: panel renders after the load verdict block and the seven-day facts strip',
-  clientSrc.indexOf('whoop-load') < clientSrc.indexOf('<WeekReviewPanel snapshot={snapshot} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={onViewTraining} />')
-  && clientSrc.indexOf('<SevenDayFacts snapshot={snapshot} />') < clientSrc.indexOf('<WeekReviewPanel snapshot={snapshot} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed} onViewTraining={onViewTraining} />'));
+// H-SYNC-DIVERGE-001 对账 (2026-12-10): owner ruling LIFE-DESIGN-001-B1B
+// moved the full panel off today to the history page (validate-design-b1b
+// locks the same structure); H4.4 added statusMode. Equivalent locks:
+// exactly once overall, inside HistoryView before data status, and the
+// today hero keeps only the teaser entry.
+check('source: panel is rendered once, on the history page (B1B move off today)',
+  clientSrc.split('<WeekReviewPanel').length - 1 === 1
+  && clientSrc.includes('<WeekReviewPanel snapshot={snapshot} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed ?? false} onViewTraining={onViewTraining} statusMode={statusMode} />')
+  && clientSrc.indexOf('function HistoryView(') < clientSrc.indexOf('<WeekReviewPanel'));
+check('source: panel renders before the data-status panel in HistoryView; today keeps the teaser entry',
+  clientSrc.indexOf('<WeekReviewPanel') < clientSrc.indexOf('<DataStatusPanel', clientSrc.indexOf('function HistoryView('))
+  && clientSrc.includes('weekFocusTeaser(')
+  && clientSrc.includes('onGoToWeekReview={() => goToHistoryPanel("week-review-panel")}'));
 check('source: weekReview never touches readiness (formula untouched)',
   !/readiness/i.test(extractFunction(clientSrc, 'weekReview')));
 
@@ -270,12 +278,28 @@ const fixture1 = {
     { date: '2026-09-20' }, { date: '2026-09-25' }, { date: '2026-10-01' }, { date: '2026-10-05' }, // baseline extra: 4
     { date: '2026-10-23' }, // after dataDate: never counted
   ];
-  const r = weekReview(dailyRows(), sleepRows(flatSleeps(LAST14, 7.5)), workouts, DATA_DATE);
+  // H-SYNC-DIVERGE-001 对账: the H3.1 N>0 tightening (production comment
+  // "a stored N > 0 no longer stands as the value"; panel method note
+  // 只呈现已存次数并注明完整性未确认，不作总量) — a window without total
+  // qualification (explicit complete coverage AND workout-proven range)
+  // returns null for ANY stored count, stored fact kept in the notes.
+  // Counting itself is therefore asserted on a QUALIFIED fixture (one
+  // workout on the baseline start day 2026-09-18 proves the range, so
+  // baseline = 6), and the original unqualified fixture asserts the
+  // tightening directly. No counting assertion is dropped.
+  const qualified = [{ date: '2026-09-18' }, ...workouts];
+  const r = weekReview(dailyRows(), sleepRows(flatSleeps(LAST14, 7.5)), qualified, DATA_DATE, { coverageIncomplete: false });
   const w = metric(r, 'workouts');
-  check('workouts: sessions counted per window (review 3, comparison 1, baseline 5 incl. comparison week)',
-    w.reviewValue === 3 && w.comparisonValue === 1 && w.baselineValue === 5);
+  check('workouts: sessions counted per window when qualified (review 3, comparison 1, baseline 6 incl. comparison week + range-proof day)',
+    w.reviewValue === 3 && w.comparisonValue === 1 && w.baselineValue === 6);
   check('workouts: coverage counts distinct days (2/7 in review) and diff is a count difference',
     w.reviewN === 2 && w.coverageNote.includes('2/7') && w.diff === 2 && w.diffText === '增加 2 次');
+  const wUnq = metric(weekReview(dailyRows(), sleepRows(flatSleeps(LAST14, 7.5)), workouts, DATA_DATE), 'workouts');
+  check('workouts: same stored counts without qualification are null values, stored facts only in notes, no diff',
+    wUnq.reviewValue === null && wUnq.comparisonValue === null && wUnq.baselineValue === null
+    && wUnq.coverageNote === '已存 3 次，完整性未确认'
+    && wUnq.baselineNote.includes('基线窗内已存 5 次，完整性未确认')
+    && wUnq.reviewN === 2 && wUnq.diff === null && wUnq.baselineSufficient === false);
 }
 
 // ------------------------------------------- (8) cap of 3, magnitude order
@@ -494,8 +518,9 @@ check('source: panel labels the HealthKit count with its source and the strength
   const r30 = weekReview(daily30, flat, workouts30, DATA_DATE, { coverageIncomplete: false });
   const w30 = metric(r30, 'workouts');
   check('range: 30-day stored span keeps the stored baseline count as a fact but labels it 已存， never a 28-day total, and not sufficient',
-    w30.baselineValue === 2 && w30.baselineSufficient === false
-    && w30.baselineNote === '基线窗内已存 2 次，完整性未确认（来源查询范围未覆盖基线窗全程）');
+    // N>0 tightening: value null, exact stored count + gap reason in the note.
+    w30.baselineValue === null && w30.baselineSufficient === false
+    && w30.baselineNote === '基线窗内已存 2 次，完整性未确认（查询范围未覆盖窗口全程）');
   const r30zero = weekReview(daily30, flat, [{ date: '2026-10-20' }], DATA_DATE, { coverageIncomplete: false });
   const w30zero = metric(r30zero, 'workouts');
   // Criterion changed by PM re-review 2026-10-23 03:59 (H3.1
@@ -504,9 +529,10 @@ check('source: panel labels the HealthKit count with its source and the strength
   // per-source proof the comparison 0 is unproven as well (the daily
   // rows' 30-day span can no longer testify for it). The stored
   // review count of 1 stands as a fact.
-  check('range: a stored baseline 0 outside the workouts-proven range is unknown (null), the comparison 0 is likewise unproven, the stored review count stands',
+  check('range: a stored baseline 0 outside the workouts-proven range is unknown (null), the comparison 0 is likewise unproven, the stored review count stands only in the note',
     w30zero.baselineValue === null && w30zero.baselineSufficient === false
-    && w30zero.comparisonValue === null && w30zero.reviewValue === 1);
+    && w30zero.comparisonValue === null && w30zero.reviewValue === null
+    && w30zero.coverageNote === '已存 1 次，完整性未确认');
   // Full 35-day stored span OF WORKOUTS THEMSELVES (earliest stored
   // workout on the baseline window's first day): the original total
   // wording is unchanged.
@@ -533,8 +559,8 @@ check('source: panel labels the HealthKit count with its source and the strength
   ];
   const wCap = metric(weekReview(dailyRows(), flat, workouts100, DATA_DATE, { coverageIncomplete: false }), 'workouts');
   check('range: a 100-row stored workout list is treated as possibly truncated — stored baseline count kept, total unproven, not sufficient',
-    wCap.baselineValue === 3 && wCap.baselineSufficient === false
-    && wCap.baselineNote.includes('完整性未确认') && !wCap.baselineNote.includes('基线窗 28 天共'));
+    wCap.baselineValue === null && wCap.baselineSufficient === false
+    && wCap.baselineNote.includes('基线窗内已存 3 次，完整性未确认') && wCap.baselineNote.includes('列表已达 100 条上限') && !wCap.baselineNote.includes('基线窗 28 天共'));
 }
 {
   const flat = sleepRows(flatSleeps(LAST14, 7.5));
@@ -586,7 +612,7 @@ check('source: panel rules text covers comparison/baseline-side single-day anoma
   const oneWorkout = [{ date: '2026-10-05' }];
   const wa = metric(weekReview(dailyRows(), flat, oneWorkout, DATA_DATE, { coverageIncomplete: false }), 'workouts');
   check('per-source (a): daily 35d + a single baseline-window workout -> baseline is the stored count, not a 28-day total, not sufficient',
-    wa.baselineValue === 1 && wa.baselineSufficient === false
+    wa.baselineValue === null && wa.baselineSufficient === false
     && wa.baselineNote !== null && wa.baselineNote.includes('已存 1 次，完整性未确认')
     && !wa.baselineNote.includes('基线窗 28 天共'));
   check('per-source (a): the review window, which the stored workout predates and coverage completes, keeps its provable true 0',
@@ -597,7 +623,7 @@ check('source: panel rules text covers comparison/baseline-side single-day anoma
   const twoWorkouts = [{ date: '2026-09-25' }, { date: '2026-10-05' }];
   const wa2 = metric(weekReview(dailyRows(), flat, twoWorkouts, DATA_DATE, { coverageIncomplete: false }), 'workouts');
   check('per-source (a): an earlier in-window workout changes the stored baseline count 1 -> 2, still unproven',
-    wa2.baselineValue === 2 && wa2.baselineSufficient === false
+    wa2.baselineValue === null && wa2.baselineSufficient === false
     && wa2.baselineNote !== null && wa2.baselineNote.includes('已存 2 次，完整性未确认'));
   // Only a workout ON/BEFORE the baseline start proves the window:
   // the total wording and sufficiency return.
@@ -611,7 +637,7 @@ check('source: panel rules text covers comparison/baseline-side single-day anoma
   // postdates the review start).
   const reviewOnly = metric(weekReview(dailyRows(), flat, [{ date: '2026-10-20' }], DATA_DATE, { coverageIncomplete: false }), 'workouts');
   check('per-source: a lone review-window workout labels the review count 已存 1 次，完整性未确认',
-    reviewOnly.reviewValue === 1 && reviewOnly.coverageNote === '已存 1 次，完整性未确认');
+    reviewOnly.reviewValue === null && reviewOnly.coverageNote === '已存 1 次，完整性未确认');
   // Source check: the range proof reads historyWorkouts only — the
   // daily rows are never consulted for the workout range start.
   const weekReviewSrc = extractFunction(clientSrc, 'weekReview');
@@ -648,6 +674,20 @@ check('source: panel rules text covers comparison/baseline-side single-day anoma
   check('mutation: counting missing days as 0 flips n 4 -> 7 and drags the mean 8000 -> ~4571',
     realSteps.reviewN === 4 && realSteps.reviewValue === 8000
     && flippedSteps.reviewN === 7 && Math.abs(flippedSteps.reviewValue - 32000 / 7) < 1e-9);
+}
+
+{
+  // H-SYNC-DIVERGE-001 mutation control for the N>0 tightening: letting
+  // trustedCount return the stored sessions unconditionally must flip
+  // the unqualified null assertions above back to masquerading totals.
+  const laxSrc = clientSrc.replace('totalQualified(rangeCovered) ? sessions : null;', 'sessions;');
+  check('mutation setup: the total-qualification gate was found and replaced', laxSrc !== clientSrc);
+  const mutated = buildFn(laxSrc);
+  const flat = sleepRows(flatSleeps(LAST14, 7.5));
+  const realW = metric(weekReview(dailyRows(), flat, [{ date: '2026-10-20' }], DATA_DATE, { coverageIncomplete: false }), 'workouts');
+  const mutW = metric(mutated(dailyRows(), flat, [{ date: '2026-10-20' }], DATA_DATE, { coverageIncomplete: false }), 'workouts');
+  check('mutation: dropping total qualification flips unqualified review count null -> 1',
+    realW.reviewValue === null && mutW.reviewValue === 1);
 }
 
 console.log(`\n${passed} passed, ${failures} failed`);

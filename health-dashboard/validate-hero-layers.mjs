@@ -80,7 +80,12 @@ check('readiness basis anchor id on both mutually-exclusive branches (H4.4, exac
   countOccurrences(clientSrc, 'id="readiness-basis"') === 2
   && clientSrc.includes('if (statusMode.suppressed && statusMode.active)'));
 check('standalone 昨日概览 verdict block removed (dedupe)', !todaySrc.includes('昨日概览') && !todaySrc.includes('verdict-title'));
-check('missing note still rendered in TodayView (not hidden)', todaySrc.includes('missing-note') || heroSrc.includes('missing-note') || todaySrc.includes('还没同步完'));
+// H-SYNC-DIVERGE-001: L2.4 replaced the missing-note div with a partial
+// StateNotice naming each missing field with its OWN H0.2 coverage label.
+check('missing note still rendered in TodayView (not hidden)',
+  todaySrc.includes('{missing ? <StateNotice kind="partial" text={partialStateLine([`${snapshot.dataDate} ${missing}`]')
+  && todaySrc.includes('fieldMissingLabel(snapshot, "restingHr")')
+  && todaySrc.includes('fieldMissingLabel(snapshot, "hrv")'));
 check('KPI board kept as the single yesterday-metrics presentation', countOccurrences(todaySrc, 'kpi-board') >= 1 && countOccurrences(todaySrc, '<Kpi ') === 4);
 
 // ---------- todayConclusion: real function over synthetic inputs ----------
@@ -98,20 +103,28 @@ const snap = (over = {}) => ({
 });
 const withReadiness = todayConclusion({ status: '状态良好', summary: '恢复不错，可以按计划训练。' }, snap());
 check('conclusion with readiness = status + summary verbatim', withReadiness.title === '状态良好' && withReadiness.text === '恢复不错，可以按计划训练。');
-const noReadiness = todayConclusion(null, snap({ restingHr: { value: null }, hrv: { value: null }, coverageIncomplete: true }));
+// H-SYNC-DIVERGE-001: H0.2 per-field coverage — the conclusion reads each
+// missing field's OWN fieldCoverage status, never the global aggregate.
+// Fixtures therefore carry fieldCoverage (partial vs missing), and the
+// legacy no-fieldCoverage case below must stay 覆盖未确认.
+const fc = (restingHr, hrv) => ({ restingHr: { status: restingHr }, hrv: { status: hrv } });
+const noReadiness = todayConclusion(null, snap({ restingHr: { value: null }, hrv: { value: null }, coverageIncomplete: true, fieldCoverage: fc('partial', 'partial') }));
 check('conclusion without readiness says 数据不足', noReadiness.title === '数据不足');
 check('conclusion names the missing inputs', noReadiness.text.includes('静息心率') && noReadiness.text.includes('HRV'));
 check('conclusion distinguishes 还没同步完 when coverage incomplete', noReadiness.text.includes('还没同步完'));
-const noReadinessWorn = todayConclusion(null, snap({ restingHr: { value: null } }));
+const noReadinessWorn = todayConclusion(null, snap({ restingHr: { value: null }, fieldCoverage: fc('missing', 'complete') }));
+check('conclusion: legacy snapshot without fieldCoverage stays 覆盖未确认 (global flag never relabels a field)',
+  todayConclusion(null, snap({ restingHr: { value: null }, coverageIncomplete: true })).text.includes('覆盖未确认')
+  && !todayConclusion(null, snap({ restingHr: { value: null }, coverageIncomplete: true })).text.includes('还没同步完'));
 check('conclusion distinguishes 当天没戴表 when coverage complete', noReadinessWorn.text.includes('当天没戴表') && !noReadinessWorn.text.includes('还没同步完'));
 check('conclusion deterministic', JSON.stringify(todayConclusion(null, snap())) === JSON.stringify(todayConclusion(null, snap())));
 
 // Mutation: remove the missing-input naming -> the no-readiness text must change.
-const mutatedSrc = clientSrc.replace('const missing = [snapshot.restingHr.value === null ? "静息心率" : null, snapshot.hrv.value === null ? "HRV" : null]', 'const missing = []');
+const mutatedSrc = clientSrc.replace('snapshot.restingHr.value === null ? `静息心率无记录（${labelFor("restingHr")}）` : null,', 'null,').replace('snapshot.hrv.value === null ? `HRV 无记录（${labelFor("hrv")}）` : null,', 'null,');
 check('mutation source actually differs', mutatedSrc !== clientSrc);
 if (mutatedSrc !== clientSrc) {
   const mutated = buildFns(mutatedSrc);
-  const mutatedOut = mutated.todayConclusion(null, snap({ restingHr: { value: null }, hrv: { value: null }, coverageIncomplete: true }));
+  const mutatedOut = mutated.todayConclusion(null, snap({ restingHr: { value: null }, hrv: { value: null }, coverageIncomplete: true, fieldCoverage: fc('partial', 'partial') }));
   check('mutation (drop missing naming) changes outcome', !mutatedOut.text.includes('静息心率'));
 }
 

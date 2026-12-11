@@ -191,7 +191,9 @@ check('source: TodayView workout line renders the swim summary class',
 check('source: TodayView derives the week summary',
   clientSrc.includes('swimWeekSummary(snapshot.historyWorkouts'));
 check('source: SevenDayFacts still rendered exactly once',
-  clientSrc.split('<SevenDayFacts snapshot={snapshot} />').length - 1 === 1);
+  // H-SYNC-DIVERGE-001: H4.4 statusMode prop added.
+  clientSrc.split('<SevenDayFacts snapshot={snapshot} statusMode={statusMode} />').length - 1 === 1
+  && clientSrc.split('<SevenDayFacts').length - 1 === 1);
 
 // ------------------------------------------- mutation sensitivity
 // Weakening the positive-meters gate inside swimInfoByDate (written as

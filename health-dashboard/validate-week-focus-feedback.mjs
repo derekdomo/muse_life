@@ -1137,9 +1137,19 @@ check('dual: source — the basis card renders the live line while heading/basis
   check('fresh: saved/failed without any source timestamp stay honest (no fabricated time)',
     refreshPhaseLabel({ phase: 'saved', healthUpdatedAt: null, strengthUpdatedAt: null }) === '已保存新版本'
     && refreshPhaseLabel({ phase: 'failed', healthUpdatedAt: null, strengthUpdatedAt: null }) === '同步未完成，仍显示上次成功的数据');
-  check('fresh: source — the phase line renders beside the dashboard sync control, outside any fold',
-    clientSrc.includes('className="refresh-phase"') && clientSrc.includes('refreshPhaseLabel({')
-    && clientSrc.indexOf('className="refresh-phase"') > clientSrc.indexOf('aria-label="同步 Apple 健康和训练记录"'));
+  // H-SYNC-DIVERGE-001: L1/H0.4 superseded the page-side refresh-phase line
+  // (it could claim 已保存新版本 from task completion alone and let one
+  // source's clock speak for both — see the production comment). Rendered
+  // status now comes only from durable per-source server state:
+  // persistentRefreshLine in the page header beside the sync control, plus
+  // the MutationStatus line under it. The pure refreshPhaseLabel wording
+  // checks above stay; this lock asserts the new authority and that the
+  // legacy line is no longer rendered.
+  check('fresh: source — durable per-source line renders beside the dashboard sync control, legacy phase line gone',
+    !clientSrc.includes('className="refresh-phase"')
+    && clientSrc.includes('persistentRefreshLine(dataStatus.health)')
+    && clientSrc.indexOf('persistentRefreshLine(dataStatus.health)') < clientSrc.indexOf('aria-label="同步 Apple 健康和训练记录"')
+    && clientSrc.includes('<MutationStatus pending={refresh.isPending || healthRefresh.isPending || strengthRefresh.isPending}'));
 }
 
 console.log(`\n${passed} passed, ${failures} failed`);

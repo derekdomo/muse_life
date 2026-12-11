@@ -83,7 +83,9 @@ check('today: sleep-regularity panel stays on today, beside the facts strip',
   todaySrc.includes('<SleepRegularityPanel snapshot={snapshot} />'));
 check('today: readiness detail is a fold, closed by default (state starts false)',
   todaySrc.includes('const [readinessOpen, setReadinessOpen] = useState(false)')
-  && todaySrc.includes('<ReadinessPanel readiness={readiness} compact open={readinessOpen}'));
+  // H-SYNC-DIVERGE-001: panel gained behaviorImpact/statusMode props
+  // (H4.1/H4.4); compact + controlled closed-by-default open unchanged.
+  && todaySrc.includes('<ReadinessPanel readiness={readiness} behaviorImpact={behaviorImpact} statusMode={statusMode} compact open={readinessOpen} onOpenChange={setReadinessOpen} />'));
 check('today: readiness fold summary carries numbers (status / score / confidence / sleep debt)',
   readinessSrc.includes('恢复详情 · {foldSummaryText}')
   && readinessSrc.includes('置信度') && readinessSrc.includes('睡眠债'));
@@ -110,8 +112,15 @@ check('week review: today renders neither the full panel nor the data-status pan
 // ---------- (3) data status: dedicated history zone + always-visible today anchor ----------
 check('data status: dedicated panel rendered inside HistoryView, right after the week review',
   historySrc.indexOf('<DataStatusPanel') > historySrc.indexOf('<WeekReviewPanel'));
-check('data status: panel anchor id present exactly once',
-  count(clientSrc, 'id="data-status-panel"') === 1);
+// H-SYNC-DIVERGE-001: L2.4 added the null-dataStatus early-return branch,
+// which carries the same anchor so the today jump still lands; the early
+// return makes the branches mutually exclusive (one renders at runtime).
+// Exactly two source copies, both inside DataStatusPanel, guard locked.
+check('data status: panel anchor id on both mutually-exclusive branches (L2.4, exactly two)',
+  count(clientSrc, 'id="data-status-panel"') === 2
+  && clientSrc.includes('if (!dataStatus) {')
+  && clientSrc.indexOf('if (!dataStatus) {') < clientSrc.indexOf('id="data-status-panel"')
+  && clientSrc.lastIndexOf('id="data-status-panel"') < clientSrc.indexOf('function StatusModePanel('));
 check('data status: today keeps a one-line always-visible anchor (R6, not folded)',
   todaySrc.includes('<section className="data-status-anchor" aria-label="数据状态总览">')
   && todaySrc.includes('dataStatus ? dataStatus.overallLabel : "暂无数据状态"')
@@ -128,7 +137,9 @@ for (const label of ['展开一体时间线，共', '展开力量训练历史，
 }
 check('trends: daily-detail charts live in a default-closed fold',
   trendsSrc.includes('<details className="history-charts trends-daily-fold">')
-  && trendsSrc.includes('展开每日明细，近30天，共')
+  // H-SYNC-DIVERGE-001: trend ranges (7/30, validate-trend-ranges) made the
+  // window dynamic; the label must name the selected window, not a fixed 30.
+  && trendsSrc.includes('展开每日明细，近${windowDays}天，共 ${history.length} 天数据')
   && foldsDefaultClosed(trendsSrc, /trends-daily-fold[^>]*\sopen[\s=>]/));
 
 // ---------- (4) swimming: carried by the all-workouts filter ----------
@@ -138,7 +149,9 @@ check('swim: filter offers 全部 / 只看游泳 as pressed-state buttons',
 check('swim: all-workouts fold summary counts swims (其中游泳 N 次)',
   historySrc.includes('{allWorkouts.length} 次 · 其中游泳 {swimWorkoutCount} 次'));
 check('swim: swim empty state retained under the filter',
-  historySrc.includes('workoutFilter === "swim" ? "近30天没有游泳 workout 记录。" : "近30天没有 HealthKit 运动记录。"'));
+  // H-SYNC-DIVERGE-001: L2.4 filterEmpty/empty StateNotice branches.
+  historySrc.includes('workoutFilter === "swim" && allWorkouts.length ? <StateNotice kind="filterEmpty" text={filterEmptyStateLine("只看游泳", allWorkouts.length, "次 HealthKit 运动记录")} />')
+  && historySrc.includes('<StateNotice kind="empty" text={emptyStateLine("已存快照里近30天确实没有 HealthKit 运动记录。")} />'));
 check('swim: daily swim-distance chart stays reachable on the trends page',
   trendsSrc.includes('title="每日游泳距离"'));
 
@@ -153,7 +166,8 @@ for (const label of ['展开属性，未分配', '展开装备与商店，金币
 }
 
 // ---------- mutations: the predicates must flip when wiring breaks ----------
-const noPanelSrc = clientSrc.replace('<WeekReviewPanel snapshot={snapshot} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed ?? false} onViewTraining={onViewTraining} />', '');
+// H-SYNC-DIVERGE-001: H4.4 added the statusMode prop to the panel wiring.
+const noPanelSrc = clientSrc.replace('<WeekReviewPanel snapshot={snapshot} focusFeedback={focusFeedback} focusReadFailed={focusReadFailed ?? false} onViewTraining={onViewTraining} statusMode={statusMode} />', '');
 check('mutation setup: removing the history week-review panel differs from source', noPanelSrc !== clientSrc);
 check('mutation: without the history panel, weekReviewInHistory flips to false',
   noPanelSrc !== clientSrc && !weekReviewInHistory(noPanelSrc));

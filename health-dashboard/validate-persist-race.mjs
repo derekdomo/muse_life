@@ -77,7 +77,9 @@ check('strength null version still maps to epoch (oldest), not write time',
 check('save response outcome enum is applied|duplicate|conflict|ignored|forbidden',
   src.includes('outcome: z.enum(["applied", "duplicate", "conflict", "ignored", "forbidden"])'));
 check('both save handlers return the persist outcome directly',
-  /const outcome = await persistSnapshot\(ctx, nextSnapshot\);/.test(src) && /const outcome = await persistStrengthSnapshot\(ctx, args\);/.test(src));
+  // H-SYNC-DIVERGE-001: L1 handlers destructure refreshAttemptId first,
+  // so the strength persist takes the stripped `strength`, not raw args.
+  /const outcome = await persistSnapshot\(ctx, nextSnapshot\);/.test(src) && /const \{ refreshAttemptId, \.\.\.strength \} = args;/.test(src) && /const outcome = await persistStrengthSnapshot\(ctx, strength\);/.test(src));
 check('forbidden save responses carry outcome "forbidden"', (src.match(/outcome: "forbidden"/g) ?? []).length === 2);
 
 function promptSegment(source, marker, terminator) {
@@ -131,15 +133,23 @@ function extractHandler(source, actionName) {
   const bodyEnd = matchDelim(source, bodyStart, '{', '}');
   return `const ${actionName}Handler = async function (ctx, args) ${source.slice(bodyStart, bodyEnd + 1)};`;
 }
-const FN_NAMES = ['clamp', 'shiftDate', 'totalSleepHours', 'timeInBedHours', 'sleepStartOrderKey', 'selectMainSleep', 'normalizeStrengthSeries', 'normalizeHistorySeries', 'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'recordSyncLog', 'persistSnapshot', 'persistStrengthSnapshot', 'isOwnerOrSyncChannel'];
+const FN_NAMES = ['clamp', 'shiftDate', 'totalSleepHours', 'timeInBedHours', 'sleepStartOrderKey', 'selectMainSleep', 'normalizeStrengthSeries', 'normalizeHistorySeries', 'normalizeSleepSnapshot', 'derivedCoverageIncomplete', 'normalizeCoverageSnapshot', 'recordSyncLog', 'persistSnapshot', 'persistStrengthSnapshot', 'isOwnerOrSyncChannel', 'callbackTelemetryMetadata'];
+// H-SYNC-DIVERGE-001: L0.5 recordSyncLog maps a fixed category through
+// sync-log-text.ts (undefined syncLogNote was swallowed by its catch, so
+// no saved row ever landed in this harness), and L1 save handlers read
+// durable refresh state before the legacy (no-attempt-id) persist path
+// exercised here. Both modules load verbatim, imports/exports stripped.
+const moduleCode = ['sync-log-text', 'refresh-state'].map((name) => stripTypeScriptTypes(
+  readFileSync(new URL(`./server/src/${name}.ts`, import.meta.url), 'utf8')
+    .replace(/^import[^;]+;$/gm, '').replace(/^export /gm, ''))).join('\n');
 function buildImpl(source) {
   let code = FN_NAMES.map((n) => extractFunction(source, n)).join('\n');
   code += '\n' + extractHandler(source, 'saveHealthSnapshot');
   code += '\n' + extractHandler(source, 'saveStrengthTrainingSnapshot');
   const stripped = stripTypeScriptTypes(code);
-  const factory = new Function('schema', 'sql', 'eq', 'desc', 'snapshotSchema',
-    stripped + '\nreturn { persistSnapshot, persistStrengthSnapshot, saveHealthSnapshotHandler, saveStrengthTrainingSnapshotHandler };');
-  return factory(schemaStub, sqlTag, eqStub, descStub, snapshotSchemaStub);
+  const factory = new Function('schema', 'sql', 'eq', 'desc', 'and', 'snapshotSchema',
+    moduleCode + '\n' + stripped + '\nreturn { persistSnapshot, persistStrengthSnapshot, saveHealthSnapshotHandler, saveStrengthTrainingSnapshotHandler };');
+  return factory(schemaStub, sqlTag, eqStub, descStub, (...parts) => ({ __and: true, parts }), snapshotSchemaStub);
 }
 
 // Fake Drizzle-shaped adapter over node:sqlite. It executes real SQL
@@ -151,6 +161,7 @@ const schemaStub = {
   healthSnapshot: { __table: 'health_snapshot', __cols: { id: 'id', payload: 'payload', sourceUpdatedAt: 'source_updated_at', createdAt: 'created_at', updatedAt: 'updated_at' }, id: colRef('health_snapshot', 'id'), sourceUpdatedAt: colRef('health_snapshot', 'source_updated_at') },
   strengthTrainingSnapshot: { __table: 'strength_training_snapshot', __cols: { id: 'id', payload: 'payload', sourceUpdatedAt: 'source_updated_at', createdAt: 'created_at', updatedAt: 'updated_at' }, id: colRef('strength_training_snapshot', 'id'), sourceUpdatedAt: colRef('strength_training_snapshot', 'source_updated_at') },
   syncLog: { __table: 'sync_log', __cols: { id: 'id', source: 'source', status: 'status', itemCount: 'item_count', note: 'note', sourceUpdatedAt: 'source_updated_at', createdAt: 'created_at' } },
+  refreshState: { __table: 'refresh_state', __cols: { source: 'source', status: 'status', taskId: 'task_id', attemptId: 'attempt_id', lastAttemptAt: 'last_attempt_at', lastSuccessAt: 'last_success_at', result: 'result', error: 'error', errorCode: 'error_code', createdAt: 'created_at', updatedAt: 'updated_at' }, source: colRef('refresh_state', 'source') },
 };
 function sqlTag(strings, ...values) {
   let text = '';
@@ -225,6 +236,7 @@ function freshSqlite() {
     db.exec(`CREATE TABLE "${t}" (id INTEGER PRIMARY KEY, payload TEXT NOT NULL, source_updated_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
   }
   db.exec(`CREATE TABLE "sync_log" (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, status TEXT NOT NULL, item_count INTEGER NOT NULL, note TEXT NOT NULL, source_updated_at INTEGER, created_at INTEGER NOT NULL)`);
+  db.exec(`CREATE TABLE "refresh_state" (source TEXT PRIMARY KEY, status TEXT NOT NULL, task_id TEXT, attempt_id TEXT, last_attempt_at INTEGER, last_success_at INTEGER, result TEXT, error TEXT, error_code TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
   return db;
 }
 function makeCtx(sqlite, viewer) {

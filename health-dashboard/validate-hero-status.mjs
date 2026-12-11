@@ -57,7 +57,16 @@ const { heroSourceStatus } = buildFns(clientSrc);
 // the hero proves the corrupt vs never-synced distinction survives the
 // producer -> hero chain instead of being rewritten to 尚未同步.
 const serverSrc = readFileSync(new URL('./server/src/actions.ts', import.meta.url), 'utf8');
-const { freshnessFor } = new Function(`${stripTypeScriptTypes(extractFunction(serverSrc, 'freshnessFor'))}\nreturn { freshnessFor };`)();
+// H-SYNC-DIVERGE-001: L1/H0.4 moved refreshStateView/idleRefreshState/
+// refreshDataIsStale into server/src/refresh-state.ts and freshnessFor
+// now takes the durable refresh state + clock. Load that module verbatim
+// (imports/exports stripped; its DB functions are never called here).
+const refreshStateCode = stripTypeScriptTypes(
+  readFileSync(new URL('./server/src/refresh-state.ts', import.meta.url), 'utf8')
+    .replace(/^import[^;]+;$/gm, '').replace(/^export /gm, ''));
+const { freshnessFor, idleRefreshState } = new Function('schema', 'eq', 'and', 'sql',
+  `${refreshStateCode}\n${stripTypeScriptTypes(extractFunction(serverSrc, 'freshnessFor'))}\nreturn { freshnessFor, idleRefreshState };`)({}, () => {}, () => {}, () => {});
+const NOW = new Date('2026-10-16T16:00:00.000Z');
 
 // ------------------------------------------------------------ synthetic data
 const row = (freshness, updatedAt = '2026-10-16T15:00:00Z', detail = '') => ({ source: 'x', label: 'x', detail, freshness, updatedAt, ageMinutes: 30, dataDate: '2026-10-14' });
@@ -101,8 +110,8 @@ const rd = (date = '2026-10-14') => ({ date });
 {
   // producer -> hero: corrupt strength snapshot (server detail) must NOT
   // read as never synced.
-  const corruptStrength = freshnessFor('strength', '训练记录', null, null, '训练快照损坏，等待重新同步');
-  const neverStrength = freshnessFor('strength', '训练记录', null, null, '尚未同步过训练记录');
+  const corruptStrength = freshnessFor('strength', '训练记录', null, null, '训练快照损坏，等待重新同步', idleRefreshState('strength'), NOW);
+  const neverStrength = freshnessFor('strength', '训练记录', null, null, '尚未同步过训练记录', idleRefreshState('strength'), NOW);
   check('producer: corrupt and never-synced rows share freshness missing but keep distinct details',
     corruptStrength.freshness === 'missing' && neverStrength.freshness === 'missing' && corruptStrength.detail !== neverStrength.detail);
   const rc = heroSourceStatus(snap, rd(), status(row('fresh'), corruptStrength));
@@ -112,8 +121,8 @@ const rd = (date = '2026-10-14') => ({ date });
     && rc.strengthLine !== rn.strengthLine && rc.action.kind === 'sync-strength' && rn.action.kind === 'sync-strength');
 }
 {
-  const corruptHealth = freshnessFor('health', 'Apple 健康', null, null, '健康快照损坏，等待重新同步');
-  const neverHealth = freshnessFor('health', 'Apple 健康', null, null, '尚未同步过健康数据');
+  const corruptHealth = freshnessFor('health', 'Apple 健康', null, null, '健康快照损坏，等待重新同步', idleRefreshState('health'), NOW);
+  const neverHealth = freshnessFor('health', 'Apple 健康', null, null, '尚未同步过健康数据', idleRefreshState('health'), NOW);
   const rc = heroSourceStatus(snap, rd(), status(corruptHealth, row('fresh')));
   const rn = heroSourceStatus(snap, rd(), status(neverHealth, row('fresh')));
   check('hero: corrupt health line shows the damage reason vs never-synced, action retries health sync',
@@ -123,7 +132,8 @@ const rd = (date = '2026-10-14') => ({ date });
   const partial = { dataDate: '2026-10-14', coverageIncomplete: true };
   const rp = heroSourceStatus(partial, rd(), status(row('fresh'), row('fresh')));
   check('partial coverage with fresh timestamps: coverage gap is visible on the first layer, action unchanged',
-    rp.coverageLine === '覆盖不完整' && rp.action.kind === 'view-status');
+    // H0.2/L2.4 wording: legacy aggregate chip names per-field unconfirmed.
+    rp.coverageLine === '◑ 部分数据：覆盖不完整（逐字段未确认）；缺失不按 0 计' && rp.action.kind === 'view-status');
   const rf = heroSourceStatus(snap, rd(), status(row('fresh'), row('fresh')));
   check('complete coverage: no coverage line',
     rf.coverageLine === null);
@@ -155,12 +165,12 @@ check('source: coverage line renders inside the strip before the primary action'
     heroSourceStatus(...both).action.kind === 'sync-health' && strengthFirst.heroSourceStatus(...both).action.kind === 'sync-strength');
 
   const noDetail = buildFns(clientSrc.replace('if (source.freshness === "missing") return source.detail ? source.detail : "尚未同步";', 'if (source.freshness === "missing") return "尚未同步";'));
-  const corruptStrength = freshnessFor('strength', '训练记录', null, null, '训练快照损坏，等待重新同步');
+  const corruptStrength = freshnessFor('strength', '训练记录', null, null, '训练快照损坏，等待重新同步', idleRefreshState('strength'), NOW);
   const cInput = [snap, rd(), status(row('fresh'), corruptStrength)];
   check('mutation: dropping the detail passthrough rewrites the corrupt line back to 尚未同步',
     heroSourceStatus(...cInput).strengthLine === '训练快照损坏，等待重新同步' && noDetail.heroSourceStatus(...cInput).strengthLine === '尚未同步');
 
-  const noCoverage = buildFns(clientSrc.replace('snapshot.coverageIncomplete\n    ? "覆盖不完整"', 'false\n    ? "覆盖不完整"'));
+  const noCoverage = buildFns(clientSrc.replace(': snapshot.coverageIncomplete\n      ? "◑ 部分数据：覆盖不完整（逐字段未确认）；缺失不按 0 计"', ': false\n      ? "◑ 部分数据：覆盖不完整（逐字段未确认）；缺失不按 0 计"'));
   const pInput = [{ dataDate: '2026-10-14', coverageIncomplete: true }, rd(), status(row('fresh'), row('fresh'))];
   check('mutation: dropping the coverageIncomplete gate hides the partial-coverage line',
     heroSourceStatus(...pInput).coverageLine !== null && noCoverage.heroSourceStatus(...pInput).coverageLine === null);

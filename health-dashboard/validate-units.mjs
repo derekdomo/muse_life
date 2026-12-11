@@ -56,23 +56,31 @@ function matchDelim(s, start, open, close) {
 function extractFunction(source, name) {
   const idx = source.search(new RegExp(`function ${name}\\(`));
   if (idx < 0) throw new Error(`function ${name} not found`);
-  if (name === 'stats') {
-    // stats has an object-literal return type before its body brace, which
-    // breaks generic brace matching; slice to the next top-level function.
-    const next = source.indexOf('\nfunction ', idx + 1);
-    return source.slice(idx, next < 0 ? undefined : next);
-  }
   const openParen = source.indexOf('(', idx);
   const closeParen = matchDelim(source, openParen, '(', ')');
-  const bodyStart = source.indexOf('{', closeParen);
+  // Skip an object-literal return-type annotation before the body brace
+  // (same extractor shape as validate-readiness-credibility).
+  let bodyStart = source.indexOf('{', closeParen);
+  while (bodyStart >= 0) {
+    let prev = bodyStart - 1;
+    while (prev > closeParen && /\s/.test(source[prev])) prev--;
+    if (source[prev] !== ':') break;
+    bodyStart = source.indexOf('{', matchDelim(source, bodyStart, '{', '}'));
+  }
   const bodyEnd = matchDelim(source, bodyStart, '{', '}');
   return source.slice(idx, bodyEnd + 1);
 }
+// H-SYNC-DIVERGE-001: readiness credibility (H1) replaced stats() with
+// medianOf/robustStats + gate/confidence helpers and per-field coverage
+// labels (H0.2). Dependency list mirrors validate-readiness-credibility,
+// which runs the same production calculateReadiness green.
 const FN = ['clamp', 'round', 'signed', 'totalSleepHours', 'timeInBedHours', 'bedtimeMinutes',
-  'shiftDate', 'mondayWeekStart', 'stats', 'scoreFromZ', 'tierFor', 'downgradeOneTier',
+  'shiftDate', 'mondayWeekStart', 'medianOf', 'robustStats', 'readinessGateFailures',
+  'readinessConfidence', 'fieldCoverageStatus', 'fieldMissingLabel',
+  'scoreFromZ', 'tierFor', 'downgradeOneTier',
   'convertVolumeToUnit', 'sumWorkoutVolumeInUnit', 'buildUnifiedTimeline', 'calculateReadiness'];
-const lbDecl = src.match(/const LB_TO_KG = [0-9.]+;/)?.[0] ?? '';
-if (!lbDecl) throw new Error('LB_TO_KG declaration not found');
+const lbDecl = (src.match(/^const (LB_TO_KG|READINESS_BASELINE_WINDOW_DAYS|READINESS_BASELINE_MIN_DAYS) = .*;$/gm) ?? []).join('\n');
+if (!lbDecl.includes('LB_TO_KG')) throw new Error('LB_TO_KG declaration not found');
 const code = `${lbDecl}\n${statusModeSrc}\n${FN.map((n) => extractFunction(src, n)).join('\n')}`;
 const stripped = stripTypeScriptTypes(code);
 const impl = new Function(`${stripped}\nreturn { convertVolumeToUnit, sumWorkoutVolumeInUnit, buildUnifiedTimeline, calculateReadiness };`)();
