@@ -1,0 +1,1338 @@
+{
+  "requirement": "AUDIT-12",
+  "generatedForRun": "2026-12-11 08:55 PST (America/Los_Angeles)",
+  "gitHead": "29301b1d8a83cad5fdee033cde11281ae5104596",
+  "evidence": {
+    "path": "regression-evidence/2026-12-11-0855-consolidated.json",
+    "baseHead": "29301b1d8a83cad5fdee033cde11281ae5104596",
+    "totals": {
+      "artifactPass": 26,
+      "fail": 0,
+      "productionDefectsFound": 0,
+      "repositoryPass": 94,
+      "timeout": 0,
+      "validators": 120
+    },
+    "changedSinceEvidence": [],
+    "changedAppFiles": [],
+    "dirtyAppFiles": []
+  },
+  "totals": {
+    "apps": 4,
+    "validators": 120,
+    "evidenceResults": 120,
+    "actions": 59,
+    "identityValidatorsPassed": 4,
+    "formulaRequirements": 7,
+    "actionsWithDirectHandlerOutsideIdentity": 59,
+    "actionsWithoutDirectNamedHandlerOutsideIdentity": 0,
+    "failures": 0
+  },
+  "apps": {
+    "house-hunting": {
+      "validators": 9,
+      "actions": 5,
+      "identityValidator": "validate-l0-access-errors.mjs",
+      "identityEvidenceEnvironment": "artifact",
+      "actionsWithDirectHandlerOutsideIdentity": 5,
+      "actionEvidence": [
+        {
+          "name": "getReport",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-house-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-house-hh1.mjs",
+            "validate-house-refresh.mjs",
+            "validate-house-status-rubric.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-provenance.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "setListingDecision",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-house-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-house-hh1.mjs",
+            "validate-house-status-rubric.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-provenance.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "initializeReport",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-house-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-house-hh1.mjs",
+            "validate-house-refresh.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs"
+          ]
+        },
+        {
+          "name": "refreshReport",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-house-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-house-refresh.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-provenance.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "ingestResearch",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-house-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-house-handlers.mjs",
+            "validate-house-hh1.mjs",
+            "validate-house-refresh.mjs",
+            "validate-house-status-rubric.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs"
+          ]
+        }
+      ]
+    },
+    "weekly-finance": {
+      "validators": 29,
+      "actions": 14,
+      "identityValidator": "validate-l0-access-errors.mjs",
+      "identityEvidenceEnvironment": "artifact",
+      "actionsWithDirectHandlerOutsideIdentity": 14,
+      "actionEvidence": [
+        {
+          "name": "getDashboard",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-source-ledger.mjs",
+            "validate-tx-review.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-source-ledger.mjs",
+            "validate-tx-review.mjs"
+          ],
+          "namedValidators": [
+            "validate-alerts.mjs",
+            "validate-arch-preview.mjs",
+            "validate-available-cash.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-options-tab.mjs",
+            "validate-overview-upgrade.mjs",
+            "validate-payload.mjs",
+            "validate-source-ledger.mjs",
+            "validate-tx-review.mjs",
+            "validate-wheel-merge.mjs"
+          ]
+        },
+        {
+          "name": "refreshFinanceData",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-check-progress.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-payload.mjs"
+          ]
+        },
+        {
+          "name": "ingestFinanceData",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-payload.mjs"
+          ]
+        },
+        {
+          "name": "getRefreshObservations",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-check-progress.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "ingestArchNetWorth",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "ingestArchDailySpend",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-tx-review.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-tx-review.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-tx-review.mjs"
+          ]
+        },
+        {
+          "name": "ingestArchDailyIncome",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-design-b1a.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "ingestArchDailyInvest",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-design-b1a.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "saveTradingData",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "appendTradingJournal",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "getTradingSummary",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "ingestTradingDataFromUrl",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-finance-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-finance-handlers.mjs",
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "saveCategoryRule",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-tx-review.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-tx-review.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-tx-review.mjs"
+          ]
+        },
+        {
+          "name": "deleteCategoryRule",
+          "identityValidator": "validate-l0-access-errors.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-tx-review.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-tx-review.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-errors.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-tx-review.mjs"
+          ]
+        }
+      ]
+    },
+    "health-dashboard": {
+      "validators": 48,
+      "actions": 25,
+      "identityValidator": "validate-l0-access-logs.mjs",
+      "identityEvidenceEnvironment": "artifact",
+      "actionsWithDirectHandlerOutsideIdentity": 25,
+      "actionEvidence": [
+        {
+          "name": "getDashboard",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "namedValidators": [
+            "validate-acwr.mjs",
+            "validate-behavior-impact.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-month-review.mjs",
+            "validate-persist-race.mjs",
+            "validate-readiness-advice.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs",
+            "validate-routine-archive.mjs",
+            "validate-sleep-debt.mjs",
+            "validate-sleep-training-correlation.mjs",
+            "validate-source.mjs",
+            "validate-status-mode.mjs",
+            "validate-trend-ranges.mjs",
+            "validate-week-coverage.mjs",
+            "validate-week-focus-feedback.mjs"
+          ]
+        },
+        {
+          "name": "getGameState",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "allocateAttribute",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "buyEquipment",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "equipItem",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "unequipItem",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "getRewards",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "getRewardsSnapshot",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "saveReward",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "setRewardGoal",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "redeemReward",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "getRedemptionReceipt",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-rewards.mjs"
+          ]
+        },
+        {
+          "name": "initializeSnapshot",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "saveMorningCheckin",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-behavior-impact.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-readiness-credibility.mjs",
+            "validate-routine-archive.mjs"
+          ]
+        },
+        {
+          "name": "saveStatusPeriod",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-status-mode.mjs"
+          ]
+        },
+        {
+          "name": "deleteStatusPeriod",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-status-mode.mjs"
+          ]
+        },
+        {
+          "name": "saveWeekFocusFeedback",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-week-focus-feedback.mjs"
+          ]
+        },
+        {
+          "name": "saveHealthSnapshot",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-persist-race.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs",
+            "validate-week-focus-feedback.mjs"
+          ]
+        },
+        {
+          "name": "saveStrengthTrainingSnapshot",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-persist-race.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ]
+        },
+        {
+          "name": "refreshHealth",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ]
+        },
+        {
+          "name": "refreshStrengthTraining",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-refresh-state.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-refresh-state.mjs"
+          ]
+        },
+        {
+          "name": "getRefreshStatus",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-refresh-state.mjs"
+          ]
+        },
+        {
+          "name": "logSyncEvent",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-health-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-health-handlers.mjs",
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs"
+          ]
+        },
+        {
+          "name": "getSyncDiagnostics",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs",
+            "validate-source.mjs"
+          ]
+        },
+        {
+          "name": "refreshHealthData",
+          "identityValidator": "validate-l0-access-logs.mjs",
+          "directHandlerValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-access-logs.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-refresh-state.mjs",
+            "validate-refresh-telemetry.mjs"
+          ]
+        }
+      ]
+    },
+    "workout-log": {
+      "validators": 34,
+      "actions": 15,
+      "identityValidator": "validate-l0-privacy.mjs",
+      "identityEvidenceEnvironment": "artifact",
+      "actionsWithDirectHandlerOutsideIdentity": 15,
+      "actionEvidence": [
+        {
+          "name": "getDashboard",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-readiness-sync-state.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-versioning.mjs",
+            "validate-readiness-sync-state.mjs"
+          ],
+          "namedValidators": [
+            "validate-action-trends.mjs",
+            "validate-body-trends.mjs",
+            "validate-deload-advisory.mjs",
+            "validate-finish.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-muscle-heatmap.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-progression-engine.mjs",
+            "validate-readiness-sync-state.mjs",
+            "validate-readiness-tip.mjs",
+            "validate-receipt.mjs",
+            "validate-week-current.mjs",
+            "validate-week-frequency.mjs"
+          ]
+        },
+        {
+          "name": "saveReadinessTip",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-readiness-sync-state.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-readiness-sync-state.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-readiness-sync-state.mjs",
+            "validate-readiness-tip.mjs"
+          ]
+        },
+        {
+          "name": "refreshReadinessTip",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-readiness-sync-state.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-readiness-sync-state.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-readiness-sync-state.mjs",
+            "validate-readiness-tip.mjs"
+          ]
+        },
+        {
+          "name": "startWorkout",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "namedValidators": [
+            "validate-deload-advisory.mjs",
+            "validate-finish.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-progression-engine.mjs",
+            "validate-progression.mjs",
+            "validate-readiness-tip.mjs",
+            "validate-receipt.mjs",
+            "validate-start.mjs"
+          ]
+        },
+        {
+          "name": "updateSet",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-workout-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-autosave.mjs",
+            "validate-deload-advisory.mjs",
+            "validate-finish.mjs",
+            "validate-guided-flow.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-readiness-tip.mjs",
+            "validate-rir-rpe.mjs",
+            "validate-start.mjs",
+            "validate-warmup-kind.mjs"
+          ]
+        },
+        {
+          "name": "addSet",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-workout-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-finish.mjs",
+            "validate-guided-flow.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-rir-rpe.mjs",
+            "validate-warmup-kind.mjs"
+          ]
+        },
+        {
+          "name": "completeWorkout",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-versioning.mjs"
+          ],
+          "namedValidators": [
+            "validate-deload-advisory.mjs",
+            "validate-finish.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-progression-engine.mjs",
+            "validate-readiness-tip.mjs",
+            "validate-receipt.mjs",
+            "validate-rir-rpe.mjs",
+            "validate-rotation.mjs"
+          ]
+        },
+        {
+          "name": "discardWorkout",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-versioning.mjs"
+          ],
+          "namedValidators": [
+            "validate-finish.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-receipt.mjs"
+          ]
+        },
+        {
+          "name": "getPlan",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "namedValidators": [
+            "validate-guided-flow.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-l2-state-designs.mjs",
+            "validate-plan-coverage.mjs",
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-rotation.mjs"
+          ]
+        },
+        {
+          "name": "updatePlan",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs"
+          ],
+          "namedValidators": [
+            "validate-deload-advisory.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-plan-safe.mjs",
+            "validate-plan-versioning.mjs",
+            "validate-readiness-tip.mjs",
+            "validate-rotation.mjs"
+          ]
+        },
+        {
+          "name": "updateScheduleMode",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-workout-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-rotation.mjs"
+          ]
+        },
+        {
+          "name": "completeRotationStep",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-workout-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-rotation.mjs"
+          ]
+        },
+        {
+          "name": "resolvePlanConflict",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-safe.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-safe.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-plan-safe.mjs"
+          ]
+        },
+        {
+          "name": "saveBodyMeasurement",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-l0-privacy.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-audit12-workout-handlers.mjs"
+          ],
+          "namedValidators": [
+            "validate-audit12-workout-handlers.mjs",
+            "validate-body-trends.mjs",
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs"
+          ]
+        },
+        {
+          "name": "toggleDailyItem",
+          "identityValidator": "validate-l0-privacy.mjs",
+          "directHandlerValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-plan-safe.mjs"
+          ],
+          "directHandlerOutsideIdentity": [
+            "validate-plan-safe.mjs"
+          ],
+          "namedValidators": [
+            "validate-l0-privacy.mjs",
+            "validate-l2-mutation-states.mjs",
+            "validate-plan-safe.mjs"
+          ]
+        }
+      ]
+    }
+  },
+  "formulaRequirements": [
+    {
+      "id": "mortgage",
+      "label": "Mortgage principal and interest / monthly cost",
+      "evidence": [
+        {
+          "app": "house-hunting",
+          "script": "validate-house-hh1.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "validate-house-hh1: 67 passed, 0 failed",
+          "markersPresent": [
+            "principalAndInterestMonthly",
+            "independent amortization",
+            "monthlyCostBreakdown"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "training-volume",
+      "label": "Training volume by source unit",
+      "evidence": [
+        {
+          "app": "workout-log",
+          "script": "validate-week-current.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "(Use `node --trace-warnings ...` to show where the warning was created)",
+          "markersPresent": [
+            "summarizeWeekSummaries",
+            "volume_lb",
+            "volume_kg"
+          ]
+        },
+        {
+          "app": "health-dashboard",
+          "script": "validate-week-coverage.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "23 passed, 0 failed",
+          "markersPresent": [
+            "summarizeWeekSummaries",
+            "volume split by source unit",
+            "volume_kg === 100"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lb-kg-conversion",
+      "label": "lb/kg conversion before aggregation",
+      "evidence": [
+        {
+          "app": "health-dashboard",
+          "script": "validate-units.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "25 passed, 0 failed",
+          "markersPresent": [
+            "0.45359237",
+            "buildUnifiedTimeline",
+            "145.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-duration-efficiency",
+      "label": "Sleep duration and efficiency",
+      "evidence": [
+        {
+          "app": "health-dashboard",
+          "script": "validate-history-normalization.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "37 passed, 0 failed",
+          "markersPresent": [
+            "efficiency = actual / in-bed",
+            "totalHours === 7.5",
+            "efficiency === 93.75"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "readiness",
+      "label": "Readiness credibility and missing-signal gates",
+      "evidence": [
+        {
+          "app": "health-dashboard",
+          "script": "validate-readiness-credibility.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "45 passed, 0 failed",
+          "markersPresent": [
+            "calculateReadiness",
+            "60% gate",
+            "sleep-missing cap"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "net-worth",
+      "label": "Net worth and unknown-account handling",
+      "evidence": [
+        {
+          "app": "weekly-finance",
+          "script": "validate-finance-arch.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "validate-finance-arch: 154/154 passed",
+          "markersPresent": [
+            "summarizeNetWorth",
+            "unknown account not zero"
+          ]
+        },
+        {
+          "app": "weekly-finance",
+          "script": "validate-summary-cards.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "validate-summary-cards: 45/45 passed",
+          "markersPresent": [
+            "netWorthSummaryCard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fire",
+      "label": "FIRE estimate assumptions",
+      "evidence": [
+        {
+          "app": "weekly-finance",
+          "script": "validate-fire-assumptions.mjs",
+          "status": "pass",
+          "evidenceEnvironment": "repository",
+          "summaryLine": "validate-fire-assumptions: 53 passed, 0 failed",
+          "markersPresent": [
+            "fireYearsEstimate",
+            "conservative",
+            "neutral"
+          ]
+        }
+      ]
+    }
+  ],
+  "followUpInventory": {
+    "noDirectNamedHandlerOutsideIdentity": [],
+    "interpretation": "No direct named Actions.<name>.handler or A.<name>.handler call was found outside the exact-inventory identity validator. This is not a claim that the action logic is untested: dynamic handler matrices, extracted production functions, and source-wiring validators may cover it."
+  },
+  "failures": [],
+  "limitations": [
+    "Coverage is reconciled against the recorded cross-environment validator evidence, not a new same-instant run of every validator.",
+    "Synthetic validators, extracted production functions, and source assertions are not PM acceptance or owner runtime evidence.",
+    "Mentioning an action in a validator is recorded only as a signal and is never counted as business coverage.",
+    "The two repository-only old migration copies remain outside this coverage gate; removal or archival still needs user confirmation."
+  ],
+  "safety": "Read-only source and evidence reconciliation; no production code, formula, permission, schema, migration, sync chain, or stored data changed; no real sync, ingest, refresh, or mutation; no app.db, secret, or real personal data read or committed."
+}

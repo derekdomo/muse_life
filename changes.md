@@ -10296,3 +10296,13 @@
 - 局限：新鲜内存 SQLite、记录型数据库代理与 db.batch shim 不是生产运行时或生产数据库，不证明生产数据状态、平台 batch 实现、zod 传输层校验或真实 agent/网络后端。合成证据不是 PM 验收、不是 owner 运行证据。仓库独有两份旧迁移副本（0011_add_readiness_tip_cache / 0012_plan_versioning，均不在 journal）处置涉及移除/归档，按红线未删除、需用户确认。`AUDIT-12` 保持 [ ]。仅实现方交付，非 PM 验收。
 - 顺延：新验证器入列后的干净基线四款证据/覆盖门刷新；两份仓库旧迁移处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。
 - 回滚：删除新验证器与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；线上生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 08:55 PST plans-sync（muse_life）续：AUDIT-12 干净基线四款证据与覆盖门刷新
+
+- 任务与队列：同轮健康十八项验证器先入仓为 `29301b1d8a83cad5fdee033cde11281ae5104596`，随后在该干净基线完成上一条登记的证据刷新；无新编号条目/新 PM 评审，所有权在他人、运行待验与需用户拍板条目不动，muse_incubator 未碰。用户可见增量 0 组（证据尾巴）。
+- 改了什么：只新增三份回归证据并登记，未改生产代码、UI、公式、口径、权限、schema、迁移、同步/刷新/ingest 路径、定时器或存储数据，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除任何既有文件或数据。仓库运行器在干净基线实跑四款全部验证器；合并清单把仓库 environment-blocked 项逐项对应到既有 artifact 环境通过记录（22 份 02:55/03:55 证据＋05:55 看房、06:55 训练、07:55 财务、08:55 健康四批 handler 验证器），并明示跨轮次、非同一时点；自 03:55 证据基线以来 app 文件变化只有这四份新验证器。覆盖门只读对账当前验证器集合、身份验证器、生产 action 与七类关键公式。
+- 涉及文件：`regression-evidence/2026-12-11-0855-four-apps.json`（新）、`regression-evidence/2026-12-11-0855-consolidated.json`（新）、`regression-evidence/2026-12-11-0855-coverage.json`（新）、`plans.md`、`changes.md`。三份证据敏感扫描无私钥/密钥赋值/邮箱/UUID/本机路径。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-regression-runner.mjs` 5 passed/0 failed；`node scripts/validate-regression-coverage.mjs` 14/14 passed。`node scripts/run-regression.mjs --apps house-hunting,weekly-finance,health-dashboard,workout-log --out regression-evidence/2026-12-11-0855-four-apps.json --timeout 30000 --allow-failures` 于 HEAD `29301b1d8a83cad5fdee033cde11281ae5104596`（dirtyFiles=0）实跑 120 个验证器：94 pass / 26 environment-blocked / 0 fail / 0 timeout（看房 7+2、财务 17+12、健康 42+6、训练 28+6，仓库通过+环境受限）。合并后 120/120 均有对应环境通过证据（仓库 94＋artifact 26）。`node scripts/audit-regression-coverage.mjs --evidence regression-evidence/2026-12-11-0855-consolidated.json --out regression-evidence/2026-12-11-0855-coverage.json --run-label "2026-12-11 08:55 PST (America/Los_Angeles)"` 退出码 0、failures=[]：120 个当前验证器＝120 条证据，证据基线后及工作树均无 app 文件变化；59/59 生产 action（看房 5、财务 14、健康 25、训练 15）均有身份验证器外的直接具名 handler 调用，跟进清单为空；4/4 身份验证器与 7/7 关键公式族有通过证据。提交身份经 git config 核对为 Xiangyu Sun <derekdomo@outlook.com>。
+- 局限：120/120 是跨轮次、跨环境记录证据合并，不是同一时点重跑全部验证器；合成验证器、真实函数抽取与源码断言不是 PM 验收、不是 owner 运行证据。仓库独有两份旧迁移副本（0011_add_readiness_tip_cache / 0012_plan_versioning，均不在 journal）仍在覆盖门外，移除或归档按红线未删除、需用户确认。`AUDIT-12` 实现方证据尾巴已收口但保持 [ ]。仅实现方交付，非 PM 验收。
+- 顺延：两份仓库旧迁移处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。
+- 回滚：删除本轮三份证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
