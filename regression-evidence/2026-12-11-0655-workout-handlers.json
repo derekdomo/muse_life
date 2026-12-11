@@ -1,0 +1,87 @@
+{
+  "baseHead": "55e8e4e8865f49ecf47647864e769b8caf03d6fc",
+  "batch": {
+    "actions": [
+      "updateSet",
+      "addSet",
+      "updateScheduleMode",
+      "completeRotationStep",
+      "saveBodyMeasurement"
+    ],
+    "app": "workout-log",
+    "artifact": "space-6",
+    "artifactRepositoryByteIdentical": true,
+    "directNamedHandlerCallsOutsideIdentityValidator": 5,
+    "followUpAfter": 28,
+    "followUpAfterByApp": {
+      "health-dashboard": 18,
+      "weekly-finance": 10
+    },
+    "followUpBefore": 33,
+    "validator": "workout-log/validate-audit12-workout-handlers.mjs",
+    "validatorSha256": "8debe31336c443bfd6fe77718bd59f7b184ada4a79a27e6c1ef4cdf9462acb45"
+  },
+  "coverage": {
+    "addSet": "RETURNING mapping (0 to false, 1 to true), exercise sets read ordered before writing, insert params carried from the previous set with set_number + 1 and rest snapshot, INSERT..SELECT active guard text, no previous exercise fixed error with zero writes, conditional-insert zero rows, null weight/rest carry.",
+    "completeRotationStep": "Week-mode and workout-head refusals with zero writes, rest then swim completions with cycle rollover (cycle + 1, startsOn day after closing, progress cleared), new-cycle workout head refused again, all-steps-complete, startsOn-in-future recorder-null path.",
+    "saveBodyMeasurement": "New-date insert with omitted circumferences null and exact echo, same-date upsert via update of the existing row id only with other dates untouched, future date refused before any DB access, omitted date is America/Los_Angeles today, kg and explicit nulls, explicit today allowed.",
+    "updateScheduleMode": "First rotation activation (cycle 1 from today, mode+state batch, no sequence write), back to week preserving sequence string and progress, sequence replacement in one three-write batch keeping cycle/startsOn and only index+code matches, five invalid sequences refused before any DB access, 1-step and 10-step boundaries, malformed stored sequence/state fallback.",
+    "updateSet": "Success verdict and single invalidation, bound params in order, active-workout guard text, omitted rir keeps column, rir null explicit clear, boundaries 0 and 5, invalid 6/-1/2.5/NaN refused before any DB access, conditional-write zero rows, null weight/reps and completed=false binds 0."
+  },
+  "generatedForRun": "2026-12-11 06:55 PST (America/Los_Angeles)",
+  "limitations": [
+    "Synthetic recording doubles are not SQLite: no claim on real SQLite WHERE/EXISTS/INSERT-SELECT matching, CAS/concurrency, batch/transaction atomicity, row ordering, or constraint enforcement; guard-text checks prove only the statement and params the handler built, and zero-row/one-row verdicts are fixture-supplied.",
+    "zod transport validation is out of scope for direct handler calls (for example body_weight > 0, weight <= 5000, date pattern, mode enum).",
+    "Synthetic validator evidence is not PM acceptance and not owner runtime evidence.",
+    "The two repository-only old migration copies (0011_add_readiness_tip_cache / 0012_plan_versioning, neither in the journal) remain undeleted pending user confirmation."
+  ],
+  "mutantControls": [
+    "Dropping the updateSet zero-row verdict flipped 1 check red.",
+    "Widening the RIR bound from 5 to 6 flipped 1 check red.",
+    "Advancing addSet set_number by 2 flipped 1 check red.",
+    "Dropping the completeRotationStep workout-head refusal flipped 2 checks red.",
+    "Dropping the saveBodyMeasurement future-date rejection flipped 1 check red."
+  ],
+  "requirement": "AUDIT-12",
+  "runs": [
+    {
+      "command": "bun validate-audit12-workout-handlers.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "mutantsFlipped": 5,
+      "mutantsTotal": 5,
+      "passed": 53
+    },
+    {
+      "command": "bun validate-l0-privacy.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 112
+    },
+    {
+      "command": "node validate-rotation.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "note": "bun is runtime-incompatible for this validator (no node:module stripTypeScriptTypes); run under its intended Node runtime.",
+      "passed": 54
+    },
+    {
+      "command": "bun workout-log/validate-audit12-workout-handlers.mjs",
+      "environment": "repository",
+      "exitCode": 1,
+      "reason": "missing-package:@hatch/space-sdk",
+      "status": "environment-blocked"
+    },
+    {
+      "command": "node workout-log/validate-rotation.mjs",
+      "environment": "repository",
+      "exitCode": 1,
+      "reason": "missing-package:@libsql/client",
+      "status": "environment-blocked"
+    }
+  ],
+  "safety": "Validator and evidence only; builder sha256 baseline of 85 production files (server/, client/src/, drizzle/, space.json, package.json) re-verified unchanged; no production code, UI, formula, permission, schema, migration, sync chain, timer, or stored data changed; no real sync, refresh, or mutation; no app.db content, secret, or real personal/training data read or committed; sensitive-pattern scan of the new validator zero hits."
+}
