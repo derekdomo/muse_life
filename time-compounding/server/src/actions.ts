@@ -454,6 +454,7 @@ function emptyDashboard(error: "forbidden" | "unavailable") {
     nowMs: 0,
     currentWeekStartMs: 0,
     priorities: [] as string[],
+    prioritiesUnreadable: false,
     detail: null,
     weeks: [] as WeekSummary[],
     cumulativeCoverageMinutes: 0,
@@ -480,6 +481,11 @@ export const Actions = {
       nowMs: z.number(),
       currentWeekStartMs: z.number(),
       priorities: z.array(z.string()),
+      // L2.4 additive: true when a priorities settings row exists but is not
+      // fully readable (unparseable JSON, not an array, or entries outside
+      // the fixed categories). Lets the page tell damaged settings apart
+      // from "no priorities chosen yet"; older clients ignore it.
+      prioritiesUnreadable: z.boolean(),
       detail: z
         .object({
           summary: weekSummary,
@@ -519,6 +525,10 @@ export const Actions = {
           .where(eq(schema.settings.key, "priorities"))
           .limit(1);
         let priorities: string[] = [];
+        // L2.4: a settings row that exists but cannot be read whole is
+        // damaged data, never "no priorities chosen yet" — flag it so the
+        // page can say so instead of showing the empty state.
+        let prioritiesUnreadable = false;
         if (prefRow[0]) {
           try {
             const parsed: unknown = JSON.parse(prefRow[0].value);
@@ -528,9 +538,13 @@ export const Actions = {
                   typeof v === "string" &&
                   (CATEGORIES as readonly string[]).includes(v),
               );
+              prioritiesUnreadable = priorities.length !== parsed.length;
+            } else {
+              prioritiesUnreadable = true;
             }
           } catch {
             priorities = [];
+            prioritiesUnreadable = true;
           }
         }
 
@@ -595,6 +609,7 @@ export const Actions = {
           nowMs,
           currentWeekStartMs: currentWin.startMs,
           priorities,
+          prioritiesUnreadable,
           detail: {
             summary,
             uncoveredElapsedMinutes,

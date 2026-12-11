@@ -90,3 +90,13 @@ textarea:disabled {
   font-family: "Songti SC", "Noto Serif CJK SC", "STSong", "SimSun", Georgia,
     "Times New Roman", serif;
 }
+
+/* L2.4 hard constraint: every tappable control is at least 44px
+   tall (hidden file inputs stay display:none and are not tab
+   stops). Widths and wrapping are unchanged. */
+button,
+input,
+select,
+summary {
+  min-height: 44px;
+}

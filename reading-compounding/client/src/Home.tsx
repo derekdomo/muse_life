@@ -12,6 +12,7 @@ YAxis,
 import { api, type ApiRequest } from "./api";
 import { MutationStatus, rejectionText, retryHandler, useOpNotice } from "./MutationStatus";
 import { Provenance } from "./Provenance";
+import { ReadState } from "./ReadStates";
 import {
 FIELDS,
 fmtMinutes,
@@ -31,7 +32,9 @@ export function Home({
   onGoCards,
 }: {
   dashboard: Dashboard;
-  library: Library;
+  // L2.4: null when the library read is missing — the dashboard
+  // still renders, only the book linkage is unjudgeable.
+  library: Library | null;
   onOpenReader: (book: Book, chapter?: number, offset?: number) => void;
   onGoSnippets: () => void;
   onGoBooks: () => void;
@@ -81,9 +84,12 @@ export function Home({
   });
 
   const savorBook =
-    savor?.bookId != null
+    savor?.bookId != null && library
       ? (library.books.find((b) => b.id === savor.bookId) ?? null)
       : null;
+  const draftCount = library
+    ? library.snippets.filter((x) => x.status === "draft").length
+    : null;
 
   const series = dashboard.series;
   const lastPoint = series[series.length - 1];
@@ -234,6 +240,13 @@ export function Home({
                 查看全部片段
               </button>
             </div>
+            {library == null ? (
+              <ReadState kind="partial" compact title="书房不在手上" detail="这条片段关联到哪本书、有无已保存正文、能否回到原文都无法判断；原文与出处快照照常显示。" />
+            ) : savorBook == null ? (
+              <ReadState kind="partial" compact title="未关联到书单中的书" detail="没有回原文入口；原文与出处快照照常显示，不猜它出自书单里哪本。" />
+            ) : savorBook.chapterCount === 0 ? (
+              <ReadState kind="partial" compact title="关联的书无已保存正文" detail="书目在、正文缺，所以无法回到原文定位；这不是片段不存在。" />
+            ) : null}
             <MutationStatus
               notice={reflectionOp.notice}
               pending={saveReflection.isPending}
@@ -248,18 +261,17 @@ export function Home({
             />
           </article>
         ) : (
-          <div className="mt-3 border-y-2 border-[var(--text)] py-6 text-center">
-            <p className="font-serif-book text-lg">还没有存下任何片段。</p>
-            <p className="mt-2 text-sm text-[var(--dim)]">
-              读到有感觉的句子，在阅读器里选中就能存成片段；也可以粘贴微信读书的片段进来。
-            </p>
-            <button
-              type="button"
-              onClick={onGoBooks}
-              className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)]"
-            >
-              去书单导入一本书
-            </button>
+          <div className="mt-3 border-y-2 border-[var(--text)] py-4">
+            <ReadState
+              kind="empty"
+              title="读取成功，确实没有已保存片段"
+              detail={
+                draftCount != null && draftCount > 0
+                  ? `另有 ${draftCount} 条待确认草稿不在回味范围里——去片段页确认后才会入选。读到有感觉的句子，在阅读器里选中也能存成片段。`
+                  : "读到有感觉的句子，在阅读器里选中就能存成片段；也可以粘贴微信读书的片段进来。"
+              }
+              actions={[{ label: "去书单导入一本书", onClick: onGoBooks }]}
+            />
           </div>
         )}
         <Provenance
@@ -278,7 +290,7 @@ export function Home({
                   ...(savor.liveGen == null ? ["本条 live 版本标记未记录"] : []),
                   ...(savor.thinkPrompt == null ? ["本条无思考提示"] : []),
                   ...(savor.reflection == null ? ["本条无感悟"] : []),
-                  ...(savorBook == null ? ["本条未关联到书单中的书"] : savorBook.chapterCount === 0 ? ["关联的书无已保存正文"] : []),
+                  ...(library == null ? ["书房缺失，关联无法判断"] : savorBook == null ? ["本条未关联到书单中的书"] : savorBook.chapterCount === 0 ? ["关联的书无已保存正文"] : []),
                 ]
               : ["暂无已保存片段，今日无回味可选"]
           }
@@ -317,6 +329,12 @@ export function Home({
             : ""}
         </p>
 
+        {totals.unknownMinutesCount > 0 && (
+          <ReadState kind="partial" compact title={`${totals.unknownMinutesCount} 次阅读时长未记`} detail="上方只是已知时长之和；真实总时长无法判断，未记不按 0 分钟折算。" />
+        )}
+        {totals.readingDays === 0 && (
+          <ReadState kind="empty" compact title="读取成功，确实没有阅读记录" detail="连续天数与时长的 0 是账内无记录的真实计数；账外读过什么无法判断。去书单页记一次阅读后这里才有数字。" />
+        )}
         <Provenance
           title="复利总览数字"
           lines={[
@@ -327,7 +345,7 @@ export function Home({
           ]}
           missing={[
             ...(totals.cardTotal === 0 ? ["暂无知识卡"] : []),
-            ...(totals.reuseTotal === 0 ? ["暂无复用记录（下方「最近复用」因此不出现）"] : []),
+            ...(totals.reuseTotal === 0 ? ["暂无复用记录（下方「最近复用」显示真空态）"] : []),
             ...(totals.readingDays === 0 ? ["暂无阅读记录"] : []),
             ...(totals.unknownMinutesCount > 0 ? [`${totals.unknownMinutesCount} 次阅读时长未记`] : []),
           ]}
@@ -372,10 +390,21 @@ export function Home({
               </ResponsiveContainer>
             </div>
           </figure>
+        ) : totals.cardTotal > 0 ? (
+          <ReadState
+            kind="partial"
+            title={`有 ${totals.cardTotal} 张知识卡，但画不出曲线`}
+            detail="卡的保存日不在可画范围里（例如最早保存日在今日之后），所以没有曲线点——这不是还没有知识卡，上方计数照常有效，逐日累计无法判断。"
+          />
         ) : (
-          <p className="mt-4 rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
-            还没有知识卡，曲线会在第一张卡保存后出现——只按真实保存日累计，不补历史。
-          </p>
+          <ReadState
+            kind="empty"
+            title="读取成功，确实没有知识卡"
+            detail="曲线会在第一张卡保存后出现——只按真实保存日累计，不补历史。下一步：从一条片段写成知识卡。"
+          />
+        )}
+        {lastPoint && lastPoint.cards !== totals.cardTotal && (
+          <ReadState kind="partial" compact title={`曲线末值 ${lastPoint.cards} 与知识卡总数 ${totals.cardTotal} 不一致`} detail="保存日在今日之后或跨度超过 3700 天的卡不进曲线；总数以计数为准，曲线不代表全部卡。" />
         )}
         <Provenance
           title="累计知识卡曲线"
@@ -392,9 +421,16 @@ export function Home({
       </section>
 
       {/* 最近复用：只是预告（teaser），完整账本在知识卡页签 */}
-      {dashboard.recentReuses.length > 0 && (
+      {(
         <section aria-label="最近复用">
           <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">最近复用 ↻</h2>
+          {dashboard.recentReuses.length === 0 && (
+            <ReadState
+              kind={totals.reuseTotal > 0 ? "partial" : "empty"}
+              title={totals.reuseTotal > 0 ? `计数有 ${totals.reuseTotal} 笔复用，但最近复用清单为空` : "读取成功，确实没有复用记录"}
+              detail={totals.reuseTotal > 0 ? "两处对不上，最近几笔无法判断；不拿空清单冒充没有复用。" : "在决策、项目或讨论里真正用上一张卡后，去知识卡页登记复用，这里才有记录。"}
+            />
+          )}
           <ul className="mt-2 divide-y divide-[var(--border)]">
             {dashboard.recentReuses.map((r) => (
               <li key={r.id} className="py-2.5">

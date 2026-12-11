@@ -5,6 +5,7 @@ import { MutationStatus, rejectionText, retryHandler, useOpNotice } from "./Muta
 import { sanitizeChapterHtml } from "./epub";
 import { newRequestId, type Book } from "./lib";
 import { Provenance } from "./Provenance";
+import { ReadState } from "./ReadStates";
 import {
   focusDialogInitial,
   handleDialogKeyDown,
@@ -339,19 +340,24 @@ export function resolveVersionCheck(args: {
   awaitingNewVersion: boolean;
   liveVersion: string | null;
 }): VersionCheckOutcome {
-  if (args.forbidden || !args.found) {
-    return { kind: "unknown", message: "暂时无法确认版本，请稍后再试。" };
+  if (args.forbidden) {
+    // L2.4: no-permission is its own state, not a generic unknown
+    // (the kind stays "unknown" — never "current").
+    return { kind: "unknown", message: "⛔ 无权限：当前身份未通过所有者校验，版本信息没有返回；这不是已是最新，也不是读取失败。" };
+  }
+  if (!args.found) {
+    return { kind: "unknown", message: "◑ 部分数据：这本书的版本记录读不到（可能已被删除），暂时无法确认版本；正文快照仍是打开时的样子。" };
   }
   if (args.awaitingNewVersion) {
     return {
       kind: "switch-pending",
-      message: "新版本尚未切换完成，切换完成前显示的仍是切换前的内容。",
+      message: "◐ 加载中：新版本尚未切换完成，切换完成前显示的仍是切换前的内容。",
     };
   }
   if (args.pinned === undefined) {
     return {
       kind: "unsettled",
-      message: "当前版本尚未确定，暂时无法确认是否已是最新版本。",
+      message: "◑ 部分数据：当前版本尚未确定，暂时无法确认是否已是最新版本。",
     };
   }
   if (args.liveVersion === (args.pinned ?? null)) {
@@ -552,7 +558,7 @@ export function Reader({
         setCheckMsg(outcome.message);
       }
     },
-    onError: () => setCheckMsg("暂时无法确认版本，请稍后再试。"),
+    onError: () => setCheckMsg("⚠ 读取失败：版本信息本次没读到，正文仍是打开时的快照；再点「检查新版本」只是只读重试。"),
   });
 
   const safeHtml = useMemo(
@@ -720,6 +726,11 @@ export function Reader({
   });
 
   const toc = snapshot?.toc ?? [];
+  // L2.4: a forbidden chapter response outside a switch is its own
+  // state — body, TOC and selection bar are not rendered under it.
+  // (During a switch the existing P1 machine owns the outcome:
+  // switch-failed, display kept, plus the ⛔ note below.)
+  const chapterForbidden = chapter.data?.forbidden === true && !switching;
   // Title and chapter counter describe the DISPLAYED snapshot,
   // not the requested chapter: while a chapter request is in
   // flight the screen still shows the snapshot's chapter.
@@ -805,9 +816,14 @@ export function Reader({
             />
           </div>
         )}
-        {showToc && (
+        {showToc && !chapterForbidden && (
           <nav aria-label="章节目录" className="max-h-64 overflow-y-auto border-t border-[var(--border)]">
             <ul className="mx-auto max-w-2xl px-4 py-2">
+              {toc.length === 0 && (
+                <li>
+                  <ReadState kind={snapshot ? "partial" : "loading"} compact title={snapshot ? "目录为空：这本书没有已保存章节" : "目录随正文一起读取，尚未读到"} detail={snapshot ? "正文缺失或未导入，不是目录筛选无结果。" : undefined} />
+                </li>
+              )}
               {toc.map((t) => (
                 <li key={t.idx}>
                   <button
@@ -847,7 +863,7 @@ export function Reader({
       <main className="mx-auto max-w-2xl px-5 pb-40 pt-6">
         {versionStale && (
           <div role="alert" className="mb-4 rounded-xl border border-[var(--accent)] px-4 py-3">
-            <p className="text-sm font-medium">▲ 书籍已有新版本</p>
+            <p className="text-sm font-medium">◔ 旧数据 · ▲ 书籍已有新版本</p>
             <p className="mt-1 text-sm text-[var(--dim)]">
               你正在读的是旧版本正文；已经保存的片段和批注仍按旧版本出处保留，不会被改成新版本。
               旧版本的选文和阅读位置不会写入新版本。旧版后续章节已不可用，可保留当前选文后切换新版。
@@ -922,6 +938,9 @@ export function Reader({
               新版本第 1 章没有加载成功，上方仍是切换前显示的内容；已有的选文草稿会保留在这里，
               切换完成前仍不会保存阅读位置或片段。可以重试切换——仍从第 1 章开始，不会改动当前内容。
             </p>
+            {chapter.data?.forbidden === true && (
+              <p className="mt-1 text-sm text-[var(--dim)]">⛔ 无权限：新版本的请求未通过所有者校验，所以没有返回正文；以所有者身份打开后再重试。</p>
+            )}
             <button
               type="button"
               onClick={retrySwitch}
@@ -931,18 +950,38 @@ export function Reader({
             </button>
           </div>
         )}
-        {!switching && chapter.isError && snapshot && (
-          <p role="status" className="mt-3 text-sm text-[var(--dim)]">
-            这一章加载失败，仍显示之前的内容；可从目录重新选择章节重试。
-          </p>
+        {chapterForbidden && (
+          <ReadState
+            kind="forbidden"
+            title="当前身份无权读取这本书的正文"
+            detail="服务端没有返回正文、目录或版本——这不是空章，也不是读取失败。正文与选文栏不渲染；以所有者身份打开后再读。"
+          />
         )}
-        {chapter.isPending && !snapshot && (
-          <p className="mt-6 text-sm text-[var(--dim)]">加载章节中…</p>
+        {!switching && !chapterForbidden && chapter.isError && (
+          <ReadState
+            kind="error"
+            title={`《${book.title}》第 ${chapterIdx + 1} 章本次没有读成功`}
+            detail={snapshot ? "下方保留之前读到的内容，明示为旧快照、不是这一章的本次结果；这一章是否存在无法判断。" : "手上没有之前的正文可显示。这不是空章：不能判断这一章有没有正文。失败的具体原因未记录在本页。"}
+            actions={[{ label: chapter.isFetching ? "◐ 正在重新读取这一章…" : "↻ 只读重试：重新读取这一章", onClick: () => void queryClient.invalidateQueries({ queryKey: ["chapter", book.id, chapterIdx] }), disabled: chapter.isFetching }]}
+          />
         )}
-        {snapshot && !snapshot.found && (
-          <p className="mt-6 text-sm text-[var(--dim)]">这一章没有存入正文。</p>
+        {chapter.isPending && !snapshot && !chapterForbidden && (
+          <ReadState kind="loading" title={`正在读取《${book.title}》第 ${chapterIdx + 1} 章与目录`} detail="读到之前不显示空章，也不把章数写成 0。" />
         )}
-        {snapshot?.found && (
+        {!switching && !chapterForbidden && chapter.isFetching && snapshot && chapterIdx !== snapshot.idx && (
+          <ReadState kind="loading" compact title={`正在读取第 ${chapterIdx + 1} 章`} detail={`下方仍是第 ${snapshot.idx + 1} 章的旧快照，读完才会替换。`} />
+        )}
+        {snapshot && !snapshot.found && !chapterForbidden && (
+          <ReadState
+            kind="partial"
+            title={toc.length > 0 ? `第 ${snapshot.idx + 1} 章没有存入正文（目录共 ${toc.length} 章）` : "这本书没有已保存正文"}
+            detail={toc.length > 0 ? "目录在、这一章缺——可能是章节序号缺口或位置超出正文；可从目录选其他章，不把缺章当成整本书为空。" : "读取成功但没有章节行：可能未导入、导入未完成或失败、正文缺失，或这本书已被删除，本次响应无法区分；回书单看这本书的导入状态。"}
+          />
+        )}
+        {snapshot?.found && safeHtml.trim() === "" && !chapterForbidden && (
+          <ReadState kind="partial" title="这一章的正文是空的或净化后无可显示内容" detail="章节行在、内容缺——可能是空章或损坏数据，不冒充还没有数据；可从目录选其他章，或回书单重新导入。" />
+        )}
+        {snapshot?.found && safeHtml.trim() !== "" && !chapterForbidden && (
           <div
             ref={contentRef}
             role="document"
@@ -985,7 +1024,7 @@ export function Reader({
         </div>
       </main>
 
-      {selection && (
+      {selection && !chapterForbidden && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--border)] bg-[var(--surface)] pb-safe">
           <div className="mx-auto max-w-2xl px-4 py-3">
             <p className="font-serif-book line-clamp-2 text-sm text-[var(--dim)]">

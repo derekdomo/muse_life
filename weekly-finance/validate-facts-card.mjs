@@ -79,7 +79,7 @@ check("pill rendered via statusPillText", appSrc.includes("statusPillText(respon
 check("footer rendered via emptyFooterText", appSrc.includes("emptyFooterText(status)"));
 check("corrupt empty state offers 重新更新", appSrc.includes('"重新更新"'));
 check("first-sync empty state keeps 开始首次同步", appSrc.includes('"开始首次同步"'));
-check("corrupt empty state explains 数据暂不可用", appSrc.includes("数据暂不可用：已保存的数据当前无法读取"));
+check("corrupt state is distinct from empty (L2.4)", appSrc.includes('<DataState kind="corrupt">服务端确认已保存的财务快照损坏或不可解析；这不是还没有数据') && appSrc.includes('visibleMessage?.includes("损坏")'));
 check("no-data error branch precedes the first-sync branch", appSrc.indexOf('status === "error" ? (') > appSrc.indexOf("DashboardView data={response.data}") && appSrc.indexOf('status === "error" ? (') < appSrc.indexOf("开始首次同步"));
 check("refresh button present in all states", appSrc.includes('aria-label="立即更新财务数据"'));
 check("old unconditional 显示上次数据 pill is gone", !appSrc.includes('status === "error" ? "显示上次数据" : response?.data'));

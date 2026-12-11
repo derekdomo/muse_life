@@ -94,7 +94,8 @@ function evaluate(app, theme) {
 
   // --- interactive inventory (source sites; mapped rows repeat at runtime)
   // L2.3: +3 buttons （重试保存 / 改为新的一笔 / 重试保存重点）.
-  r["inventory: 30 <button> sites"] = count(/<button\b/g) === 30;
+  // L2.4: +2 buttons （数据不完整只读重新读取 / 保留旧数据横幅只读重新读取）.
+  r["inventory: 32 <button> sites"] = count(/<button\b/g) === 32;
   r["inventory: 4 <input> sites (2 datetime, note, checkbox)"] =
     count(/<input\b/g) === 4;
   r["inventory: 1 <select> site"] = count(/<select\b/g) === 1;
@@ -405,7 +406,7 @@ for (const m of mutants) {
 // ---------------------------------------------------------------- report
 
 console.log(
-  "inventory: 30 button sites, 4 input sites, 1 select, 0 links, " +
+  "inventory: 32 button sites, 4 input sites, 1 select, 0 links, " +
     "0 textarea, 1 summary/details site, 0 custom role controls, 0 dialogs/modals",
 );
 console.log(

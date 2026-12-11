@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type ApiRequest } from "./api";
 import { MutationStatus, rejectionText, retryHandler, useOpNotice, type MutationNotice } from "./MutationStatus";
 import { Provenance } from "./Provenance";
+import { ReadState } from "./ReadStates";
 import {
 FIELDS,
 newRequestId,
@@ -161,7 +162,7 @@ function CardItem({
       )}
       <p className="font-serif-book text-[19px] font-semibold leading-snug">{card.core}</p>
       <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--dim)]">
-        {card.sourceLabel && <span>出处：{card.sourceLabel}</span>}
+        {card.sourceLabel ? <span>出处：{card.sourceLabel}</span> : <span>出处未记录（未知，不猜）</span>}
         <span>{card.origin === "chat" ? "聊天沉淀" : "应用内创建"}</span>
         <span className={card.reuseCount > 0 ? "font-medium text-[var(--accent2)]" : ""}>
           ↻ 已复用 {card.reuseCount} 次
@@ -195,10 +196,17 @@ function CardItem({
       </button>
       {expanded && (
         <>
-      {snippet && (
+      {snippet ? (
         <blockquote className="font-serif-book mt-3 border-l-2 border-[var(--border)] pl-3 text-[15px] leading-relaxed text-[var(--dim)]">
           「{snippet.text}」
         </blockquote>
+      ) : card.snippetId != null ? (
+        <ReadState kind="partial" compact title="关联片段已不存在" detail="卡与出处快照保留，片段引文无法显示；不从卡面文字重建原文。" />
+      ) : (
+        <ReadState kind="partial" compact title="未关联片段" detail="这张卡没有对应原文片段，出处只能看卡上记录。" />
+      )}
+      {reuses.length === 0 && (
+        <ReadState kind="empty" compact title="这张卡确实还没有复用记录" detail="真正用上后用「登记复用」记一笔；未登记的调用无法判断。" />
       )}
       {card.qaSourceText != null && (
         <div className="mt-3">
@@ -569,14 +577,10 @@ export function Cards({
           ]}
         />
         {focusMissing && (
-          <p role="status" className="rounded-xl border border-[var(--accent2)] p-4 text-sm text-[var(--accent2)]">
-            ▲ 要定位的那张卡已不存在（可能已被删除），出处不可用。下面是现有的全部知识卡。
-          </p>
+          <ReadState kind="partial" title="▲ 要定位的那张卡已不存在（可能已被删除），出处不可用" detail="下面是现有的全部知识卡，不拿别的卡代替；它曾被删除还是编号有误，本页无法确认。" />
         )}
         {cards.length === 0 && (
-          <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
-            还没有知识卡。从一条片段「写成知识卡」，或在和 Muse 聊书时让它把讨论沉淀成卡。
-          </p>
+          <ReadState kind="empty" title="读取成功，确实没有知识卡" detail="下一步：从一条片段「写成知识卡」，用上方表单新建，或在和 Muse 聊书时让它把讨论沉淀成卡。" />
         )}
         <MutationStatus notice={listNotice} />
         {cards.map((c) => (
@@ -590,15 +594,18 @@ export function Cards({
         ))}
       </section>
 
-      {allReuses.length > 0 && (
+      {(
         <section aria-label="复用账本">
           <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
             复用账本 ↻（共 {allReuses.length} 笔）
           </h2>
+          {allReuses.length === 0 && (
+            <ReadState kind="empty" title="读取成功，复用账本确实是空的" detail="有卡不等于用过——在决策、项目或讨论里真正用上一张卡后登记复用，这里才有账。" />
+          )}
           <Provenance
             title="复用账本"
             lines={[
-              "【派生值】共 N 笔 = 卡仍未删除的全部复用记录行数，按编号倒序整表列出（登记顺序，不是日期顺序）；卡被删除后它的复用退出账本。账本为空时整节不出现。",
+              "【派生值】共 N 笔 = 卡仍未删除的全部复用记录行数，按编号倒序整表列出（登记顺序，不是日期顺序）；卡被删除后它的复用退出账本。账本为空时显示真空态。",
               "【原始记录】日期按存下的 YYYY-MM-DD 原样显示（登记表单初值是服务端 America/Los_Angeles 今日、可改），场景与结果是登记时写下的文字；卡核心取当前核心、不是复用当时快照。未登记的调用未记录/无法确认，无复用率或分数。",
             ]}
             missing={[]}

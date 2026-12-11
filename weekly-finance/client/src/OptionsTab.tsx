@@ -11,6 +11,7 @@
 import type { ReactNode } from "react";
 import { api, type ApiResponse } from "./api";
 import { Provenance } from "./Provenance";
+import { DataState } from "./DataState";
 
 export type OptionsTabData = NonNullable<
   ApiResponse<typeof api, "getDashboard">["optionsTab"]
@@ -139,7 +140,7 @@ function MetricCell({ label, children }: { label: string; children: ReactNode })
 // overview bar's caliber: facts with dates and counts only.
 // An empty list hides the whole block.
 function OptionsActionBar({ view }: { view: OptionsTabData }) {
-  if (view.actions.length === 0) return null;
+  if (view.actions.length === 0) return <Section title="接下来怎么做"><DataState kind="empty">期权行动条读取成功，但当前确实没有符合既有事实条件的事项；这不证明现价、IV 或财报日齐备。</DataState></Section>;
   return (
     <Section
       title="接下来怎么做"
@@ -172,7 +173,7 @@ function OpenPositions({ view }: { view: OptionsTabData }) {
       right={<span className="text-xs text-[var(--dim)]">共 {rows.length} 个合约</span>}
     >
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">当前无未平仓期权合约。</p>
+        <DataState kind="empty">未平仓期权读取成功，但确实没有合约行。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {rows.map((row: OpenRow) => (
@@ -247,9 +248,7 @@ function OpenPositions({ view }: { view: OptionsTabData }) {
             </p>
           </div>
         ) : (
-          <p className="mt-3 text-[11px] leading-relaxed text-[var(--dim)]">
-            组合 Greeks 合计：现价 / IV 未收录，暂不可得。
-          </p>
+          <DataState kind="partial">未平仓合约照常显示；现价或 IV 未收录，组合 Greeks 合计无法判断，不按 0。</DataState>
         )
       ) : null}
     </Section>
@@ -266,7 +265,7 @@ function Campaigns({ view }: { view: OptionsTabData }) {
       right={<span className="text-xs text-[var(--dim)]">共 {campaigns.length} 条链</span>}
     >
       {campaigns.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">暂无可成链的合约记录。</p>
+        view.structuredLegs ? <DataState kind="empty">Campaign 读取成功，但确实没有可成链的合约记录。</DataState> : <DataState kind="partial">结构化逐腿历史未同步，Campaign 只能由未平仓批次推导；当前没有链不能证明历史上没有策略链。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {campaigns.map((c: Campaign) => (
@@ -322,11 +321,7 @@ function AcbLots({ view }: { view: OptionsTabData }) {
         {view.acbDisclaimer}
       </p>
       {lots.length === 0 ? (
-        <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
-          {view.structuredLegs
-            ? "暂无指派接货批记录。"
-            : "逐腿历史（买回 / 指派）需由交易同步提供结构化腿数据；当前同步仅含未平仓合约，接货批暂未收录。历史平仓记录见「交易」页签。"}
-        </p>
+        view.structuredLegs ? <DataState kind="empty">接货批读取成功，但确实没有指派接货批记录。</DataState> : <DataState kind="partial">逐腿历史（买回 / 指派）未同步；当前只有未平仓合约，接货批与有效成本无法判断，不冒充没有接货。历史平仓见「交易」页签。</DataState>
       ) : (
         <ul className="mt-2 divide-y divide-[var(--border)]">
           {lots.map((lot: Lot) => (
@@ -381,7 +376,7 @@ function Timeline({ view }: { view: OptionsTabData }) {
   return (
     <Section title="到期与财报时间线（未来 90 天）" provenanceMissing={[items.length===0?"90 天内无到期/财报项":""]}>
       {items.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">未来 90 天内暂无到期合约，相关标的财报日未收录。</p>
+        <DataState kind="partial">未来 90 天没有已收录的到期或财报行，但相关标的财报日可能未收录；不能据此判断期间一定没有财报。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {items.map((item, i) => (
@@ -411,7 +406,7 @@ function Gates({ view }: { view: OptionsTabData }) {
   return (
     <Section title="IV − RV 门槛" provenanceMissing={[gates.length===0?"暂无相关标的":"", gates.some(g=>g.iv==null||g.rv==null)?"有标的 IV/RV 未收录":""]}>
       {gates.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">暂无相关标的。</p>
+        <DataState kind="empty">本表面读取成功，但确实没有相关标的行；不编造 IV、RV 或门槛结论。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {gates.map((gate: Gate) => (
@@ -488,9 +483,7 @@ function GexPanel({ view }: { view: OptionsTabData }) {
   const symbol = gex.state === "fresh" ? "●" : gex.state === "stale" ? "▲" : gex.state === "unverified" ? "◐" : "○";
   return (
     <Section title="GEX 面板" provenanceMissing={[gex.rows.length===0?"GEX 未收录":""]}>
-      <p className="rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-xs leading-relaxed text-[var(--text)]">
-        {symbol} {gex.bannerText}
-      </p>
+      {gex.state === "stale" ? <DataState kind="stale">{gex.bannerText}；判定沿用服务端既有 GEX stale 标记，旧行仅供参考。{gex.sourceDate ? `数据日期 ${gex.sourceDate}。` : "来源日期未提供。"}</DataState> : gex.state === "unavailable" || gex.state === "unverified" ? <DataState kind="partial">{symbol} {gex.bannerText}；{gex.state === "unavailable" ? "GEX 行未取得，净 GEX、flip 与墙位无法判断，不按 0。" : "新鲜度证据不足，不新发明过期结论。"} {gex.sourceDate ? `来源日期 ${gex.sourceDate}。` : "来源日期未提供。"}</DataState> : <p className="rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2 text-xs leading-relaxed text-[var(--text)]">{symbol} {gex.bannerText}</p>}
       {gex.state !== "unavailable" && gex.rows.length > 0 ? (
         <ul className="mt-2 divide-y divide-[var(--border)]">
           {gex.rows.map((row: GexRow) => (
@@ -504,7 +497,7 @@ function GexPanel({ view }: { view: OptionsTabData }) {
                 ) : null}
                 {row.stale ? (
                   <span className="shrink-0 rounded bg-[var(--surface-alt)] px-1.5 py-0.5 text-[11px] text-[var(--text)]">
-                    该标的已过期
+                    ▲ 数据过期：该标的
                   </span>
                 ) : null}
                 <span className="min-w-0 flex-1" />
@@ -547,7 +540,7 @@ function VolPanel({ view }: { view: OptionsTabData }) {
   return (
     <Section title="波动率与 Edge（IV30 / RV30）" provenanceMissing={[rows.length===0?"暂无相关标的":"", rows.some(r=>r.iv30==null||r.rv30==null)?"有标的 IV30/RV30 未收录":""]}>
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">暂无相关标的。</p>
+        <DataState kind="empty">波动率表面读取成功，但确实没有相关标的行；Edge 无法形成结论。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {rows.map((row: VolRow) => (
@@ -648,11 +641,7 @@ function Concentration({ view }: { view: OptionsTabData }) {
           </p>
         </>
       ) : (
-        <p className="mt-2 text-[11px] leading-relaxed text-[var(--dim)]">
-          {c.portfolioTotal == null
-            ? "组合总值未收录，占比与上限余量无法计算，不编造分母。"
-            : "总敞口暂不可得，占比与上限余量无法计算。"}
-        </p>
+        <DataState kind="partial">已有敞口成分照常显示；{c.portfolioTotal == null ? "组合总值未收录" : "总敞口未取得"}，占比与上限余量无法判断，不编造分母、不按 0%。</DataState>
       )}
     </Section>
   );
@@ -693,7 +682,7 @@ function DualLedger({ view }: { view: OptionsTabData }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-xs text-[var(--dim)]">暂无已平仓期权记录。</p>
+            <DataState kind="empty">双口径记账读取成功，但口径 A 确实没有已平仓期权行。</DataState>
           )}
           {a.basisLines.length > 0 ? (
             <ul className="mt-2 space-y-1.5 border-t border-[var(--border)] pt-2">
@@ -771,7 +760,7 @@ function Management({ view }: { view: OptionsTabData }) {
     <Section title="管理节点与财报窗口" provenanceMissing={[rows.length===0?"暂无管理行":"", earningsWindow.some(r=>!r.date)?"有标的财报日未收录":""]}>
       <h3 className="text-sm font-semibold text-[var(--text)]">未平仓仓位 · 管理节点</h3>
       {rows.length === 0 ? (
-        <p className="mt-1 text-sm text-[var(--dim)]">当前无未平仓空头仓位。</p>
+        <DataState kind="empty">管理节点读取成功，但确实没有未平仓空头仓位行。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {rows.map((row: MgmtRow) => (
@@ -803,7 +792,7 @@ function Management({ view }: { view: OptionsTabData }) {
       )}
       <h3 className="mt-5 text-sm font-semibold text-[var(--text)]">财报窗口 · 14 天内不开新仓</h3>
       {earningsWindow.length === 0 ? (
-        <p className="mt-1 text-sm text-[var(--dim)]">暂无相关标的。</p>
+        <DataState kind="empty">财报窗口读取成功，但确实没有相关标的行；不编造财报日。</DataState>
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {earningsWindow.map((row: EarnWindowRow) => (
@@ -834,10 +823,8 @@ export function OptionsTab({ view }: { view: OptionsTabData | null }) {
   if (!view) {
     return (
       <div className="py-16 text-center"><Provenance id="optionsEmpty" currentMissing={["optionsTab 整体缺失"]} />
-        <p className="text-lg font-semibold text-[var(--text)]">等待交易数据首次同步</p>
-        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
-          期权视图随交易数据一并同步；同步完成后，这里会显示未平仓期权、Campaign 策略链、接货批有效成本、到期与财报时间线、IV − RV 门槛与 GEX 面板。
-        </p>
+        <p className="text-lg font-semibold text-[var(--text)]">期权视图未取得</p>
+        <div className="mx-auto mt-2 max-w-sm"><DataState kind="partial">财务快照照常可用；期权视图为 null，响应未记录是交易集尚未写入、已存文档损坏或不可解析、还是旧数据层不可用，因此不冒充真空态。未平仓、Campaign、接货批、时间线、门槛与 GEX 均无法判断；请看「交易」页签推送诊断。</DataState></div>
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { api, type ApiResponse } from "./api";
@@ -69,6 +69,150 @@ const inputCls =
 const sectionCls =
   "rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5";
 
+
+/* ---------------- L2.4 data states ---------------- */
+
+// Six distinct read states, never one generic notice: ◐ 加载中 /
+// ○ 空态（读取成功）/ ◌ 当前选择无符合项 / ⊘ 无权限 / ◑ 部分数据 /
+// ⚠ 读取失败 (✕ 数据损坏/不可解析) / ◷ 数据时间. The only read path
+// is getDashboard; there is no freshness threshold anywhere in this
+// app, so the time line shows the real last-successful-read timestamp
+// and invents no stale/expired verdict. Presentation only: nothing
+// here fetches a new source or writes.
+function DataStateNote({
+  symbol,
+  label,
+  children,
+  alert = false,
+}: {
+  symbol: string;
+  label: string;
+  children: ReactNode;
+  alert?: boolean;
+}) {
+  return (
+    <div
+      role={alert ? "alert" : "status"}
+      className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-sm leading-6 text-[var(--dim)]"
+    >
+      <span className="font-bold text-[var(--text)]">
+        {symbol} {label}：
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function formatReadTime(at: number): string {
+  if (!Number.isFinite(at) || at <= 0) return "时间未记录";
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(at));
+}
+
+function isRealDateKey(key: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const [y = 0, m = 0, d = 0] = key.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+const isCount = (v: number) => Number.isInteger(v) && v >= 0;
+
+// Corrupt / unparseable is its own state, never "还没有数据": only
+// structural impossibilities count (unparseable dates, negative or
+// non-integer counts, totals that contradict the series/list they
+// were computed from). Legitimate absence — null minutes, null
+// source, future rows, an emptied type list — is partial data below,
+// not corruption. Reasons name fields only, never record content.
+function dashboardCorruption(data: Dashboard): string[] {
+  const reasons: string[] = [];
+  if (!isRealDateKey(data.today) || data.thisMonth !== data.today.slice(0, 7)) {
+    reasons.push("今天/本月日期不可解析");
+  }
+  if (
+    !isCount(data.totalCount) ||
+    !isCount(data.totalKnownMinutes) ||
+    !isCount(data.unknownMinutesCount) ||
+    !isCount(data.thisMonthCount) ||
+    !isCount(data.futureRecordCount)
+  ) {
+    reasons.push("汇总计数不是非负整数");
+  }
+  if (data.unknownMinutesCount > data.totalCount || data.thisMonthCount > data.totalCount) {
+    reasons.push("分项计数大于累计次数");
+  }
+  if ((data.totalCount === 0) !== (data.series.length === 0)) {
+    reasons.push("累计次数与每周序列互相矛盾");
+  }
+  if ((data.totalCount === 0) !== (data.lastActivityDate === null)) {
+    reasons.push("累计次数与最近一次日期互相矛盾");
+  }
+  if (data.lastActivityDate !== null && !isRealDateKey(data.lastActivityDate)) {
+    reasons.push("最近一次日期不可解析");
+  }
+  if (data.totalCount + data.futureRecordCount > 0 && data.recentActivities.length === 0) {
+    reasons.push("有已存记录但最近记录列表为空");
+  }
+  if (
+    data.series.some(
+      (w) => !isRealDateKey(w.weekStart) || !isCount(w.newCount) || !isCount(w.cumulative),
+    )
+  ) {
+    reasons.push("每周序列有不可解析的周或计数");
+  }
+  if (
+    data.calendar.some(
+      (m) =>
+        !/^\d{4}-\d{2}$/.test(m.month) ||
+        m.days.some((d) => !isRealDateKey(d.date) || !isCount(d.count) || d.count === 0),
+    )
+  ) {
+    reasons.push("月历有不可解析的月份、日期或计数");
+  }
+  if (
+    data.recentActivities.some(
+      (r) => !isRealDateKey(r.date) || (r.minutes !== null && !isCount(r.minutes)),
+    )
+  ) {
+    reasons.push("最近记录有不可解析的日期或时长");
+  }
+  return reasons;
+}
+
+// What is missing from the overview's conclusions, item by item.
+// Missing is never zero and never a zero percent: unknown minutes stay unknown, so
+// the all-activity duration simply cannot be judged.
+function OverviewPartialNote({ data }: { data: Dashboard }) {
+  const items: string[] = [];
+  if (data.unknownMinutesCount > 0) {
+    items.push(
+      `${data.unknownMinutesCount} 条已计入记录时长未知——累计已知时长只是已知部分之和，全部活动的总时长无法判断，未知不按 0 分钟算`,
+    );
+  }
+  if (data.futureRecordCount > 0) {
+    items.push(
+      `${data.futureRecordCount} 条未来日期记录未计入累计、曲线和月历（仍在最近记录里），到日期前不能当已完成结论`,
+    );
+  }
+  if (data.types.length === 0 && data.totalCount + data.futureRecordCount > 0) {
+    items.push("类型列表已删空——已存活动保留保存时的类型名快照，新记录需先填类型名");
+  }
+  if (items.length === 0) return null;
+  return (
+    <DataStateNote symbol="◑" label="部分数据">
+      已有部分照常显示；缺失的是：{items.join("；")}。
+    </DataStateNote>
+  );
+}
+
 /* ---------------- L2.1 provenance disclosure ---------------- */
 
 // Presentation-only explanation attached to each conclusion/status
@@ -124,7 +268,7 @@ function AccessProvenance({ state }: { state: "loading" | "error" | "forbidden" 
       ) : state === "error" ? (
         <p>
           <strong className="text-[var(--text)]">来源与判定：</strong>
-          查询本身失败，或服务端返回固定类别 failure = internal 时，显示读取失败。服务端会整段丢弃异常细节，
+          查询本身失败，或服务端返回固定类别 failure = internal 时，显示读取失败；返回内容结构不一致（日期不可解析、计数矛盾）时另显数据损坏/不可解析，不当空账本。服务端会整段丢弃异常细节，
           所以具体原因未记录/无法确认；本次没有展示任何账本行或汇总数字。
         </p>
       ) : (
@@ -172,7 +316,7 @@ function OverviewProvenance({ data }: { data: Dashboard }) {
       </p>
       <p>
         <strong className="text-[var(--text)]">状态句阈值：</strong>
-        累计为 0 时显示空账本；累计大于 0 且本月为 0 时显示本月尚无新记录；本月大于 0
+        累计为 0 且没有未来日期记录时显示空账本，累计为 0 但有未来日期记录时显示部分数据；累计大于 0 且本月为 0 时显示本月无符合项；本月大于 0
         时显示保持着记下来的节奏。最后一句只由「本月至少 1 条」触发，不判断频率、时长、质量或连续性；本区没有比率或分数。
       </p>
       <p>
@@ -340,7 +484,8 @@ function TypeProvenance({ data }: { data: Dashboard }) {
 
 /* ---------------- accumulation chart ---------------- */
 
-function AccumulationChart({ series }: { series: WeekPoint[] }) {
+function AccumulationChart({ data }: { data: Dashboard }) {
+  const series: WeekPoint[] = data.series;
   const W = 660;
   const H = 230;
   const padL = 36;
@@ -348,10 +493,17 @@ function AccumulationChart({ series }: { series: WeekPoint[] }) {
   const padT = 16;
   const padB = 24;
   if (series.length === 0) {
-    return (
-      <p className="py-8 text-center text-sm text-[var(--dim)]">
-        还没有记录。记下第一条家庭活动，积累曲线从这里开始。
-      </p>
+    return data.futureRecordCount > 0 ? (
+      <DataStateNote symbol="◑" label="部分数据">
+        读取成功，但已计入记录为 0 条：只有 {data.futureRecordCount}{" "}
+        条未来日期记录被排除在曲线外，所以每周积累还无法判断——这不是空账本，也不是 0
+        周积累的结论。日期到达后会自动计入，或先记一条今天及以前的活动。
+      </DataStateNote>
+    ) : (
+      <DataStateNote symbol="○" label="空态（读取成功）">
+        确实还没有任何已存记录，所以没有曲线。下一步：点上面的「＋记一条」，或在聊天里告诉
+        Muse 代记，积累曲线从第一条开始。
+      </DataStateNote>
     );
   }
   // One fact line: cumulative activity count per week. Meaning rides on
@@ -509,6 +661,21 @@ function MonthCalendar({
       <p className="mt-1 text-sm text-[var(--dim)]">
         日历上留空的日期只是没有记录，不等于没有陪伴——这本账只记你记下的部分。
       </p>
+      {monthTotal === 0 && data.totalCount > 0 ? (
+        <DataStateNote symbol="◌" label="当前选择无符合项">
+          你正在查看的{monthLabel(month)}没有已计入记录；这是当前月份选择的结果，账本本身不空（累计{" "}
+          {data.totalCount} 次）。翻到其它月份，或补记这个月的活动。
+        </DataStateNote>
+      ) : monthTotal === 0 && data.futureRecordCount > 0 ? (
+        <DataStateNote symbol="◑" label="部分数据">
+          已计入记录为 0 条，{data.futureRecordCount}{" "}
+          条未来日期记录不进月历；月历留空不等于账本为空。
+        </DataStateNote>
+      ) : monthTotal === 0 ? (
+        <DataStateNote symbol="○" label="空态（读取成功）">
+          确实还没有任何已存记录，月历因此全空。下一步：记下第一条家庭活动。
+        </DataStateNote>
+      ) : null}
     </div>
   );
 }
@@ -736,6 +903,10 @@ function RecordForm({ data }: { data: Dashboard }) {
             })}
           </div>
         ) : (
+          <>
+          <DataStateNote symbol="○" label="空态（读取成功）">
+            类型列表确实是空的，没有可选类型；直接在下面填一个类型名即可保存这条。
+          </DataStateNote>
           <input
             aria-labelledby="type-label"
             value={customType}
@@ -745,8 +916,9 @@ function RecordForm({ data }: { data: Dashboard }) {
             }}
             {...FIELDS.addActivity.typeName}
             placeholder="类型名，如 一起吃饭"
-            className={inputCls}
+            className={`${inputCls} mt-2`}
           />
+          </>
         )}
       </div>
       <div>
@@ -1002,7 +1174,7 @@ function ActivityItem({
 
 /* ---------------- type manager ---------------- */
 
-function TypeManager({ types }: { types: TypeRow[] }) {
+function TypeManager({ types, storedCount }: { types: TypeRow[]; storedCount: number }) {
   const queryClient = useQueryClient();
   const [newName, setNewName] = useState("");
   const [confirmId, setConfirmId] = useState<number | null>(null);
@@ -1140,7 +1312,13 @@ function TypeManager({ types }: { types: TypeRow[] }) {
         ))}
       </ul>
       {types.length === 0 ? (
-        <p className="py-2 text-sm text-[var(--dim)]">类型列表是空的，用下面的输入框添加第一个类型。</p>
+        <DataStateNote symbol="○" label="空态（读取成功）">
+          类型列表是空的，确实没有任何类型行（预置不会自动补回）。
+          {storedCount > 0
+            ? `账本里仍有 ${storedCount} 条已存活动，保留保存时的类型名快照，不受影响。`
+            : ""}
+          下一步：用下面的输入框添加第一个类型。
+        </DataStateNote>
       ) : null}
       <form onSubmit={onAdd} className="mt-3 flex gap-2">
         <label htmlFor="new-type-name" className="sr-only">
@@ -1253,9 +1431,10 @@ function RecentRecords({ data }: { data: Dashboard }) {
       ) : null}
       <RecentProvenance data={data} />
       {rows.length === 0 ? (
-        <p className="py-4 text-sm text-[var(--dim)]">
-          还没有任何记录。点上面的「＋记一条」，或在聊天里告诉 Muse，由 Muse 代记（来源会标为聊天记录）。
-        </p>
+        <DataStateNote symbol="○" label="空态（读取成功）">
+          确实还没有任何记录，这不是读取失败。下一步：点上面的「＋记一条」，或在聊天里告诉
+          Muse，由 Muse 代记（来源会标为聊天记录）。
+        </DataStateNote>
       ) : (
         <>
           <ul>
@@ -1281,6 +1460,25 @@ function RecentRecords({ data }: { data: Dashboard }) {
           <p className="mt-2 text-xs text-[var(--faint)]">
             记错了可以删掉这一条——总数、时长、曲线和日历都会按删后的记录重新计算。
           </p>
+          {(() => {
+            const omitted = Math.max(0, data.totalCount + data.futureRecordCount - rows.length);
+            const noSource = rows.filter((r) => r.source === null).length;
+            const noMinutes = rows.filter((r) => r.minutes === null).length;
+            const noNote = rows.filter((r) => r.note === null).length;
+            const items = [
+              omitted > 0
+                ? `列表本次只返回最近 ${rows.length} 条，另有 ${omitted} 条不在列表里（汇总仍按全部已存记录算，列表本身不完整）`
+                : null,
+              noSource > 0 ? `返回行里 ${noSource} 条旧来源未记录，无法判断是手动还是聊天记录` : null,
+              noMinutes > 0 ? `${noMinutes} 条时长未知，不按 0 分钟算` : null,
+              noNote > 0 ? `${noNote} 条无备注` : null,
+            ].filter((x): x is string => x !== null);
+            return items.length > 0 ? (
+              <DataStateNote symbol="◑" label="部分数据">
+                已有记录照常显示；缺失的是：{items.join("；")}。
+              </DataStateNote>
+            ) : null;
+          })()}
         </>
       )}
     </section>
@@ -1289,156 +1487,275 @@ function RecentRecords({ data }: { data: Dashboard }) {
 
 /* ---------------- app ---------------- */
 
-export function App() {
-  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => api.getDashboard({}) });
+// The ledger surfaces, rendered only from a dashboard payload that
+// passed the L2.4 state checks (a fresh good read, or the retained
+// last-good read under a failure banner).
+function DashboardContent({ data }: { data: Dashboard }) {
   const [formOpen, setFormOpen] = useState(false);
   const [calendarPickedMonth, setCalendarPickedMonth] = useState<string | null>(null);
-  const calendarMonth = calendarPickedMonth ?? dashboard.data?.thisMonth ?? "";
+  const calendarMonth = calendarPickedMonth ?? data.thisMonth;
+  return (
+    <>
+      <section className={sectionCls} aria-label="总览">
+        <p className="text-sm text-[var(--dim)]">累计家庭活动</p>
+        <p className="mt-1 font-display text-5xl font-black leading-none tnum">
+          {data.totalCount}
+          <span className="ml-2 text-xl font-bold text-[var(--dim)]">次</span>
+        </p>
+        <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+          <div>
+            <p className="text-[var(--faint)]">累计已知时长</p>
+            <p className="mt-0.5 text-base font-bold tnum">
+              {formatMinutes(data.totalKnownMinutes)}
+            </p>
+            {data.unknownMinutesCount > 0 ? (
+              <p className="mt-0.5 text-xs text-[var(--dim)]">
+                另有 <span className="tnum">{data.unknownMinutesCount}</span> 次时长未知，未计入
+              </p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[var(--faint)]">本月次数</p>
+            <p className="mt-0.5 text-base font-bold tnum">{data.thisMonthCount} 次</p>
+          </div>
+          <div>
+            <p className="text-[var(--faint)]">最近一次</p>
+            <p className="mt-0.5 text-base font-bold">
+              {data.lastActivityDate
+                ? formatDay(data.lastActivityDate, data.today)
+                : data.futureRecordCount > 0 ? "已计入的还没有" : "还没有记录"}
+            </p>
+          </div>
+        </div>
+        <p className="mt-4 border-t border-[var(--border)] pt-3 text-base">
+          {data.totalCount === 0 && data.futureRecordCount === 0
+            ? "○ 空态（读取成功）：账本还是空的。记下第一条家庭活动，积累从这里开始。"
+            : data.totalCount === 0
+              ? "◑ 部分数据：已计入记录为 0 条，但账本不空——只有未来日期记录，累计结论要等日期到达或补记今天及以前的活动。"
+              : data.thisMonthCount === 0
+                ? "◌ 本月无符合项：这个月还没有新的记录（账本本身不空）。记下一次，这个月的节奏就续上了，积累也继续往前走。"
+              : "这个月保持着记下来的节奏——累计是底子，本月是新长出来的部分，一次一次记，就是在长。"}
+        </p>
+        {data.totalCount === 0 ? (
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            也可以在聊天里告诉 Muse，由 Muse 代记（来源会标为聊天记录）。
+          </p>
+        ) : null}
+        {data.futureRecordCount > 0 ? (
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            有 <span className="tnum">{data.futureRecordCount}</span>{" "}
+            条记录日期在今天之后，未计入累计；这些记录会在日期到达后自动计入累计，无需重新记录，也可以直接在最近记录里删除。
+          </p>
+        ) : null}
+        <OverviewPartialNote data={data} />
+        <OverviewProvenance data={data} />
+      </section>
+
+      <section className={sectionCls} aria-label="记一条家庭活动">
+        <button
+          type="button"
+          aria-expanded={formOpen}
+          onClick={() => setFormOpen((v) => !v)}
+          className="w-full rounded-lg border border-[var(--accent)] px-4 py-3 text-base font-bold text-[var(--accent)]"
+        >
+          {formOpen ? "收起" : "＋记一条"}
+        </button>
+        <p className="mt-2 text-sm text-[var(--dim)]">
+          平时在聊天里告诉 Muse 就能代记（来源会标为聊天记录）；这里是手动记录的备用入口，需要时点开。
+        </p>
+        {formOpen ? (
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
+            <p className="mb-4 text-sm text-[var(--dim)]">十秒钟记完：日期、类型必填，时长和备注都可以留空。</p>
+            <RecordForm data={data} />
+          </div>
+        ) : null}
+      </section>
+
+      <FoldSection
+        title="每周积累"
+        summary={`累计 ${data.totalCount} 次 · 近 4 周 +${data.series
+          .slice(-4)
+          .reduce((sum, p) => sum + p.newCount, 0)} 次`}
+        provenance={<WeeklyProvenance data={data} />}
+      >
+        <p className="mb-2 text-sm text-[var(--dim)]">按周累计次数，长期看这条线怎么长。</p>
+        <AccumulationChart data={data} />
+      </FoldSection>
+
+      <FoldSection
+        title="月历"
+        summary={
+          data.lastActivityDate
+            ? `本月 ${data.thisMonthCount} 次 · 最近一次 ${formatDay(data.lastActivityDate, data.today)}`
+            : `本月 ${data.thisMonthCount} 次 · ${data.futureRecordCount > 0 ? "已计入的还没有" : "还没有记录"}`
+        }
+        provenance={<CalendarProvenance data={data} month={calendarMonth} />}
+      >
+        <p className="mb-3 text-sm text-[var(--dim)]">有记录的日期标出次数（● ×N），没有标记的日期留空。</p>
+        <MonthCalendar
+          data={data}
+          month={calendarMonth}
+          onMonthChange={setCalendarPickedMonth}
+        />
+      </FoldSection>
+
+      <RecentRecords data={data} />
+
+      <FoldSection
+        title="管理活动类型"
+        summary="类型可以自由增删，删掉的类型不会影响已经记下的活动。"
+        provenance={<TypeProvenance data={data} />}
+      >
+        <TypeManager types={data.types} storedCount={data.totalCount + data.futureRecordCount} />
+      </FoldSection>
+    </>
+  );
+}
+
+export function App() {
+  // The ONE client read path. Writes are addActivity / deleteActivity /
+  // addType / deleteType; recordFamilyActivityFromChat is never called
+  // from the client.
+  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: () => api.getDashboard({}) });
+  const raw = dashboard.data;
+  const corruption =
+    raw && !dashboard.isError && !raw.forbidden && raw.failure === null
+      ? dashboardCorruption(raw)
+      : [];
+  const good =
+    raw && !dashboard.isError && !raw.forbidden && raw.failure === null && corruption.length === 0
+      ? raw
+      : null;
+  // Retain the last successful, uncorrupted read with its real
+  // timestamp: an internal-failure payload is a zeroed success
+  // response that would otherwise overwrite the cache, and a corrupt
+  // payload must never replace real records with a fake empty ledger.
+  // Forbidden never enters this slot and never renders it.
+  const [lastGood, setLastGood] = useState<{ data: Dashboard; at: number } | null>(null);
+  const dataUpdatedAt = dashboard.dataUpdatedAt;
+  useEffect(() => {
+    if (good) {
+      setLastGood((prev) =>
+        prev?.data === good && prev.at === dataUpdatedAt ? prev : { data: good, at: dataUpdatedAt },
+      );
+    }
+  }, [good, dataUpdatedAt]);
+
+  const forbidden = Boolean(raw && !dashboard.isError && raw.forbidden);
+  const failureKind: "transport" | "internal" | "corrupt" | null = dashboard.isError
+    ? "transport"
+    : raw?.failure === "internal"
+      ? "internal"
+      : corruption.length > 0
+        ? "corrupt"
+        : null;
+  const shown = good
+    ? { data: good, at: dataUpdatedAt }
+    : failureKind && !forbidden
+      ? lastGood
+      : null;
+  const failureText =
+    failureKind === "transport"
+      ? "这次读取家庭活动账本的请求没有成功返回（网络或服务中断），具体原因界面无法确认。"
+      : failureKind === "internal"
+        ? "服务端读取账本时返回固定类别 failure = internal，异常细节已整段丢弃，具体原因未记录/无法确认。"
+        : `返回的账本内容有不一致：${corruption.join("；")}。没有把这份内容当空账本或 0 显示。`;
+  // Read-only retry: refetches the same getDashboard query, never a
+  // write mutation.
+  const retryButton = (
+    <button
+      type="button"
+      onClick={() => void dashboard.refetch()}
+      disabled={dashboard.isFetching}
+      className="mt-3 min-h-11 rounded-lg border border-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent)] disabled:opacity-50"
+    >
+      {dashboard.isFetching ? "◐ 重新读取中…" : "重新读取（只读，不写入）"}
+    </button>
+  );
 
   return (
     <div className="min-h-full bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim />
       <main className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-16 pt-6">
         {dashboard.isPending ? (
-          <div>
-            <p className="py-16 text-center text-sm text-[var(--dim)]">正在打开账本…</p>
-            <AccessProvenance state="loading" />
-          </div>
-        ) : dashboard.isError || dashboard.data.failure === "internal" ? (
           <section className={sectionCls}>
-            <p role="alert" className="text-base font-bold">
-              ⚠ 账本暂时打不开。
+            <p role="status" className="py-10 text-center text-base font-bold text-[var(--text)]">
+              ◐ 加载中：正在打开账本…
             </p>
-            <p className="mt-1 text-sm text-[var(--dim)]">数据没有丢，是这次读取失败了。</p>
-            <button
-              type="button"
-              onClick={() => void dashboard.refetch()}
-              className="mt-3 rounded-lg border border-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent)]"
-            >
-              重新读取
-            </button>
-            <AccessProvenance state="error" />
+            <p className="text-center text-sm leading-6 text-[var(--dim)]">
+              正在读取家庭活动的总览、每周积累、月历、最近记录和活动类型。结果出来前次数与时长都未知，不显示
+              0，也不先当空账本。
+            </p>
+            <AccessProvenance state="loading" />
           </section>
-        ) : dashboard.data.forbidden ? (
+        ) : forbidden ? (
           <section className={sectionCls}>
-            <p className="font-display text-xl font-bold">这本账只对所有者开放</p>
+            <p className="font-display text-xl font-bold">⊘ 无权限：这本账只对所有者开放</p>
             <p className="mt-2 text-sm leading-6 text-[var(--dim)]">
-              这里记录的是所有者的家庭时光账本，当前访问身份无权查看，也不能写入或删除任何记录。
+              这里记录的是所有者的家庭时光账本，当前访问身份无权查看，也不能写入或删除任何记录。这不是空账本，也不是读取失败；账本内容没有下发，记一条、删除和管理类型等受限控件未显示。请以所有者身份打开。
             </p>
             <AccessProvenance state="forbidden" />
           </section>
-        ) : (
+        ) : failureKind && !shown ? (
+          <section className={sectionCls}>
+            <p role="alert" className="text-base font-bold">
+              {failureKind === "corrupt" ? "✕ 数据损坏/不可解析。" : "⚠ 账本暂时打不开。"}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
+              {failureKind === "corrupt" ? "" : "⚠ 读取失败（不是空账本）："}
+              {failureText}
+              {failureKind === "corrupt"
+                ? "这次也没有可保留的旧数据。"
+                : "数据没有丢，是这次读取失败了；这次没有可保留的旧数据，所以不显示任何次数。"}
+            </p>
+            {retryButton}
+            <AccessProvenance state="error" />
+          </section>
+        ) : shown ? (
           <>
-            <section className={sectionCls} aria-label="总览">
-              <p className="text-sm text-[var(--dim)]">累计家庭活动</p>
-              <p className="mt-1 font-display text-5xl font-black leading-none tnum">
-                {dashboard.data.totalCount}
-                <span className="ml-2 text-xl font-bold text-[var(--dim)]">次</span>
-              </p>
-              <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                <div>
-                  <p className="text-[var(--faint)]">累计已知时长</p>
-                  <p className="mt-0.5 text-base font-bold tnum">
-                    {formatMinutes(dashboard.data.totalKnownMinutes)}
-                  </p>
-                  {dashboard.data.unknownMinutesCount > 0 ? (
-                    <p className="mt-0.5 text-xs text-[var(--dim)]">
-                      另有 <span className="tnum">{dashboard.data.unknownMinutesCount}</span> 次时长未知，未计入
-                    </p>
-                  ) : null}
-                </div>
-                <div>
-                  <p className="text-[var(--faint)]">本月次数</p>
-                  <p className="mt-0.5 text-base font-bold tnum">{dashboard.data.thisMonthCount} 次</p>
-                </div>
-                <div>
-                  <p className="text-[var(--faint)]">最近一次</p>
-                  <p className="mt-0.5 text-base font-bold">
-                    {dashboard.data.lastActivityDate
-                      ? formatDay(dashboard.data.lastActivityDate, dashboard.data.today)
-                      : "还没有记录"}
-                  </p>
-                </div>
-              </div>
-              <p className="mt-4 border-t border-[var(--border)] pt-3 text-base">
-                {dashboard.data.totalCount === 0
-                  ? "账本还是空的。记下第一条家庭活动，积累从这里开始。"
-                  : dashboard.data.thisMonthCount === 0
-                    ? "这个月还没有新的记录。记下一次，这个月的节奏就续上了，积累也继续往前走。"
-                    : "这个月保持着记下来的节奏——累计是底子，本月是新长出来的部分，一次一次记，就是在长。"}
-              </p>
-              {dashboard.data.totalCount === 0 ? (
-                <p className="mt-2 text-sm text-[var(--dim)]">
-                  也可以在聊天里告诉 Muse，由 Muse 代记（来源会标为聊天记录）。
+            {failureKind ? (
+              <section className={sectionCls}>
+                <p role="alert" className="text-base font-bold">
+                  {failureKind === "corrupt"
+                    ? "✕ 数据损坏/不可解析：下面保留上次成功读取的账本。"
+                    : "⚠ 读取失败：下面保留上次成功读取的账本。"}
                 </p>
-              ) : null}
-              {dashboard.data.futureRecordCount > 0 ? (
-                <p className="mt-2 text-sm text-[var(--dim)]">
-                  有 <span className="tnum">{dashboard.data.futureRecordCount}</span>{" "}
-                  条记录日期在今天之后，未计入累计；这些记录会在日期到达后自动计入累计，无需重新记录，也可以直接在最近记录里删除。
+                <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
+                  {failureText}下面是 {formatReadTime(shown.at)}（America/Los_Angeles）成功读取的旧数据，不是这次的新结果；在重新读取成功前，新增或删除是否已反映无法判断。
                 </p>
-              ) : null}
-              <OverviewProvenance data={dashboard.data} />
-            </section>
-
-            <section className={sectionCls} aria-label="记一条家庭活动">
-              <button
-                type="button"
-                aria-expanded={formOpen}
-                onClick={() => setFormOpen((v) => !v)}
-                className="w-full rounded-lg border border-[var(--accent)] px-4 py-3 text-base font-bold text-[var(--accent)]"
-              >
-                {formOpen ? "收起" : "＋记一条"}
-              </button>
-              <p className="mt-2 text-sm text-[var(--dim)]">
-                平时在聊天里告诉 Muse 就能代记（来源会标为聊天记录）；这里是手动记录的备用入口，需要时点开。
+                {retryButton}
+              </section>
+            ) : dashboard.isFetching ? (
+              <p role="status" className="text-sm font-bold text-[var(--text)]">
+                ◐ 加载中：正在重新读取账本（总览、每周积累、月历、最近记录和活动类型）…下面仍是上次成功读取的内容。
               </p>
-              {formOpen ? (
-                <div className="mt-4 border-t border-[var(--border)] pt-4">
-                  <p className="mb-4 text-sm text-[var(--dim)]">十秒钟记完：日期、类型必填，时长和备注都可以留空。</p>
-                  <RecordForm data={dashboard.data} />
-                </div>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[var(--dim)]">
+                ◷ 数据时间：上次成功读取 {formatReadTime(shown.at)}（America/Los_Angeles）·
+                账本今天 {shown.data.today}。本页没有既有新鲜度阈值，只显示真实时间，不判定过期。
+              </p>
+              {!failureKind ? (
+                <button
+                  type="button"
+                  onClick={() => void dashboard.refetch()}
+                  disabled={dashboard.isFetching}
+                  className="min-h-11 shrink-0 rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-50"
+                >
+                  重新读取（只读）
+                </button>
               ) : null}
-            </section>
-
-            <FoldSection
-              title="每周积累"
-              summary={`累计 ${dashboard.data.totalCount} 次 · 近 4 周 +${dashboard.data.series
-                .slice(-4)
-                .reduce((sum, p) => sum + p.newCount, 0)} 次`}
-              provenance={<WeeklyProvenance data={dashboard.data} />}
-            >
-              <p className="mb-2 text-sm text-[var(--dim)]">按周累计次数，长期看这条线怎么长。</p>
-              <AccumulationChart series={dashboard.data.series} />
-            </FoldSection>
-
-            <FoldSection
-              title="月历"
-              summary={
-                dashboard.data.lastActivityDate
-                  ? `本月 ${dashboard.data.thisMonthCount} 次 · 最近一次 ${formatDay(dashboard.data.lastActivityDate, dashboard.data.today)}`
-                  : `本月 ${dashboard.data.thisMonthCount} 次 · 还没有记录`
-              }
-              provenance={<CalendarProvenance data={dashboard.data} month={calendarMonth} />}
-            >
-              <p className="mb-3 text-sm text-[var(--dim)]">有记录的日期标出次数（● ×N），没有标记的日期留空。</p>
-              <MonthCalendar
-                data={dashboard.data}
-                month={calendarMonth}
-                onMonthChange={setCalendarPickedMonth}
-              />
-            </FoldSection>
-
-            <RecentRecords data={dashboard.data} />
-
-            <FoldSection
-              title="管理活动类型"
-              summary="类型可以自由增删，删掉的类型不会影响已经记下的活动。"
-              provenance={<TypeProvenance data={dashboard.data} />}
-            >
-              <TypeManager types={dashboard.data.types} />
-            </FoldSection>
+            </div>
+            <DashboardContent data={shown.data} />
           </>
+        ) : (
+          <section className={sectionCls}>
+            <p role="alert" className="text-base font-bold">
+              ⚠ 读取失败：这次读取没有返回可展示的账本。
+            </p>
+            {retryButton}
+            <AccessProvenance state="error" />
+          </section>
         )}
       </main>
     </div>

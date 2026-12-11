@@ -14,6 +14,7 @@ import { useMutation } from "@tanstack/react-query";
 import { api, type ApiResponse } from "./api";
 import { Provenance } from "./Provenance";
 import { MutationState, type MutationFeedback } from "./MutationState";
+import { DataState } from "./DataState";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import {
@@ -122,7 +123,7 @@ interface CalEvent {
 interface TradingDataset {
   generated_at: string; // ISO timestamp
   accounts: Record<string, string>;
-  current_total: number;
+  current_total: number | null;
   positions: Position[];
   open_options: OpenOption[];
   closed_trades: ClosedTrade[];
@@ -136,8 +137,9 @@ interface TradingDataset {
     stocks: StatBlock | null;
   };
   by_ticker: Record<string, { pnl: number; trades: number; wins: number }>;
-  dividends_total: number;
-  max_drawdown_pct: number;
+  dividends_total: number | null;
+  max_drawdown_pct: number | null;
+  unusableFields: Record<string, string>;
   data_start: string; // YYYY-MM-DD
 }
 
@@ -145,45 +147,75 @@ interface TradingDataset {
 // top level defensively so a partial or older push renders its
 // honest gaps instead of crashing the whole dashboard.
 function normalizeTradingDataset(raw: Record<string, unknown>): TradingDataset {
-  const num = (v: unknown): number =>
-    typeof v === "number" && Number.isFinite(v) ? v : 0;
-  const str = (v: unknown): string => (typeof v === "string" ? v : "");
-  const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-  const stat = (v: unknown): StatBlock | null =>
-    v && typeof v === "object" ? (v as StatBlock) : null;
-  const statsRaw =
-    raw["stats"] && typeof raw["stats"] === "object"
-      ? (raw["stats"] as Record<string, unknown>)
-      : {};
-  const accountsRaw = raw["accounts"];
-  const byTickerRaw = raw["by_ticker"];
-  return {
-    generated_at: str(raw["generated_at"]),
-    accounts:
-      accountsRaw && typeof accountsRaw === "object" && !Array.isArray(accountsRaw)
-        ? (accountsRaw as Record<string, string>)
-        : {},
-    current_total: num(raw["current_total"]),
-    positions: arr(raw["positions"]) as Position[],
-    open_options: arr(raw["open_options"]) as OpenOption[],
-    closed_trades: arr(raw["closed_trades"]) as ClosedTrade[],
-    journal: arr(raw["journal"]) as JournalRow[],
-    daily: arr(raw["daily"]) as DailyRow[],
-    realized_daily: arr(raw["realized_daily"]) as RealizedDailyRow[],
-    events: arr(raw["events"]) as CalEvent[],
-    stats: {
-      all: stat(statsRaw["all"]),
-      options: stat(statsRaw["options"]),
-      stocks: stat(statsRaw["stocks"]),
-    },
-    by_ticker:
-      byTickerRaw && typeof byTickerRaw === "object" && !Array.isArray(byTickerRaw)
-        ? (byTickerRaw as TradingDataset["by_ticker"])
-        : {},
-    dividends_total: num(raw["dividends_total"]),
-    max_drawdown_pct: num(raw["max_drawdown_pct"]),
-    data_start: str(raw["data_start"]),
+  const unusableFields: Record<string, string> = {};
+  const num = (key: string): number | null => {
+    const v = raw[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    unusableFields[key] = v == null ? "缺失" : "不是有限数字";
+    return null;
   };
+  const str = (key: string): string => {
+    const v = raw[key];
+    if (typeof v === "string" && v) return v;
+    unusableFields[key] = v == null || v === "" ? "缺失" : "不是文字";
+    return "";
+  };
+  const arr = (key: string): unknown[] => {
+    const v = raw[key];
+    if (!Array.isArray(v)) {
+      unusableFields[key] = v == null ? "缺失" : "不是数组";
+      return [];
+    }
+    const rows = v.filter((row) => row && typeof row === "object" && !Array.isArray(row));
+    if (rows.length !== v.length) unusableFields[key] = `${v.length - rows.length} 行不是对象，已隔离`;
+    return rows;
+  };
+  const statsRaw = raw["stats"] && typeof raw["stats"] === "object" && !Array.isArray(raw["stats"])
+    ? (raw["stats"] as Record<string, unknown>) : {};
+  if (raw["stats"] != null && Object.keys(statsRaw).length === 0 && typeof raw["stats"] !== "object") unusableFields["stats"] = "不是对象";
+  const stat = (key: string): StatBlock | null => {
+    const v = statsRaw[key];
+    if (v == null) return null;
+    if (typeof v !== "object" || Array.isArray(v)) { unusableFields[`stats.${key}`] = "不是对象"; return null; }
+    const row = v as Record<string, unknown>;
+    const required = ["trades", "wins", "losses", "win_rate", "realized", "avg_win", "avg_loss", "best", "worst"];
+    if (required.some((field) => typeof row[field] !== "number" || !Number.isFinite(row[field]))) {
+      unusableFields[`stats.${key}`] = "必要数字字段缺失或不可解析";
+      return null;
+    }
+    return v as StatBlock;
+  };
+  const objectField = (key: string): Record<string, unknown> => {
+    const v = raw[key];
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+    unusableFields[key] = v == null ? "缺失" : "不是对象";
+    return {};
+  };
+  return {
+    generated_at: str("generated_at"),
+    accounts: objectField("accounts") as Record<string, string>,
+    current_total: num("current_total"),
+    positions: arr("positions") as Position[],
+    open_options: arr("open_options") as OpenOption[],
+    closed_trades: arr("closed_trades") as ClosedTrade[],
+    journal: arr("journal") as JournalRow[],
+    daily: arr("daily") as DailyRow[],
+    realized_daily: arr("realized_daily") as RealizedDailyRow[],
+    events: arr("events") as CalEvent[],
+    stats: { all: stat("all"), options: stat("options"), stocks: stat("stocks") },
+    by_ticker: objectField("by_ticker") as TradingDataset["by_ticker"],
+    dividends_total: num("dividends_total"),
+    max_drawdown_pct: num("max_drawdown_pct"),
+    data_start: str("data_start"),
+    unusableFields,
+  };
+}
+
+function TradingFieldState({ data, field, empty }: { data: TradingDataset; field: string; empty: string }) {
+  const issue = data.unusableFields[field];
+  return issue
+    ? <DataState kind="corrupt">交易集字段 {field} {issue}；该表面无法安全判断，不冒充还没有数据，也不按 0。其它可用表面照常显示。</DataState>
+    : <DataState kind="empty">{empty}</DataState>;
 }
 
 /* --------------------------------- formatting ------------------------------- */
@@ -441,10 +473,10 @@ function TradingOverview({ data }: { data: TradingDataset }) {
             <div>
               <p className="text-xs text-[var(--dim)]">自营账户总市值</p>
               <p className="font-num mt-1 text-4xl font-bold text-[var(--text)]">
-                {fmtMoney(data.current_total)}
+                {data.current_total == null ? "—" : fmtMoney(data.current_total)}
               </p>
               <p className="mt-1.5 text-xs text-[var(--dim)]">
-                数据截至 {generatedText} · 起始 {fmtDateFull(data.data_start)}
+                数据截至 {generatedText || "未提供"} · 起始 {data.data_start ? fmtDateFull(data.data_start) : "未提供"}（此处没有既有新鲜度阈值，只显示真实时间）
               </p>
             </div>
             <SegControl<Scope>
@@ -459,6 +491,7 @@ function TradingOverview({ data }: { data: TradingDataset }) {
             />
           </div>
 
+          {data.current_total == null || data.dividends_total == null || data.max_drawdown_pct == null || !data.generated_at || !data.data_start ? <DataState kind="partial">可用交易统计照常显示；缺失或不可解析：{Object.entries(data.unusableFields).filter(([k]) => ["current_total","dividends_total","max_drawdown_pct","generated_at","data_start"].includes(k)).map(([k,v]) => `${k}（${v}）`).join("、")}。对应金额、回撤或日期无法判断，不按 0。</DataState> : null}
           {s ? (
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <StatCell label="已实现盈亏">
@@ -472,15 +505,15 @@ function TradingOverview({ data }: { data: TradingDataset }) {
               </StatCell>
               <StatCell label="最大回撤">
                 <span className="text-[var(--down)]">
-                  ▼ -{fmtPct(data.max_drawdown_pct)}
+                  {data.max_drawdown_pct == null ? "—" : `▼ -${fmtPct(data.max_drawdown_pct)}`}
                 </span>
               </StatCell>
               <StatCell label="累计股息">
-                <SignedValue n={data.dividends_total} />
+                {data.dividends_total == null ? "—" : <SignedValue n={data.dividends_total} />}
               </StatCell>
             </div>
           ) : (
-            <p className="mt-4 text-sm text-[var(--dim)]">该口径暂无已平仓交易统计。</p>
+            <TradingFieldState data={data} field={`stats.${scope}`} empty="交易集读取成功，但当前选择口径确实没有已平仓交易统计；可切换全部、期权或股票。" />
           )}
         </div>
       </section>
@@ -520,7 +553,7 @@ function UpcomingEvents({ data }: { data: TradingDataset }) {
     .filter((e) => e.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 5);
-  if (upcoming.length === 0) return null;
+  if (upcoming.length === 0) return <section aria-label="即将到来的重要日子" className="mt-4"><Provenance id="tradingEvents" />{data.events.length === 0 ? <TradingFieldState data={data} field="events" empty="重要日子读取成功，但交易集确实没有事件行；下一次交易同步后再查看。" /> : <DataState kind="filtered">交易集有 {data.events.length} 个事件，但以生成日 {today || "未提供"} 筛选后没有未来事项。</DataState>}</section>;
   return (
     <section aria-label="即将到来的重要日子" className="mt-4">
       <Provenance id="tradingEvents" />
@@ -605,9 +638,7 @@ function PnlCalendar({ data }: { data: TradingDataset }) {
   if (realizedDaily.length === 0) {
     return (
       <Section title="每日已实现日历" provenanceMissing={[data.realized_daily.length===0?"realized_daily 缺失":""]}>
-        <p className="text-sm text-[var(--dim)]">
-          暂无逐日已实现数据（realized_daily），等待下一次数据同步后显示。日历将覆盖每一个自然日，显示当日已实现盈亏。
-        </p>
+        <TradingFieldState data={data} field="realized_daily" empty="逐日已实现读取成功，但确实没有日行；下一次交易同步后再查看日历。" />
       </Section>
     );
   }
@@ -720,9 +751,7 @@ function PnlCalendar({ data }: { data: TradingDataset }) {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-[var(--surface-alt)] px-3 py-2 text-sm">
-        <span className="text-[var(--dim)]">
-          本月已实现合计 <SignedValue n={monthRealized} />
-        </span>
+        {monthRows.length === 0 ? <DataState kind="filtered">当前选择的 {ym} 没有逐日已实现行；不把无记录月份合计成 0，可切换月份。</DataState> : <span className="text-[var(--dim)]">本月已实现合计 <SignedValue n={monthRealized} /></span>}
         <span className="text-xs text-[var(--dim)]">
           （{yy} 年 {mm} 月 · {monthRows.length} 天）
         </span>
@@ -830,7 +859,7 @@ function CumRealizedCurve({ data }: { data: TradingDataset }) {
   if (rows.length < 2) {
     return (
       <Section title="累计已实现盈亏曲线" provenanceMissing={[data.realized_daily.length<2?"逐日已实现不足":""]}>
-        <p className="text-sm text-[var(--dim)]">逐日已实现数据不足，暂无法绘制累计曲线。等待 realized_daily 同步后显示。</p>
+        {data.unusableFields["realized_daily"] ? <TradingFieldState data={data} field="realized_daily" empty="" /> : <DataState kind="partial">逐日已实现只有 {rows.length} 天，少于绘线所需的 2 天；趋势无法判断，不补点。</DataState>}
       </Section>
     );
   }
@@ -894,7 +923,7 @@ function DailyRealizedChart({ data }: { data: TradingDataset }) {
   if (rows.length === 0) {
     return (
       <Section title="每日已实现盈亏" provenanceMissing={[data.realized_daily.length===0?"逐日已实现缺失":""]}>
-        <p className="text-sm text-[var(--dim)]">暂无逐日已实现数据。</p>
+        <TradingFieldState data={data} field="realized_daily" empty="每日已实现读取成功，但确实没有日行；下一次交易同步后再查看。" />
       </Section>
     );
   }
@@ -989,7 +1018,7 @@ function EquityCurve({ data }: { data: TradingDataset }) {
   if (data.daily.length < 2) {
     return (
       <Section title="总市值曲线" provenanceMissing={[data.daily.length<2?"市值快照不足":""]}>
-        <p className="text-sm text-[var(--dim)]">市值快照不足，暂无法绘制曲线。</p>
+        {data.unusableFields["daily"] ? <TradingFieldState data={data} field="daily" empty="" /> : <DataState kind="partial">市值快照只有 {data.daily.length} 个点，少于绘线所需的 2 个；走势与回撤区间无法判断，不补点。</DataState>}
       </Section>
     );
   }
@@ -1120,9 +1149,7 @@ function TickerRank({ data }: { data: TradingDataset }) {
       }
     >
       {sorted.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">
-          {range === "month" ? "本月暂无已平仓交易。" : "暂无已平仓交易。"}
-        </p>
+        range === "month" && data.closed_trades.length > 0 ? <DataState kind="filtered">当前选择本月（{monthPrefix || "生成月未提供"}）没有可排名的已平仓交易；全部范围仍可查看。</DataState> : <TradingFieldState data={data} field={range === "all" ? "by_ticker" : "closed_trades"} empty="标的排名读取成功，但确实没有可排名的已实现记录；下一次交易同步后再查看。" />
       ) : (
         <ol className="divide-y divide-[var(--border)]">
           {sorted.map((r, i) => (
@@ -1168,7 +1195,7 @@ function ClosedTrades({ data }: { data: TradingDataset }) {
       }
     >
       {sorted.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">暂无已平仓交易记录。</p>
+        <TradingFieldState data={data} field="closed_trades" empty="已平仓交易读取成功，但确实没有记录；下一次交易同步后再查看。" />
       ) : (
         <>
           <ul className="divide-y divide-[var(--border)]">
@@ -1232,7 +1259,7 @@ function Positions({ data }: { data: TradingDataset }) {
       }
     >
       {positions.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">当前无持仓。</p>
+        <TradingFieldState data={data} field="positions" empty="当前持仓读取成功，但确实没有持仓行。" />
       ) : (
         <ul className="divide-y divide-[var(--border)]">
           {positions.map((p, i) => (
@@ -1276,7 +1303,7 @@ function OpenOptions({ data }: { data: TradingDataset }) {
   const options = [...data.open_options].sort((a, b) =>
     a.exp.localeCompare(b.exp),
   );
-  if (options.length === 0) return null;
+  if (options.length === 0) return <Section title="未平仓期权" provenanceMissing={["暂无未平仓期权"]}><TradingFieldState data={data} field="open_options" empty="未平仓期权读取成功，但确实没有合约行。" /></Section>;
   return (
     <Section
       title="未平仓期权" provenanceMissing={[data.open_options.length===0?"暂无未平仓期权":""]}
@@ -1444,7 +1471,7 @@ function Journal({ data }: { data: TradingDataset }) {
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">没有符合筛选条件的流水。</p>
+        data.journal.length === 0 ? <TradingFieldState data={data} field="journal" empty="交易流水读取成功，但确实没有流水行；下一次交易同步后再查看。" /> : <DataState kind="filtered">全部 {data.journal.length} 条流水中，当前账户与类型筛选没有符合项；可改回全部账户或全部类型。</DataState>
       ) : (
         <>
           <ul className="divide-y divide-[var(--border)]">
@@ -1556,6 +1583,13 @@ export interface TradingIngestObservationsData {
   } | null;
 }
 
+export interface TradingObservationsQueryState {
+  data: TradingIngestObservationsData | null;
+  isPending: boolean;
+  isError: boolean;
+  refetch: () => void;
+}
+
 const FIELDS = actionFields<typeof Actions>();
 type ProbeResult = ApiResponse<typeof api, "probeTradingFetch">;
 
@@ -1629,7 +1663,7 @@ function TradingIngestDiagnostics({ observations }: { observations: TradingInges
         <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
           当前已存数据集：{stored.generated_at ?? "时间未提供"} · 流水 {stored.journal_count} · 已平仓 {stored.closed_count} · 持仓 {stored.positions_count}
         </p>
-      ) : null}
+      ) : <DataState kind="partial">已存交易集诊断未取得；响应未区分尚未写入、不可解析或旧数据层不可用，行数无法判断、不按 0。</DataState>}
       {observations.attempts.length > 0 ? (
         <ul className="mt-2 space-y-1 text-xs leading-relaxed text-[var(--dim)]">
           {observations.attempts.slice(0, 5).map((attempt, index) => {
@@ -1647,7 +1681,7 @@ function TradingIngestDiagnostics({ observations }: { observations: TradingInges
           })}
         </ul>
       ) : (
-        <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">暂无推送记录（下一次推送开始记录）。</p>
+        <DataState kind="partial">交易观测查询已返回，但没有推送行；响应未区分确实尚无记录、旧数据层不可用或观测读取未成功，因此不冒充真空态。</DataState>
       )}
       <div className="mt-3">
         <label htmlFor="trading-probe-url" className="text-xs font-medium text-[var(--text)]">
@@ -1711,10 +1745,11 @@ const ingestStageLabel: Record<TradingIngestAttemptData["stage"], string> = {
 function TradingIngestStatus({ ingest }: { ingest: TradingIngestStatusData }) {
   const attempt = ingest.lastAttempt;
   const diagnosis = ingest.diagnosis;
-  if (!attempt && (!diagnosis || diagnosis.code === "no_attempt")) {
-    return (
-      <><Provenance id="tradingIngest" currentMissing={["暂无推送记录"]} /><p className="px-1 pt-3 text-xs leading-relaxed text-[var(--dim)]">同步状态：暂无推送记录（下一次推送开始记录）。</p></>
-    );
+  if (!attempt && !diagnosis) {
+    return <><Provenance id="tradingIngest" currentMissing={["推送诊断未取得"]} /><DataState kind="partial">交易同步诊断未取得；响应未区分旧数据层不可用或观测读取未成功，不冒充暂无推送记录。</DataState></>;
+  }
+  if (!attempt && diagnosis?.code === "no_attempt") {
+    return <><Provenance id="tradingIngest" currentMissing={["暂无推送记录"]} /><DataState kind="partial">同步状态没有返回推送行；响应未区分确实尚无记录或观测层不可用，因此不冒充真空态。</DataState></>;
   }
   const applied = attempt?.stage === "applied";
   const when = attempt ? new Date(attempt.at) : null;
@@ -1746,25 +1781,25 @@ export function TradingTab({
 }: {
   trading: Record<string, unknown> | null;
   ingest?: TradingIngestStatusData | null;
-  observations?: TradingIngestObservationsData | null;
+  observations?: TradingObservationsQueryState;
 }) {
-  const diagnostics = observations && observations.access === "owner" ? (
-    <TradingIngestDiagnostics observations={observations} />
-  ) : null;
+  const diagnostics = !observations ? (
+    <DataState kind="partial">交易观测查询状态未提供，推送诊断无法判断。</DataState>
+  ) : observations.isPending && !observations.data ? (
+    <DataState kind="loading">正在读取交易推送观测；尚未知道是否有记录，不先显示空态。</DataState>
+  ) : observations.data && observations.data.access !== "owner" ? (
+    <DataState kind="forbidden">交易推送观测与抓取探测仅所有者可使用；受限记录和控件未渲染。</DataState>
+  ) : observations.isError && !observations.data ? (
+    <DataState kind="error" onRetry={observations.refetch}>交易推送观测查询未成功，且本页没有旧观测可保留；这不是没有记录。重试只重新读取同一查询，不推送、不抓取、不写入。</DataState>
+  ) : observations.data ? (
+    <>{observations.isError ? <DataState kind="error" onRetry={observations.refetch}>本次交易推送观测重新读取失败；下方保留上次成功读取的诊断。重试只读，不推送、不抓取、不写入。</DataState> : null}<TradingIngestDiagnostics observations={observations.data} /></>
+  ) : <DataState kind="loading">正在等待交易推送观测查询结果。</DataState>;
   if (!trading) {
     return (
       <div className="py-16 text-center"><Provenance id="tradingEmpty" currentMissing={["trading 整体缺失"]} />
-        <p className="text-lg font-semibold text-[var(--text)]">
-          等待交易数据首次同步
-        </p>
-        <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[var(--dim)]">
-          交易数据同步完成后，这里会显示自营账户总市值、每日进账与已实现日历、累计已实现曲线与交易统计。
-        </p>
-        {ingest ? (
-          <div className="mx-auto max-w-sm text-left">
-            <TradingIngestStatus ingest={ingest} />
-          </div>
-        ) : null}
+        <p className="text-lg font-semibold text-[var(--text)]">交易数据集未取得</p>
+        <div className="mx-auto mt-2 max-w-sm"><DataState kind="partial">财务快照照常可用；交易数据集为 null，响应未记录是尚未首次写入、已存文档损坏或不可解析、还是旧数据层不可用，因此不冒充真空态。总市值、日历、曲线与统计均无法判断；请看下方推送诊断。</DataState></div>
+        {ingest ? <div className="mx-auto max-w-sm text-left"><TradingIngestStatus ingest={ingest} /></div> : <div className="mx-auto max-w-sm"><DataState kind="partial">交易同步状态字段未取得，最近推送结果无法判断。</DataState></div>}
         {diagnostics ? (
           <div className="mx-auto max-w-sm text-left">{diagnostics}</div>
         ) : null}
@@ -1774,6 +1809,7 @@ export function TradingTab({
   const data = normalizeTradingDataset(trading);
   return (
     <>
+      {Object.keys(data.unusableFields).length > 0 ? <DataState kind="corrupt">交易集可用表面照常显示；以下字段缺失或不可解析：{Object.entries(data.unusableFields).map(([k, v]) => `${k}（${v}）`).join("、")}。受影响结论无法判断，不按空数组或 0 解读。</DataState> : null}
       <TradingOverview data={data} />
       <UpcomingEvents data={data} />
       <PnlCalendar data={data} />
@@ -1785,7 +1821,7 @@ export function TradingTab({
       <Positions data={data} />
       <OpenOptions data={data} />
       <Journal data={data} />
-      {ingest ? <TradingIngestStatus ingest={ingest} /> : null}
+      {ingest ? <TradingIngestStatus ingest={ingest} /> : <DataState kind="partial">交易集照常显示；同步状态字段未取得，最近推送结果无法判断。</DataState>}
       {diagnostics}
       <footer className="mt-8 space-y-1.5 px-1 pb-4 text-[11px] leading-relaxed text-[var(--dim)]">
         <p>

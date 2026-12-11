@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { sourceLabelOf, type Library } from "./lib";
 import { Provenance } from "./Provenance";
+import { ReadState } from "./ReadStates";
 
 type TagEntry = {
   snippets: Library["snippets"];
@@ -146,12 +147,21 @@ export function Tags({
     />
   );
 
+  const savedCount = library.snippets.filter((x) => x.status === "saved").length;
+  const untaggedSnippets = library.snippets.filter((x) => x.status === "saved" && x.tags.length === 0).length;
+  const untaggedCards = library.cards.filter((x) => x.tags.length === 0).length;
   if (tags.length === 0) {
     return (
       <div>
-        <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
-          还没有标签。在片段或知识卡上加主题标签后，同一主题跨书的内容会自动聚到这里。
-        </p>
+        <ReadState
+          kind="empty"
+          title="读取成功，确实没有标签"
+          detail={
+            savedCount === 0 && library.cards.length === 0
+              ? "现在连已保存片段和知识卡都还没有，所以无从聚合；先存片段或建卡，再加主题标签。"
+              : `已有 ${savedCount} 条已保存片段与 ${library.cards.length} 张知识卡，但一条标签都没有（草稿不算）——在片段或知识卡上加主题标签后，同一主题跨书的内容会自动聚到这里。`
+          }
+        />
         {provenance}
       </div>
     );
@@ -159,6 +169,9 @@ export function Tags({
 
   return (
     <div className="space-y-4">
+      {(untaggedSnippets > 0 || untaggedCards > 0) && (
+        <ReadState kind="partial" compact title={`聚合不完整：${untaggedSnippets} 条已保存片段、${untaggedCards} 张知识卡没有标签`} detail="没标签的内容不出现在这里，主题全貌无法判断；代码不推断它们的主题。" />
+      )}
       {provenance}
       {tags.map(([tag, entry]) => (
         <TagSection

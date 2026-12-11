@@ -1274,3 +1274,14 @@ footer p { margin: 3px 0; }
 .mutation-state { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; color:var(--text); font-size:12px; font-weight:650; line-height:1.5; }
 .mutation-state--error { color:var(--negative); }
 .mutation-state__retry { min-height:36px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+
+/* L2.4 data states: symbol + Chinese label + concrete detail; border
+   style varies too, so colour is never the only distinction. */
+.data-state { margin:8px 0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-alt); color:var(--text); font-size:12px; line-height:1.6; text-align:left; }
+.data-state p { margin:0; }
+.data-state--loading { border-style:dotted; }
+.data-state--filtered { border-style:dashed; }
+.data-state--forbidden,.data-state--error,.data-state--corrupt { border-width:2px; }
+.data-state--partial { border-style:double; border-width:3px; }
+.data-state--stale { border-top-width:4px; }
+.data-state__retry { min-height:44px; margin-top:8px; padding:8px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-weight:700; cursor:pointer; }

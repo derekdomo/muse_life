@@ -65,6 +65,8 @@ const forbiddenDashboard = {
   nowMs: 0,
   currentWeekStartMs: 0,
   priorities: [],
+  // L2.4 additive field; exact-shape lock kept, forbidden/unavailable stay zero-data.
+  prioritiesUnreadable: false,
   detail: null,
   weeks: [],
   cumulativeCoverageMinutes: 0,

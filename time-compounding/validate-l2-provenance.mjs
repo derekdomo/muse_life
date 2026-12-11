@@ -142,10 +142,11 @@ r["formula: priorities single current settings key, no targets"] =
 actions.includes('eq(schema.settings.key, "priorities")') &&
 blocks["自述重点与实际记录对照"].includes("不按周保存") &&
 blocks["自述重点与实际记录对照"].includes("无目标小时");
-r["formula: chart total zero point, category gaps connectNulls=false"] =
-app.includes("已记录覆盖: Math.round((w.coverageMinutes / 60) * 10) / 10") &&
+r["formula: chart total gaps on no-record weeks, category gaps connectNulls=false"] =
+app.includes("已记录覆盖: w.hasRecords") &&
+app.includes("? Math.round((w.coverageMinutes / 60) * 10) / 10\n            : null,") &&
 (app.match(/connectNulls=\{false\}/g)?? []).length === 2 &&
-blocks["每周积累曲线与逐周列表"].includes("粗线的数据点是 0") &&
+blocks["每周积累曲线与逐周列表"].includes("粗线不给数据点、线在此断开，不把缺失画成 0 小时") &&
 blocks["每周积累曲线与逐周列表"].includes("线在此断开");
 r["formula: entry list unclipped duration + exact filter"] =
 app.includes("(e.endMs - e.startMs) / 60_000") &&
@@ -202,7 +203,7 @@ actions: actionsSource, flips: "surface present once: 每周积累曲线与逐�
   { name: "inference label dropped from coverage", app: appSource.replace("没记下的时间不猜测用途，本表面没有【推断值】", "没记下的时间不猜测用途"),
 actions: actionsSource, flips: "surface labels inference honestly: 已记录覆盖与覆盖状态"},
 { name: "connectNulls turned on", app: appSource.replace("connectNulls={false}", "connectNulls"),
-actions: actionsSource, flips: "formula: chart total zero point, category gaps connectNulls=false"},
+actions: actionsSource, flips: "formula: chart total gaps on no-record weeks, category gaps connectNulls=false"},
 { name: "overlap formula changed", app: appSource,
 actions: actionsSource.replace("overlapMinutes: Math.max(0, categorySum - coverage)", "overlapMinutes: 0"),
 flips: "formula: category raw sums + overlap difference incl same-category"},

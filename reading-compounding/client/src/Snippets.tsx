@@ -4,6 +4,7 @@ import { fileToBase64 } from "@hatch/space-sdk/client";
 import { api, type ApiRequest } from "./api";
 import { MutationStatus, rejectionText, retryHandler, useOpNotice, type MutationNotice } from "./MutationStatus";
 import { Provenance } from "./Provenance";
+import { ReadState } from "./ReadStates";
 import {
 FIELDS,
 FixedFailureError,
@@ -254,6 +255,9 @@ function SnippetQaPanel({
   // (deleted since): stated plainly, never rebuilt from the answer.
   const [receiptGone, setReceiptGone] = useState(false);
   const [readbackBusy, setReadbackBusy] = useState(false);
+  // L2.4: a FAILED re-read is not evidence the card is gone — the
+  // old library copy simply predates the save.
+  const [readbackFailed, setReadbackFailed] = useState(false);
   // On a payload conflict the authoritative stored result for this
   // key is surfaced (the card the original save committed), while
   // the current inputs stay untouched below. That card is located
@@ -510,9 +514,13 @@ function SnippetQaPanel({
     setReadbackBusy(true);
     try {
       await queryClient.refetchQueries({ queryKey: ["library"] });
+      const state = queryClient.getQueryState(["library"]);
       const lib = queryClient.getQueryData<Library>(["library"]);
-      if (lib && !lib.cards.some((c) => c.id === receipt.cardId)) {
-        setReceiptGone(true);
+      if (state?.status !== "success" || !lib || lib.forbidden) {
+        setReadbackFailed(true);
+      } else {
+        setReadbackFailed(false);
+        if (!lib.cards.some((c) => c.id === receipt.cardId)) setReceiptGone(true);
       }
     } finally {
       setReadbackBusy(false);
@@ -586,6 +594,9 @@ function SnippetQaPanel({
         ]}
       />
 
+      {turns.length === 0 && (
+        <ReadState kind="empty" compact title="本面板确实还没有问答轮次" detail="问答只在本面板内存里、不落库；关掉重开也是这个空态，不代表从没问过。在下方提问即可开始。" />
+      )}
       {turns.map((t, i) => (
         <div key={i} className="mt-3 space-y-2">
           <div className="rounded-lg border border-[var(--border)] p-3">
@@ -766,6 +777,9 @@ function SnippetQaPanel({
               <p className="mt-1 text-xs text-[var(--dim)]">
                 卡已经存下（编号 {receipt.cardId}），只是这次没读出它的内容。重新读取只是读，不会再建一张卡。
               </p>
+              {readbackFailed && (
+                <ReadState kind="error" compact title="重新读取书房失败" detail="手上的还是保存前的旧书房，所以不能凭它判断这张卡在不在；卡的保存结果不变，可再只读重试。" />
+              )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -1450,6 +1464,13 @@ function SnippetCard({
           </button>
         )}
       </div>
+      {book == null ? (
+        <ReadState kind="partial" compact title="未关联到书单中的书" detail="没有回原文入口；原文与出处快照保留，不猜它出自书单里哪本。" />
+      ) : book.chapterCount === 0 ? (
+        <ReadState kind="partial" compact title="关联的书无已保存正文" detail="书目在、正文缺（未导入、导入未完成或失败），无法回到原文；这不是片段不存在。" />
+      ) : snippet.chapterIdx == null ? (
+        <ReadState kind="partial" compact title="章节序号未记录" detail="正文在，但这条没有可定位的章节序号，无法确认它在书里哪一章。" />
+      ) : null}
       <MutationStatus
         notice={cardOp.notice}
         pending={createCard.isPending}
@@ -1715,6 +1736,9 @@ export function Snippets({
       </section>
 
       <MutationStatus notice={listNotice} />
+      {drafts.length === 0 && (
+        <ReadState kind="empty" compact title="待确认草稿：读取成功，确实没有" detail="粘贴或截图 OCR 的文字会先落到这里等你确认。" />
+      )}
       {drafts.length > 0 && (
         <section aria-label="待确认草稿" className="space-y-3">
           <h2 className="text-xs font-medium tracking-wide text-[var(--dim)]">
@@ -1752,10 +1776,18 @@ export function Snippets({
             ...(visibleSaved.length < saved.length ? [`现显示 ${visibleSaved.length} 条，另有 ${saved.length - visibleSaved.length} 条未列出`] : []),
           ]}
         />
+        {focusId != null && focusIdx === -1 && (
+          <ReadState kind="partial" title="▲ 要定位的那条片段不在已保存列表里" detail="可能已被删除、还是草稿、或编号有误，本页无法确认；下面是现有的已保存片段，不拿别条代替。" />
+        )}
         {saved.length === 0 && (
-          <p className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
-            还没有片段。在阅读器里选中正文即可存片段，或用上方入口从微信读书带入。
-          </p>
+          <ReadState
+            kind="empty"
+            title="读取成功，确实没有已保存片段"
+            detail={drafts.length > 0 ? `另有 ${drafts.length} 条待确认草稿，确认后才成为正式片段。也可以在阅读器里选中正文直接存。` : "下一步：在阅读器里选中正文即可存片段，或用上方入口从微信读书带入。"}
+          />
+        )}
+        {visibleSaved.length < saved.length && (
+          <ReadState kind="partial" compact title={`现列登记顺序最近 ${visibleSaved.length} 条，另有 ${saved.length - visibleSaved.length} 条未列出`} detail="这是列表范围、不是那些片段不存在；下方按钮可展开全部。" />
         )}
         {visibleSaved.map((s) => (
           <SnippetCard

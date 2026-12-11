@@ -37,8 +37,11 @@ const SRC = {
   tags: read("./client/src/Tags.tsx"),
   lib: read("./client/src/lib.ts"),
   mutationStatus: read("./client/src/MutationStatus.tsx"),
+  // L2.4: shared read-state component (2 button sites; App/Home
+  // dropped 2 inline buttons into it, total stays 103).
+  readStates: read("./client/src/ReadStates.tsx"),
 };
-const allTsx = [SRC.app, SRC.home, SRC.books, SRC.reader, SRC.snippets, SRC.cards, SRC.tags, SRC.mutationStatus].join("\n");
+const allTsx = [SRC.app, SRC.home, SRC.books, SRC.reader, SRC.snippets, SRC.cards, SRC.tags, SRC.mutationStatus, SRC.readStates].join("\n");
 
 /* ---- inventory ---- */
 const count = (re) => (allTsx.match(re) ?? []).length;

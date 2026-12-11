@@ -46,12 +46,12 @@ app,
 '<AccessProvenance state="loading" />',
 '<AccessProvenance state="error" />',
 '<AccessProvenance state="forbidden" />',
-"<OverviewProvenance data={dashboard.data} />",
+"<OverviewProvenance data={data} />",
 '<ProvenanceNote id="record-form"',
-"provenance={<WeeklyProvenance data={dashboard.data} />}",
-"provenance={<CalendarProvenance data={dashboard.data} month={calendarMonth} />}",
+"provenance={<WeeklyProvenance data={data} />}",
+"provenance={<CalendarProvenance data={data} month={calendarMonth} />}",
 "<RecentProvenance data={data} />",
-"provenance={<TypeProvenance data={dashboard.data} />}",
+"provenance={<TypeProvenance data={data} />}",
 ) &&
 count(app, /provenance=\{</g) === 3 &&
 flat(fold).indexOf("{provenance}") > -1 &&
@@ -71,7 +71,7 @@ count(app, /没有【推断值】/g) >= 6 &&
 hasFlat(app, "未来日期行也只是被排除的已存行，不是计划", "预置名称是应用预置，不冒充自设"),
 "access: pending/internal/strict-owner branches match production":
 has(actions, "return ctx.viewer?.isOwner === true;", 'failure: "internal"', "forbidden: true") &&
-has(app, "dashboard.isPending", 'dashboard.data.failure === "internal"', "dashboard.data.forbidden") &&
+has(app, "dashboard.isPending", 'raw?.failure === "internal"', "raw.forbidden") &&
 hasFlat(
 provenance,
 "只要这次查询仍是 pending，就显示读取中",
@@ -104,11 +104,11 @@ provenance,
 "不读外部日历或外部账户",
 ),
 "overview: status thresholds and duration display are exact":
-has(app, "dashboard.data.totalCount === 0", "dashboard.data.thisMonthCount === 0") &&
+has(app, "data.totalCount === 0 && data.futureRecordCount === 0", "data.thisMonthCount === 0") &&
 has(app, "if (total < 60)", "Math.floor(total / 60)", "const rest = total % 60;") &&
 hasFlat(
 provenance,
-"累计为 0 时显示空账本",
+"累计为 0 且没有未来日期记录时显示空账本",
 "累计大于 0 且本月为 0",
 "只由「本月至少 1 条」触发",
 "floor（总分钟 / 60）小时加余数分钟",
@@ -344,7 +344,7 @@ for (const [name, ok] of Object.entries(base)) check(name, ok);
 
 const mutations = [
 ["inventory: 7 surfaces each have an adjacent provenance note",
-{ app: real.app.replace("<OverviewProvenance data={dashboard.data} />", "")}],
+{ app: real.app.replace("<OverviewProvenance data={data} />", "")}],
 ["disclosure: real button, aria-expanded/controls, words for open and closed",
 { app: real.app.replace("aria-expanded={open}", "data-open={open}")}],
 ["labels: raw/derived/inferred/planned/self-set are text labels, absence is explicit",

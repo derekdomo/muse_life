@@ -71,3 +71,10 @@ button:disabled {
 .tnum {
   font-variant-numeric: tabular-nums;
 }
+
+/* L2.4: every tappable control is at least 44px tall (retry, folds,
+   deletes, type chips, inputs alike). Unlayered, like the focus ring. */
+button,
+input {
+  min-height: 44px;
+}

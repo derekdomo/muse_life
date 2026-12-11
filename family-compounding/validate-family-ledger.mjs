@@ -108,7 +108,7 @@ check(
 check(
   "client: chart names the cumulative line via aria-label; totals live in the fold summary (B3C 口径)",
   clientSrc.includes("积累曲线：按周累计的家庭活动记录次数（实线 · 圆点）") &&
-    clientSrc.includes("累计 ${dashboard.data.totalCount} 次 · 近 4 周 +") &&
+    clientSrc.includes("累计 ${data.totalCount} 次 · 近 4 周 +") &&
     clientSrc.includes("没有记录的周曲线走平，不补数据"),
 );
 check(

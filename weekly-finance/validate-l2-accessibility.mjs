@@ -32,7 +32,8 @@ const trading = read("./client/src/TradingTab.tsx");
 const options = read("./client/src/OptionsTab.tsx");
 const cssRaw = read("./client/src/theme.css");
 const css = cssRaw.replace(/\/\*[\s\S]*?\*\//g, "");
-const tsx = app + trading + options;
+const dataState = read("./client/src/DataState.tsx");
+const tsx = app + trading + options + dataState;
 
 let passed = 0, failed = 0;
 function check(name, cond) {
@@ -145,7 +146,7 @@ function hatchedIncomeSeries(source) {
 }
 function staleSymbols(source) {
   const stale = [...source.matchAll(/fact-card__stale">([^<]*)/g)].map((m) => m[1]);
-  return stale.length === 5 && stale.every((t) => t.startsWith("▲ "));
+  return stale.length === 4 && stale.every((t) => t.startsWith("▲ ")) && source.includes('<DataState kind="partial">已计入');
 }
 function tradingSelectedCues(source) {
   return (
@@ -206,7 +207,7 @@ check("options: SignedMoney ▲ +/▼ −, gate/GEX/campaign symbols + text, 超
   options.includes('n > 0 ? "▲ +" : n < 0 ? "▼ −"') &&
   options.includes("{gate.symbol} {gate.text}") &&
   options.includes('gex.state === "stale" ? "▲"') &&
-  options.includes("该标的已过期") &&
+  options.includes("▲ 数据过期：该标的") &&
   options.includes("▲ 已超限（文字标注）") &&
   options.includes("✓ 未超限（文字标注）"));
 check("status pill and refresh band carry text, not a bare dot",

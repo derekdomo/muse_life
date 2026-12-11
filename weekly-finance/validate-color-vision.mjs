@@ -55,12 +55,13 @@ check("savings rate carries glyph",
 // --- neutral amounts no longer borrow the negative channel ---
 check("monthly spend metric has no negative tone",
   app.includes('<Metric label="月支出" value={current.totalSpend == null ? "—" : <span title={currency.format(current.totalSpend)}>{compactCurrency.format(current.totalSpend)}</span>} note='));
-check("loans metric has no negative tone",
-  app.includes('<Metric label="贷款" value={<span title={currency.format(data.live.loans ?? 0)}>{compactCurrency.format(data.live.loans ?? 0)}</span>}')
-  && !app.includes('<Metric label="贷款" value={<span title={currency.format(data.live.loans ?? 0)}>{compactCurrency.format(data.live.loans ?? 0)}</span>} tone="negative"'));
-check("distribution loans row is muted, not danger",
-  app.includes('{ label: "贷款", value: live.loans ?? 0, tone: "muted" as const }')
-  && !app.includes('{ label: "贷款", value: live.loans ?? 0, tone: "danger" as const }'));
+check("loans metric has no negative tone and missing is not zero (L2.4)",
+  app.includes('<Metric label="贷款" value={data.live.loans == null ? "—" : <span title={currency.format(data.live.loans)}>{compactCurrency.format(data.live.loans)}</span>}')
+  && app.includes('◑ 部分数据：贷款缺失，不按 0')
+  && !app.includes('data.live.loans ?? 0'));
+check("distribution loans row is muted, not danger, and omitted when missing (L2.4)",
+  app.includes('live.loans != null ? [{ label: "贷款", value: live.loans, tone: "muted" as const }] : []')
+  && !app.includes('live.loans ?? 0'));
 check("account loan row: neutral class, minus sign and 负债 text label",
   app.includes('isLoan ? " · 负债" : ""')
   && app.includes('<b className="neutral">{isLoan ? `−${currencyPrecise.format(Math.abs(account.value))}`')

@@ -5,7 +5,7 @@
 // Meaning is never carried by color alone: every category has a symbol and
 // a distinct line style next to its name, and every figure has a text label.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import {
@@ -320,7 +320,13 @@ function Provenance({
 
 // ------------------------------------------------------- accumulation chart
 
-function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
+function AccumulationChart({
+  weeks,
+  weeksWithRecords,
+}: {
+  weeks: WeekSummary[];
+  weeksWithRecords: number;
+}) {
   // Per-week list is capped at the most recent 4 weeks by default so the
   // page length stops growing with history; the full list is one tap away.
   const [showAllWeeks, setShowAllWeeks] = useState(false);
@@ -335,9 +341,13 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
   const data = useMemo(
     () =>
       weeks.map((w) => {
-        const row: Record<string, number | string> = {
+        const row: Record<string, number | string | null> = {
           name: w.startLabel.slice(5), // MM-DD
-          已记录覆盖: Math.round((w.coverageMinutes / 60) * 10) / 10,
+          // L2.4: a week with no records is missing, not a measured zero.
+          // Null plus disabled null-connection breaks the total line there.
+          已记录覆盖: w.hasRecords
+            ? Math.round((w.coverageMinutes / 60) * 10) / 10
+            : null,
         };
         for (const c of w.byCategory) {
           row[c.category] = Math.round((c.minutes / 60) * 10) / 10;
@@ -356,8 +366,11 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
   return (
     <div>
       {!anyRecords ? (
-        <p className="text-sm text-[var(--dim)]">
-          还没有积累曲线：记下第一笔时间后，这里会按周画出已记录覆盖的走势。
+        <p className="text-sm leading-relaxed text-[var(--dim)]">
+          <span aria-hidden="true">○ </span>
+          {weeksWithRecords === 0
+            ? "还没有积累曲线（账本读取成功，确实还没有任何记录）：记下第一笔时间后，这里会按周画出已记录覆盖的走势。"
+            : `最近 ${weeks.length} 周都没有记录，所以这段没有曲线可画；更早共有 ${weeksWithRecords} 个有记录的周，不在这张图的窗口里——这不是账本为空。`}
         </p>
       ) : (
         <>
@@ -392,8 +405,9 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
                   }}
                 />
                 {/* Total vs the one solid category line （工作）: thicker
-                    stroke plus a dot at every week, so the two solid lines
-                    differ by weight and markers, not only by hue. */}
+                    stroke plus a dot at every recorded week, so the two
+                    solid lines differ by weight and markers, not only by
+                    hue. No-record weeks are null and break both lines. */}
                 <Line
                   type="monotone"
                   dataKey="已记录覆盖"
@@ -445,6 +459,15 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
               </li>
             ))}
           </ul>
+          {missingWeeks.length > 0 ? (
+            <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
+              <span aria-hidden="true">◐ </span>部分数据：最近 {weeks.length} 周里有{" "}
+              {missingWeeks.length} 周无记录（
+              {missingWeeks.map((w) => `${labelToShort(w.startLabel)}起`).join("、")}
+              ）。这些周粗线与分类线都不给数据点、线在此断开，不落到 0
+              小时；无记录不等于没有活动，走势只能按有记录的周看，缺口里的情况无法判断。
+            </p>
+          ) : null}
         </>
       )}
       <ul className="mt-4 divide-y divide-[var(--border)] border-t border-[var(--border)]">
@@ -484,7 +507,7 @@ function AccumulationChart({ weeks }: { weeks: WeekSummary[] }) {
           【派生值】公式：每条记录先裁剪到各周窗口；粗线「已记录覆盖」是裁剪后区间的时间轴并集分钟数 ÷ 60，分类线是该分类裁剪后时长的原始相加 ÷ 60（重叠不去重），绘图值都四舍五入到 0.1 小时。横轴是各周周一日期，纵轴从 0 到数据自动上限。
         </p>
         <p>
-          缺失处理与当前缺失项：无记录周在列表标「无记录」，但粗线的数据点是 0；某分类该周无记录时不给数据点、线在此断开。周与周之间的连线只是绘图连接，不是逐日数据。本表面没有【推断值】或【计划值】。当前无记录周：
+          缺失处理与当前缺失项：无记录周在列表标「无记录」，粗线不给数据点、线在此断开，不把缺失画成 0 小时；某分类该周无记录时同样不给数据点、线在此断开。周与周之间的连线只是绘图连接，不是逐日数据。本表面没有【推断值】或【计划值】。当前无记录周：
           {missingWeeks.length > 0
             ? missingWeeks.map((w) => `${labelToShort(w.startLabel)}起`).join("、")
             : "无"}
@@ -602,7 +625,44 @@ export function App() {
       }),
   });
 
-  const data = dashboard.data;
+  // L2.4 read states. The one read path is getDashboard above; its outcome
+  // is exactly one of: loading (isPending, nothing known yet), forbidden
+  // (⊘, zero data — retained data is dropped, never shown), read failure
+  // (⚠ transport error or the server's fixed "unavailable"), incomplete
+  // payload (✕ a return arrived but week detail/summary/weeks are missing —
+  // damaged, never dressed as an empty ledger), or a good dashboard whose
+  // surfaces then split into true-empty / filter-empty / partial / full.
+  // On a read failure the last GOOD dashboard for this same query key is
+  // kept on screen, labeled with its real read time; a different week's
+  // data is never substituted. Retry is dashboard.refetch() only — the
+  // same read query, no write mutation.
+  const dashboardKey = String(detailWeekMs ?? "current");
+  const lastGoodRef = useRef<{ key: string; data: Dashboard } | null>(null);
+  const freshData = dashboard.data;
+  const isGood = (d: Dashboard | undefined): d is Dashboard =>
+    d != null &&
+    !d.forbidden &&
+    d.error == null &&
+    d.detail != null &&
+    d.weeks.length > 0;
+  useEffect(() => {
+    if (freshData?.forbidden) {
+      lastGoodRef.current = null; // permission lost: keep nothing
+    } else if (isGood(freshData)) {
+      lastGoodRef.current = { key: dashboardKey, data: freshData };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshData, dashboardKey]);
+  const readFailed =
+    dashboard.error != null || freshData?.error === "unavailable";
+  const retainedData: Dashboard | null = !readFailed
+    ? null
+    : isGood(freshData)
+      ? freshData // transport error: React Query still holds the last good
+      : lastGoodRef.current?.key === dashboardKey
+        ? lastGoodRef.current.data
+        : null;
+  const data = retainedData ?? freshData;
   const detail = data?.detail ?? null;
   const summary = detail?.summary ?? null;
   const isCurrentWeek =
@@ -802,7 +862,16 @@ export function App() {
       <div className="min-h-screen bg-[var(--bg)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         <main className="mx-auto max-w-2xl px-4 py-16 text-center text-sm text-[var(--dim)]">
-          正在打开时间账本…
+          <p role="status" className="font-medium text-[var(--text)]">
+            <span aria-hidden="true">◐ </span>加载中：正在读取
+            {detailWeekMs
+              ? `${fmtDate(detailWeekMs)}起那一周`
+              : "本周"}
+            的时间记录与覆盖汇总、自述重点、最近 12 周积累…
+          </p>
+          <p className="mt-2">
+            读取完成前不显示任何数字——现在还不知道有没有记录，未知不写成 0，也不先闪一个空账本。
+          </p>
           <Provenance surface="加载状态">
             <p>
               来源：页面正在等待本账本的 getDashboard 返回；此时还没有可显示的【原始记录】、【派生值】、【自设值】，也没有【推断值】或【计划值】。公式：无，只是请求尚未完成的文字状态。当前缺失项：整页数据尚未返回，返回前不作任何结论。
@@ -813,7 +882,7 @@ export function App() {
     );
   }
 
-  if (dashboard.error || !data || data.error === "unavailable") {
+  if ((readFailed && !retainedData) || !data) {
     return (
       <div className="min-h-screen bg-[var(--bg)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
@@ -821,16 +890,25 @@ export function App() {
           <p role="alert" className="text-sm font-medium text-[var(--text)]">
             <span aria-hidden="true">⚠ </span>账本暂时打不开。
           </p>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+            读取失败：
+            {freshData?.error === "unavailable"
+              ? "服务端返回账本暂时不可用"
+              : "这次读取请求没有成功"}
+            ，手边也没有上次成功读取的数据可以保留。这不是「没有记录」——账本里有没有数据、记了什么，现在都无法确认，所以这里不显示 0，也不显示空账本。
+          </p>
           <button
             type="button"
             onClick={() => dashboard.refetch()}
-            className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm"
+            className="mt-4 min-h-11 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm"
           >
-            重试
+            {dashboard.isFetching
+              ? "◐ 正在重新读取…"
+              : "重新读取账本（只读，不会写入）"}
           </button>
           <Provenance surface="账本不可用状态">
             <p>
-              来源与判定：getDashboard 请求失败、没有返回数据，或服务端返回固定的 unavailable 类别时显示本状态；不读取外部数据。公式：无数值公式，服务端把意外异常整体换成固定类别，不把异常原文送到页面。
+              来源与判定：getDashboard 请求失败或服务端返回固定的 unavailable 类别、且手边没有同一查询上次成功读取的数据可保留时显示本状态；有旧数据时改为保留旧数据并在页首明示读取失败与真实读取时刻。重试只重新运行同一只读查询，不触发任何写入；不读取外部数据。公式：无数值公式，服务端把意外异常整体换成固定类别，不把异常原文送到页面。
             </p>
             <p>
               当前缺失项：全部记录与汇总都未显示；具体失败原因未记录/无法确认。本表面没有【原始记录】、【派生值】、【推断值】、【计划值】或【自设值】，状态由「⚠」符号加文字表达，不只靠颜色。
@@ -841,25 +919,53 @@ export function App() {
     );
   }
 
-  if (data.forbidden || !detail || !summary) {
+  if (data.forbidden) {
     return (
       <div className="min-h-screen bg-[var(--bg)]">
         <SafeAreaTopScrim backgroundColor="var(--bg)" />
         <main className="mx-auto max-w-2xl px-4 py-16 text-center">
           <p className="font-[family-name:var(--font-ledger)] text-lg text-[var(--text)]">
-            这本时间账本只对所有者开放
+            <span aria-hidden="true">⊘ </span>无权限：这本时间账本只对所有者开放
           </p>
-          <p className="mt-2 text-sm text-[var(--dim)]">
-            当前身份无权查看或记录，这里不会显示任何数据。
+          <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+            当前身份无权查看或记录。这不是空账本，也不是读取失败：服务端没有返回任何记录、重点或汇总，记录与修改的控件也不会出现在这里。
           </p>
           <Provenance surface="无权查看状态">
             <p>
-              来源与判定：服务端只在当前查看者是所有者时才查账本；非所有者、匿名或查看者缺失都返回 forbidden 且零数据。页面在收到 forbidden、或返回里没有周详情/周汇总时也显示本状态。公式：无数值公式。
+              来源与判定：服务端只在当前查看者是所有者时才查账本；非所有者、匿名或查看者缺失都返回 forbidden 且零数据，页面只在收到 forbidden 时显示本状态；返回不完整另有「数据不完整」状态，读取失败另有「读取失败」状态。公式：无数值公式。
             </p>
             <p>
               当前缺失项：记录、重点与全部汇总均未返回，页面无法确认账本里是否有数据。本表面没有【原始记录】、【派生值】、【推断值】、【计划值】或【自设值】。
             </p>
           </Provenance>
+        </main>
+      </div>
+    );
+  }
+
+  if (!detail || !summary || data.weeks.length === 0) {
+    // L2.4: a return arrived and is neither forbidden nor unavailable, but
+    // the week detail/summary/weeks are missing — damaged or unparseable
+    // data. Its own state: never an empty ledger, never 0.
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <SafeAreaTopScrim backgroundColor="var(--bg)" />
+        <main className="mx-auto max-w-2xl px-4 py-16 text-center">
+          <p role="alert" className="text-sm font-medium text-[var(--text)]">
+            <span aria-hidden="true">✕ </span>数据不完整：这次返回缺少周详情或周汇总，无法解析。
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+            读取有返回，但内容不完整——这不是「还没有记录」，也不能当作 0 或空账本显示。账本里原有的数据没有被改动，可以只读地重新读取一次。
+          </p>
+          <button
+            type="button"
+            onClick={() => dashboard.refetch()}
+            className="mt-4 min-h-11 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm"
+          >
+            {dashboard.isFetching
+              ? "◐ 正在重新读取…"
+              : "重新读取账本（只读，不会写入）"}
+          </button>
         </main>
       </div>
     );
@@ -884,11 +990,48 @@ export function App() {
     (c) => !categories.some((x) => x.category === c),
   );
   const missingPriorities = detail.priorityMinutes.filter((x) => x.minutes <= 0);
+  // L2.4 partial data: records whose category is outside the fixed eight
+  // still count into coverage and the share denominator server-side, but
+  // have no category row — named, never silently dropped.
+  const unknownCategoryEntries = detail.entries.filter(
+    (e) => !(CATEGORY_NAMES as readonly string[]).includes(e.category),
+  );
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <main className="mx-auto max-w-2xl px-4 pb-16">
+        {/* L2.4: a failed re-read keeps the last good dashboard on screen,
+            labeled with its real read time (no invented freshness verdict);
+            an in-flight re-read says so instead of silently swapping data.
+            Retry re-runs the same read query only. */}
+        {retainedData ? (
+          <div
+            role="alert"
+            className="mt-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-sm leading-relaxed"
+          >
+            <p className="font-medium">
+              <span aria-hidden="true">⚠ </span>重新读取失败，下方保留的是上次成功读取的数据
+            </p>
+            <p className="mt-1 text-[var(--dim)]">
+              这份数据读取于 {fmtDateTime(retainedData.nowMs)}（洛杉矶时间），不保证是账本此刻的状态；这次失败没有改动账本里的任何记录。
+            </p>
+            <button
+              type="button"
+              onClick={() => dashboard.refetch()}
+              className="mt-2 min-h-11 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-medium"
+            >
+              {dashboard.isFetching
+                ? "◐ 正在重新读取…"
+                : "重新读取账本（只读，不会写入）"}
+            </button>
+          </div>
+        ) : dashboard.isFetching ? (
+          <p role="status" className="mt-4 text-sm text-[var(--dim)]">
+            <span aria-hidden="true">◐ </span>正在重新读取账本…下方仍是上一次读取的数据（读取于{" "}
+            {fmtDateTime(nowMs)}，洛杉矶时间）。
+          </p>
+        ) : null}
         {/* ---- Week heading: fixed facts about this page's window ---- */}
         <header className="pt-6">
           <p className="text-xs tracking-wide text-[var(--dim)]">
@@ -910,6 +1053,9 @@ export function App() {
             ) : (
               <>这一周已经结束 · 当周共有 {summary.totalHours} 小时</>
             )}
+          </p>
+          <p className="mt-1 text-xs text-[var(--dim)]">
+            本页数据读取于 {fmtDateTime(nowMs)}（洛杉矶时间）。代码里没有新鲜度阈值，这里只标明真实读取时刻，不判定新旧、不过期作废。
           </p>
           <nav aria-label="切换周" className="mt-3 flex items-center gap-2">
             <button
@@ -982,7 +1128,7 @@ export function App() {
                 ○ {isCurrentWeek ? "本周还没有时间记录" : "这一周没有时间记录"}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
-                没有记录只表示还没记进这本时间账本，不等于没有训练、没有陪伴或什么都没做——训练和陪伴不会因为没记在这里就不存在。从补记第一段开始即可。
+                账本已读取成功，这一周确实还没有任何时间记录——不是读取失败，也不是筛选结果。没有记录只表示还没记进这本时间账本，不等于没有训练、没有陪伴或什么都没做——训练和陪伴不会因为没记在这里就不存在。从补记第一段开始即可。
               </p>
             </>
           ) : (
@@ -1072,7 +1218,7 @@ export function App() {
         <section id="uncovered-block" aria-label="记录未覆盖时间" className="mt-6 scroll-mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <p className="text-sm">
-              <span className="text-[var(--dim)]">未覆盖</span>{" "}
+              <span className="text-[var(--dim)]">未覆盖（已过去、没记下）</span>{" "}
               <span className="tabular-nums">
                 {detail.uncoveredElapsedMinutes == null
                   ? "—（本周尚未开始）"
@@ -1080,7 +1226,7 @@ export function App() {
               </span>
               {isCurrentWeek ? (
                 <>
-                  <span className="text-[var(--dim)]"> · 本周尚未到来</span>{" "}
+                  <span className="text-[var(--dim)]"> · 本周尚未到来（还没发生）</span>{" "}
                   <span className="tabular-nums">{fmtHours(detail.notYetMinutes)}</span>
                 </>
               ) : null}
@@ -1200,10 +1346,38 @@ export function App() {
                   <> 本周各分类没有时间重叠。</>
                 )}
               </p>
+              {covState === "partial" ||
+              missingCategories.length > 0 ||
+              unknownCategoryEntries.length > 0 ? (
+                <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
+                  <span aria-hidden="true">◐ </span>
+                  {covState === "full"
+                    ? "已过去的时间全部有记录"
+                    : "部分数据"}
+                  ：
+                  {detail.uncoveredElapsedMinutes != null &&
+                  detail.uncoveredElapsedMinutes > 1 / 60
+                    ? `已过去的时间还有 ${fmtHours(detail.uncoveredElapsedMinutes)} 未覆盖；`
+                    : ""}
+                  {missingCategories.length > 0
+                    ? covState === "full"
+                      ? `以下分类这一周确实没有记录：${missingCategories.join("、")}；`
+                      : `本周无记录的分类：${missingCategories.join("、")}（缺失不显示为 0 小时或 0%）；`
+                    : ""}
+                  {unknownCategoryEntries.length > 0
+                    ? `另有 ${unknownCategoryEntries.length} 笔记录的分类无法识别（不在固定八类里），它们计入覆盖与占比分母，但没有单独的分类行；`
+                    : ""}
+                  {covState === "partial"
+                    ? "未覆盖时段实际做了什么、整周的真实占比都无法判断——上方占比只按已记录时间算，不硬凑结论。"
+                    : "上方占比只按已记录时间算。"}
+                </p>
+              ) : null}
             </>
           ) : (
-            <p className="mt-3 text-sm text-[var(--dim)]">
-              分类占比：暂无可计算记录。记下第一笔后，这里会按「占已记录时间」显示各分类占比。
+            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
+              <span aria-hidden="true">○ </span>
+              本周无记录（账本读取成功）：分类占比：暂无可计算记录，八个分类全部缺失，缺失不显示为 0 小时或
+              0%。记下第一笔后，这里会按「占已记录时间」显示各分类占比。
             </p>
           )}
           <Provenance surface="分类时长占比与重叠">
@@ -1450,6 +1624,13 @@ export function App() {
                   </button>
                 </div>
               ) : null}
+              {categoryFilter && shownEntries.length === 0 ? (
+                <p role="status" className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
+                  <span aria-hidden="true">⊙ </span>筛选无符合项：这一周共有{" "}
+                  {detail.entries.length} 笔记录，但没有「{categoryFilter}
+                  」的记录——这是当前筛选的结果，不是这一周没有记录。点上方「回到全部」即可看到全部记录。
+                </p>
+              ) : null}
               <ul className="mt-3 divide-y divide-[var(--border)] border-y border-[var(--border)]">
               {visibleEntries.map((e) => (
                 <li key={e.id} className="py-3">
@@ -1617,6 +1798,12 @@ export function App() {
           </div>
 
           {priorityStatus ? <MutationNotice notice={priorityStatus} /> : null}
+          {data.prioritiesUnreadable && data.priorities.length > 0 && !editingPriorities ? (
+            <p role="alert" className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
+              <span aria-hidden="true">◐ </span>
+              部分数据：重点设置里有无法识别的内容，下方只显示读得出的重点；读不出的部分选了什么无法确认，重新勾选并保存可修复。
+            </p>
+          ) : null}
           {failedPriorities !== null && failedPriorities === priorityDraft ? (
             <button
               type="button"
@@ -1666,9 +1853,17 @@ export function App() {
             </fieldset>
           ) : data.priorities.length === 0 ? (
             <div className="mt-3">
-              <p className="text-sm text-[var(--dim)]">
-                还没有选自述重点。选了之后，这里会把「我想重视什么」和本周实际记录并排放在一起看。
-              </p>
+              {data.prioritiesUnreadable ? (
+                <p role="alert" className="text-sm leading-relaxed text-[var(--dim)]">
+                  <span aria-hidden="true">✕ </span>
+                  重点设置无法解析：账本里存有一份重点设置，但内容损坏或无法识别，读不出选了什么——这不是「还没有选重点」，对照因此无法进行。重新勾选并保存会用新选择覆盖这份损坏的设置。
+                </p>
+              ) : (
+                <p className="text-sm leading-relaxed text-[var(--dim)]">
+                  <span aria-hidden="true">○ </span>
+                  还没有选自述重点（账本读取成功，重点设置确实为空）。选了之后，这里会把「我想重视什么」和本周实际记录并排放在一起看。
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1740,8 +1935,10 @@ export function App() {
             </p>
             <p>
               当前缺失项：
-              {data.priorities.length === 0
-                ? "尚未保存任何自述重点，对照无法进行。"
+              {data.prioritiesUnreadable && data.priorities.length === 0
+                ? "重点设置存在但无法解析（服务端 prioritiesUnreadable 标记），对照无法进行，不冒充尚未保存。"
+                : data.priorities.length === 0
+                  ? "尚未保存任何自述重点，对照无法进行。"
                 : missingPriorities.length > 0
                   ? `本周尚无记录的重点：${missingPriorities.map((x) => x.category).join("、")}。`
                   : "已保存重点本周都有记录。"}
@@ -1764,15 +1961,23 @@ export function App() {
               {accumulationOpen ? "收起曲线" : "展开曲线"}
             </button>
           </div>
-          <p className="mt-1.5 text-sm text-[var(--dim)]">
-            累计已记录覆盖{" "}
-            <span className="tabular-nums text-[var(--text)]">
-              {fmtHours(data.cumulativeCoverageMinutes)}
-            </span>{" "}
-            · 有记录的周数{" "}
-            <span className="tabular-nums text-[var(--text)]">{data.weeksWithRecords} 周</span>
-            。每周记下一点，曲线就是这样一周一周长起来的。
-          </p>
+          {data.weeksWithRecords === 0 ? (
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
+              <span aria-hidden="true">○ </span>
+              账本里还没有任何记录（读取成功，确实为空）：累计覆盖与有记录的周数都无从计算，不显示为
+              0。记下第一笔后，这里会一周一周长起来。
+            </p>
+          ) : (
+            <p className="mt-1.5 text-sm text-[var(--dim)]">
+              累计已记录覆盖{" "}
+              <span className="tabular-nums text-[var(--text)]">
+                {fmtHours(data.cumulativeCoverageMinutes)}
+              </span>{" "}
+              · 有记录的周数{" "}
+              <span className="tabular-nums text-[var(--text)]">{data.weeksWithRecords} 周</span>
+              。每周记下一点，曲线就是这样一周一周长起来的。
+            </p>
+          )}
           <Provenance surface="累计覆盖与有记录周数">
             <p>
               来源与窗口：本账本全部手动【原始记录】，不限于曲线显示的最近 12 周；没有外部数据，也不补记账本之外的活动。
@@ -1783,7 +1988,7 @@ export function App() {
             <p>
               当前缺失项：
               {data.weeksWithRecords === 0
-                ? "账本里还没有任何记录，累计与周数都为 0；"
+                ? "账本里还没有任何记录，服务端累计与周数都为 0、页面按真空态显示而不写 0；"
                 : `已有 ${data.weeksWithRecords} 个有记录的周；`}
               返回数据不含最早记录日期与无记录周的完整清单，未记录/无法确认。本表面没有【推断值】、【计划值】或【自设值】。
             </p>
@@ -1791,7 +1996,10 @@ export function App() {
           {accumulationOpen ? (
             <>
               <div className="mt-4">
-                <AccumulationChart weeks={data.weeks} />
+                <AccumulationChart
+                  weeks={data.weeks}
+                  weeksWithRecords={data.weeksWithRecords}
+                />
               </div>
               <p className="mt-4 text-xs leading-relaxed text-[var(--dim)]">
                 曲线只统计手动记录并按时间轴并集去重后的覆盖时长；没有记录的那一周标为「无记录」，不猜测、不补零外推。

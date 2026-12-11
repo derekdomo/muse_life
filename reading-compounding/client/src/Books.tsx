@@ -5,6 +5,7 @@ import { api, type ApiRequest } from "./api";
 import { MutationStatus, rejectionText, retryHandler, useOpNotice, type MutationNotice } from "./MutationStatus";
 import { parseEpub } from "./epub";
 import { Provenance } from "./Provenance";
+import { ReadState } from "./ReadStates";
 import {
 BOOK_SOURCE_LABEL,
 BOOK_STATUS_LABEL,
@@ -119,10 +120,13 @@ function BookCard({
         ) : (
           <span>导入状态：{IMPORT_STATUS_LABEL[book.importStatus]}</span>
         )}
-        {book.progressValue != null && (
+        {book.progressValue != null ? (
           <span>
             进度：读到第 {book.progressValue} {book.progressUnit === "chapter" ? "章" : "页"}
+            {book.progressUnit == null ? "（单位未记录，「页」只是显示默认）" : ""}
           </span>
+        ) : (
+          <span>自设进度未填（未知，不按 0）</span>
         )}
         {hasLiveCopy && (
           <span>
@@ -145,6 +149,26 @@ function BookCard({
       )}
       {importFailed && book.importError && (
         <p className="mt-1 text-xs text-[var(--accent2)]">▲ 失败原因：{book.importError}</p>
+      )}
+      {/* L2.4: a missing / unfinished / failed / inconsistent body
+          is partial data or an import state — never "还没有数据". */}
+      {!hasLiveCopy && book.importStatus === "none" && (
+        <ReadState kind="partial" compact title="仅书单条目，无正文" detail="书目在、全文缺：不能在应用内阅读或定位片段；这不代表没读过这本书。" />
+      )}
+      {!hasLiveCopy && book.importStatus === "pending" && (
+        <ReadState kind="partial" compact title="待导入，正文尚未进来" detail="书目在、全文缺：导入 EPUB 后才可阅读；阅读进度只能看自设进度。" />
+      )}
+      {!hasLiveCopy && importInProgress && (
+        <ReadState kind="loading" compact title="导入未完成（服务端记录为处理中）" detail="本页没有这次导入的进度或开始时间，无法确认它是否仍在进行还是中途停住；目前无可读正文，不把未完成当成空书。" />
+      )}
+      {!hasLiveCopy && importFailed && (
+        <ReadState kind="partial" compact title="导入失败，无可读正文" detail={book.importError ? "失败类别见上方；书目保留，可用下方「重试导入」换一代重来。" : "失败原因未记录；书目保留，可用下方「重试导入」换一代重来。"} />
+      )}
+      {!hasLiveCopy && book.importStatus === "ready" && (
+        <ReadState kind="partial" compact title="记录不一致：状态为可读，但没有正文章节" detail="正文可能缺失或损坏，无法阅读；不把损坏当成还没有数据，可重新导入 EPUB。" />
+      )}
+      {hasLiveCopy && book.curChapter >= book.chapterCount && (
+        <ReadState kind="partial" compact title={`上次位置（第 ${book.curChapter + 1} 章）超出当前正文（共 ${book.chapterCount} 章）`} detail="位置与正文对不上，打开后那一章可能没有正文；代码不钳制也不猜你读到哪。" />
       )}
       {book.note && <p className="mt-2 text-sm leading-relaxed">{book.note}</p>}
       <Provenance
@@ -745,12 +769,12 @@ export function Books({
       <Provenance
         title="书单分组"
         lines={[
-          "【派生值】未删除的书按编号升序取回，再按【自设值】状态分成 ● 在读、○ 想读、✓ 读完三组依次显示；空组整组不出现，组内不按进度、最近阅读或书名排序。想读是【计划值】式的意向，分组不校验你是否真的在读或读完。",
+          "【派生值】未删除的书按编号升序取回，再按【自设值】状态分成 ● 在读、○ 想读、✓ 读完三组依次显示；空组整组不列书、另以「分组/筛选无符合项」点名，组内不按进度、最近阅读或书名排序。想读是【计划值】式的意向，分组不校验你是否真的在读或读完。",
           "书单为空只代表账内无未删除的书；账外读过什么未记录/无法确认。",
         ]}
         missing={[
           ...(library.books.length === 0 ? ["书单为空"] : []),
-          ...groups.filter((g) => !library.books.some((b) => b.status === g.status)).map((g) => `「${g.label}」组为空（不显示）`),
+          ...groups.filter((g) => !library.books.some((b) => b.status === g.status)).map((g) => `「${g.label}」组无符合项`),
         ]}
       />
 
@@ -776,8 +800,24 @@ export function Books({
           </section>
         );
       })}
+      {library.books.length > 0 &&
+        groups
+          .filter((g) => !library.books.some((b) => b.status === g.status))
+          .map((g) => (
+            <ReadState
+              key={g.status}
+              kind="filtered"
+              compact
+              title={`「${g.label}」组没有书`}
+              detail={`这是当前分组的结果，不是书单为空——书单共 ${library.books.length} 本，都在其他组。`}
+            />
+          ))}
       {library.books.length === 0 && (
-        <p className="text-sm text-[var(--dim)]">书单是空的。</p>
+        <ReadState
+          kind="empty"
+          title="读取成功，书单里确实没有书"
+          detail="下一步：用上方「＋ 导入新书」导入 EPUB，或只加书名入书单。账外读过什么无法判断。"
+        />
       )}
 
       <section aria-label="阅读记录" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -882,6 +922,12 @@ export function Books({
           pendingText="正在删除这条阅读记录…"
           onRetry={retryHandler(sessionDeleteOp, (v) => deleteSession.mutate(v))}
         />
+        {sessionTotal === 0 && (
+          <ReadState kind="empty" title="读取成功，确实没有阅读记录" detail="用上方表单记一次阅读后，阅读日与时长才开始计数；导入和看回味都不算。" />
+        )}
+        {sessionTotal > 20 && (
+          <ReadState kind="partial" compact title={`列表只列登记顺序最近 20 条，另有 ${sessionTotal - 20} 条未在本页列出`} detail="汇总仍算全部记录；未列出的条目内容在本页无法查看。" />
+        )}
         {sessions.length > 0 && (
           <ul className="mt-4 divide-y divide-[var(--border)] border-t border-[var(--border)]">
             {sessions.map((s) => (

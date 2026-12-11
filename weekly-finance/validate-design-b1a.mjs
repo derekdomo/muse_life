@@ -141,7 +141,7 @@ check("fire line: progress + gap + years in one line",
   H.fireSummaryLine(fireOk) === "FIRE 进度 25% · 缺口 $750,000 · 预计还需 10 年（线性估算，不含投资回报）");
 check("fire line: reached target", H.fireSummaryLine({ ...fireOk, progress: 1, gap: 0 }).includes("已达到目标"));
 check("fire line: no pace stated honestly", H.fireSummaryLine({ ...fireOk, annualContribution: 0 }).includes("不足以估算达标时间"));
-check("fire line: insufficient months gated", H.fireSummaryLine({ ...fireOk, completeMonthsUsed: 0 }) === "FIRE 进度：完整月份不足，暂不估算");
+check("fire line: insufficient months gated", H.fireSummaryLine({ ...fireOk, completeMonthsUsed: 0 }) === "◑ 部分数据：FIRE 完整有效月为 0，目标与进度无法判断");
 check("fire line: years estimate carries the linear-estimate label",
   H.fireSummaryLine(fireOk).includes("线性估算，不含投资回报"));
 check("fire line: no label when target reached (no years estimate)",
