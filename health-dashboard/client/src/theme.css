@@ -940,3 +940,9 @@ details[open] > :is(.acwr-method-summary, .sleep-debt-method-summary, .month-rev
 .state-retry-btn { min-height: 44px; min-width: 44px; padding: 6px 16px; margin-left: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .empty-state .state-notice { max-width: 420px; }
 .empty-state .sync-button, .source-notice .sync-button { min-height: 44px; padding: 10px 6px; }
+
+.refresh-telemetry-details p { margin: 8px 0 0; color: var(--dim); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.refresh-telemetry-source { margin-top: 14px; }
+.refresh-telemetry-source ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.refresh-telemetry-source li { display: grid; gap: 2px; font-size: 12px; }
+.refresh-telemetry-source li small { color: var(--dim); line-height: 1.5; overflow-wrap: anywhere; }

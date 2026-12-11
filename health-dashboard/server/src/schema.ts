@@ -330,3 +330,24 @@ export const syncLog = sqliteTable("sync_log", {
   sourceUpdatedAt: integer("source_updated_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// H-FRESH-001 measurement baseline (additive, migration 0021):
+// attempt-linked refresh lifecycle metadata recorded only from this
+// migration forward. Rows carry server-observed clocks, a fixed event
+// and callback-outcome vocabulary, and—for callbacks whose validated
+// payload actually carries them—the source read-start version and
+// top-level data date. They never carry health/training values,
+// counts, payloads, free text, upstream JSON, device/workout ids,
+// prompts, task ids, or error messages. attempt_id is server-internal
+// join identity and is never returned by diagnostics. Historical
+// refresh_state/sync_log rows are never backfilled into this table.
+export const refreshTelemetryEvents = sqliteTable("refresh_telemetry_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  source: text("source", { enum: ["health", "strength"] }).notNull(),
+  attemptId: text("attempt_id").notNull(),
+  event: text("event", { enum: ["claimed", "reused", "task_attached", "spawn_failed", "callback_settled", "callback_duplicate", "callback_ignored", "task_failed", "contract_unsatisfied", "unconfirmed", "timeout"] }).notNull(),
+  outcome: text("outcome", { enum: ["applied", "duplicate", "conflict", "ignored"] }),
+  occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
+  sourceReadStartedAt: integer("source_read_started_at", { mode: "timestamp_ms" }),
+  dataDate: text("data_date"),
+});

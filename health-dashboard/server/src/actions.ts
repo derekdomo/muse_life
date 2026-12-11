@@ -46,6 +46,7 @@ type RefreshSource,
 type StoredRefreshState,
 } from "./refresh-state";
 import { syncLogNote, syncLogNoteForRead, type SyncLogCategory } from "./sync-log-text";
+import { hasClaimedTelemetry, loadRefreshTelemetry, recordRefreshTelemetry, type RefreshTelemetrySummary } from "./refresh-telemetry";
 
 const statusSchema = z.enum(["正常", "偏低", "偏高", "数据缺失"]);
 
@@ -1337,6 +1338,51 @@ const sourceFreshnessSchema = z.object({
   detail: z.string(),
 });
 
+// H-FRESH-001 aggregate refresh telemetry (owner-only dataStatus).
+// Deliberately no attempt/task ids, data dates, payload values, or
+// free text: only counts, observation clocks, measurable durations,
+// and fixed unknown-clock labels. Null duration means unknown or
+// below the sample threshold, never zero.
+const telemetryDurationSchema = z.object({
+  sampleCount: z.number().int().nonnegative(),
+  latestMs: z.number().nonnegative().nullable(),
+  medianMs: z.number().nonnegative().nullable(),
+  p90Ms: z.number().nonnegative().nullable(),
+});
+const sourceTelemetrySchema = z.object({
+  source: z.enum(["health", "strength"]),
+  observationStart: z.string().datetime().nullable(),
+  observationEnd: z.string().datetime().nullable(),
+  attemptCount: z.number().int().nonnegative(),
+  completedSampleCount: z.number().int().nonnegative(),
+  reuseCount: z.number().int().nonnegative(),
+  failureCount: z.number().int().nonnegative(),
+  timeoutCount: z.number().int().nonnegative(),
+  failures: z.object({
+    spawnFailed: z.number().int().nonnegative(),
+    taskFailed: z.number().int().nonnegative(),
+    contractUnsatisfied: z.number().int().nonnegative(),
+    unconfirmed: z.number().int().nonnegative(),
+    callbackConflict: z.number().int().nonnegative(),
+    callbackIgnored: z.number().int().nonnegative(),
+  }),
+  duplicateCallbackCount: z.number().int().nonnegative(),
+  ignoredCallbackCount: z.number().int().nonnegative(),
+  durations: z.object({
+    claimToTask: telemetryDurationSchema,
+    taskToCallback: telemetryDurationSchema,
+    claimToCallback: telemetryDurationSchema,
+    readStartToCallback: telemetryDurationSchema,
+  }),
+  upstreamLatency: z.string(),
+});
+const refreshTelemetrySchema = z.object({
+  available: z.boolean(),
+  health: sourceTelemetrySchema,
+  strength: sourceTelemetrySchema,
+  clientDisplay: z.string(),
+});
+
 const dataStatusSchema = z.object({
   generatedAt: z.string().datetime(),
   health: sourceFreshnessSchema,
@@ -1344,6 +1390,7 @@ const dataStatusSchema = z.object({
   overall: z.enum(["ok", "stale", "partial", "empty"]),
   overallLabel: z.string(),
   recentLogs: z.array(syncLogEntrySchema).max(8),
+  telemetry: refreshTelemetrySchema,
 });
 
 // One HealthKit workout type's sessions on a unified-timeline day
@@ -3311,14 +3358,20 @@ async function startRefresh(
 ): Promise<RefreshStartResult> {
   const claim = await claimRefreshAttempt(ctx, source);
   if (!claim.claimed) {
+    if (claim.state.status === "running" && claim.state.attemptId) {
+      await recordRefreshTelemetry(ctx, { source, attemptId: claim.state.attemptId, event: "reused" });
+    }
     return { state: claim.state, reused: true, accepted: claim.state.status === "running" };
   }
   const attemptId = claim.state.attemptId;
   if (!attemptId) return { state: claim.state, reused: false, accepted: false };
+  const claimedAt = claim.state.lastAttemptAt ? new Date(claim.state.lastAttemptAt) : new Date();
+  await recordRefreshTelemetry(ctx, { source, attemptId, event: "claimed", occurredAt: Number.isNaN(claimedAt.getTime()) ? new Date() : claimedAt });
   let task: Awaited<ReturnType<Ctx["agent"]["spawnTask"]>>;
   try {
     task = await ctx.agent.spawnTask(promptForAttempt(attemptId), { expectsAction, allowParallel: true });
   } catch (error) {
+    const failedAt = new Date();
     const failed = await failRefreshAttempt(
       ctx,
       source,
@@ -3327,24 +3380,36 @@ async function startRefresh(
       isSharedArtifactUnavailable(error)
         ? "共享页面不能启动本地同步任务；请在 Muse 原看板同步，已存数据保持不变。"
         : "同步任务暂时无法启动，可重试；上次成功数据保持不变。",
+      failedAt,
     );
-    if (failed.transitioned) await logRefreshFailure(ctx, failed.state);
+    if (failed.transitioned) {
+      await recordRefreshTelemetry(ctx, { source, attemptId, event: "spawn_failed", occurredAt: failedAt });
+      await logRefreshFailure(ctx, failed.state);
+    }
     ctx.invalidateQueries(["dashboard"]);
     return { state: failed.state, reused: false, accepted: false };
   }
   if (!task.ok) {
+    const failedAt = new Date();
     const failed = await failRefreshAttempt(
       ctx,
       source,
       attemptId,
       "spawn_failed",
       "同步任务暂时无法启动，可重试；上次成功数据保持不变。",
+      failedAt,
     );
-    if (failed.transitioned) await logRefreshFailure(ctx, failed.state);
+    if (failed.transitioned) {
+      await recordRefreshTelemetry(ctx, { source, attemptId, event: "spawn_failed", occurredAt: failedAt });
+      await logRefreshFailure(ctx, failed.state);
+    }
     ctx.invalidateQueries(["dashboard"]);
     return { state: failed.state, reused: false, accepted: false };
   }
-  const state = await attachRefreshTask(ctx, source, attemptId, task.taskId);
+  const attachedAt = new Date();
+  const attached = await attachRefreshTask(ctx, source, attemptId, task.taskId, attachedAt);
+  if (attached.transitioned) await recordRefreshTelemetry(ctx, { source, attemptId, event: "task_attached", occurredAt: attachedAt });
+  const state = attached.state;
   ctx.invalidateQueries(["dashboard"]);
   return { state, reused: false, accepted: state.status === "running" || state.status === "success" };
 }
@@ -3371,8 +3436,12 @@ async function reconcileRefreshState(ctx: Ctx, state: StoredRefreshState): Promi
       const result = await ctx.agent.status(state.taskId);
       const decision = refreshTaskStatusDecision(result.status, result.returnContractStatus);
       if (decision) {
-        const failed = await failRefreshAttempt(ctx, state.source, state.attemptId, decision.errorCode, decision.error);
+        const failedAt = new Date();
+        const failed = await failRefreshAttempt(ctx, state.source, state.attemptId, decision.errorCode, decision.error, failedAt);
         if (failed.transitioned) {
+          if (decision.errorCode === "task_failed" || decision.errorCode === "contract_unsatisfied" || decision.errorCode === "unconfirmed") {
+            await recordRefreshTelemetry(ctx, { source: state.source, attemptId: state.attemptId, event: decision.errorCode, occurredAt: failedAt });
+          }
           await logRefreshFailure(ctx, failed.state);
           ctx.invalidateQueries(["dashboard"]);
         }
@@ -3383,8 +3452,10 @@ async function reconcileRefreshState(ctx: Ctx, state: StoredRefreshState): Promi
       // bounded, retryable exit if status stays unavailable.
     }
   }
-  const expired = await expireRefreshAttempt(ctx, state);
+  const expiredAt = new Date();
+  const expired = await expireRefreshAttempt(ctx, state, expiredAt);
   if (expired.transitioned) {
+    await recordRefreshTelemetry(ctx, { source: state.source, attemptId: state.attemptId, event: "timeout", occurredAt: expiredAt });
     await logRefreshFailure(ctx, expired.state);
     ctx.invalidateQueries(["dashboard"]);
   }
@@ -3400,13 +3471,57 @@ async function reconcileRefreshStates(ctx: Ctx): Promise<Record<RefreshSource, S
   return { health, strength };
 }
 
+interface CallbackTelemetryMetadata {
+  sourceReadStartedAt: Date | null;
+  dataDate: string | null;
+}
+
+function callbackTelemetryMetadata(updatedAt: string | null, dataDate: string | null): CallbackTelemetryMetadata {
+  const parsed = updatedAt ? new Date(updatedAt) : null;
+  return {
+    sourceReadStartedAt: parsed && !Number.isNaN(parsed.getTime()) ? parsed : null,
+    dataDate,
+  };
+}
+
+async function recordNonApplyingCallback(
+  ctx: Ctx,
+  source: RefreshSource,
+  attemptId: string | undefined,
+  disposition: "duplicate" | "ignored",
+  metadata: CallbackTelemetryMetadata,
+): Promise<void> {
+  if (!attemptId) return;
+  // A duplicate matches the durable current attempt. An ignored id is
+  // recorded only when a claimed telemetry row proves it is a real
+  // earlier attempt; arbitrary/legacy ids fabricate nothing.
+  if (disposition === "ignored" && !(await hasClaimedTelemetry(ctx, source, attemptId))) return;
+  await recordRefreshTelemetry(ctx, {
+    source,
+    attemptId,
+    event: disposition === "duplicate" ? "callback_duplicate" : "callback_ignored",
+    outcome: disposition,
+    ...metadata,
+  });
+}
+
 async function finishRefreshCallback(
   ctx: Ctx,
   source: RefreshSource,
   attemptId: string,
   outcome: PersistOutcome,
+  metadata: CallbackTelemetryMetadata,
 ): Promise<void> {
-  const settled = await settleRefreshCallback(ctx, source, attemptId, outcome);
+  const settledAt = new Date();
+  const settled = await settleRefreshCallback(ctx, source, attemptId, outcome, settledAt);
+  if (settled.transitioned) {
+    await recordRefreshTelemetry(ctx, { source, attemptId, event: "callback_settled", outcome, occurredAt: settledAt, ...metadata });
+  } else if (await hasClaimedTelemetry(ctx, source, attemptId)) {
+    // Snapshot arbitration produced an outcome, but a newer attempt
+    // had already replaced this one, so it was not this attempt's
+    // settlement and must not become a completed latency sample.
+    await recordRefreshTelemetry(ctx, { source, attemptId, event: "callback_ignored", outcome, occurredAt: settledAt, ...metadata });
+  }
   if (settled.transitioned && settled.state.status === "error") {
     await logRefreshFailure(ctx, settled.state);
   }
@@ -3709,6 +3824,7 @@ function buildDataStatus(
   strength: StrengthLoad,
   logs: SyncLogEntry[],
   refreshStates: Record<RefreshSource, StoredRefreshState>,
+  telemetry: RefreshTelemetrySummary,
   now: Date = new Date(),
 ): DataStatus {
   const healthFresh = health.state === "ok" && health.snapshot
@@ -3741,7 +3857,7 @@ function buildDataStatus(
   else if (healthFresh.freshness === "missing" || strengthFresh.freshness === "missing") { overall = "partial"; overallLabel = "有一边还没有数据"; }
   else if (healthFresh.freshness === "stale" || strengthFresh.freshness === "stale") { overall = "stale"; overallLabel = "有一边数据已超过 24 小时预期刷新周期"; }
   else if (healthFresh.freshness === "today" || strengthFresh.freshness === "today") { overall = "ok"; overallLabel = "数据在今天更新过"; }
-  return { generatedAt: now.toISOString(), health: healthFresh, strength: strengthFresh, overall, overallLabel, recentLogs: logs };
+  return { generatedAt: now.toISOString(), health: healthFresh, strength: strengthFresh, overall, overallLabel, recentLogs: logs, telemetry };
 }
 
 // Unified timeline built from whichever sources are usable (H-SOURCE-001):
@@ -4679,7 +4795,7 @@ export const Actions = {
       const strengthLoad = await loadStrengthSnapshot(ctx);
       const strength = effectiveStrength(healthLoad, strengthLoad);
       const logs = await loadRecentLogs(ctx);
-      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs, refreshStates);
+      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs, refreshStates, await loadRefreshTelemetry(ctx));
       const unifiedTimeline = buildUnifiedTimeline(healthLoad.snapshot, strength);
       // H4.4: the owner's status periods load on every owner path —
       // they are the owner's own declarations, independent of either
@@ -5248,8 +5364,11 @@ export const Actions = {
       const { refreshAttemptId, ...snapshot } = args;
       const state = await loadRefreshState(ctx, "health");
       const disposition = refreshCallbackDisposition(state, refreshAttemptId);
-      if (disposition === "duplicate") return { ok: true, forbidden: false, outcome: "duplicate" };
-      if (disposition === "ignored") return { ok: true, forbidden: false, outcome: "ignored" };
+      const telemetryMetadata = callbackTelemetryMetadata(snapshot.updatedAt, snapshot.dataDate);
+      if (disposition === "duplicate" || disposition === "ignored") {
+        await recordNonApplyingCallback(ctx, "health", refreshAttemptId, disposition, telemetryMetadata);
+        return { ok: true, forbidden: false, outcome: disposition };
+      }
       let nextSnapshot: Snapshot = snapshot;
       if (snapshot.strengthTraining.updatedAt === null && snapshot.strengthTraining.workouts.length === 0) {
         const db = ctx.db<typeof schema>();
@@ -5266,7 +5385,7 @@ export const Actions = {
       }
       const outcome = await persistSnapshot(ctx, nextSnapshot);
       if (disposition === "apply" && refreshAttemptId) {
-        await finishRefreshCallback(ctx, "health", refreshAttemptId, outcome);
+        await finishRefreshCallback(ctx, "health", refreshAttemptId, outcome, telemetryMetadata);
       }
       return { ok: true, forbidden: false, outcome };
     },
@@ -5283,11 +5402,15 @@ export const Actions = {
       const { refreshAttemptId, ...strength } = args;
       const state = await loadRefreshState(ctx, "strength");
       const disposition = refreshCallbackDisposition(state, refreshAttemptId);
-      if (disposition === "duplicate") return { ok: true, forbidden: false, outcome: "duplicate" };
-      if (disposition === "ignored") return { ok: true, forbidden: false, outcome: "ignored" };
+      // Strength has no top-level data date; a null version stays null.
+      const telemetryMetadata = callbackTelemetryMetadata(strength.updatedAt, null);
+      if (disposition === "duplicate" || disposition === "ignored") {
+        await recordNonApplyingCallback(ctx, "strength", refreshAttemptId, disposition, telemetryMetadata);
+        return { ok: true, forbidden: false, outcome: disposition };
+      }
       const outcome = await persistStrengthSnapshot(ctx, strength);
       if (disposition === "apply" && refreshAttemptId) {
-        await finishRefreshCallback(ctx, "strength", refreshAttemptId, outcome);
+        await finishRefreshCallback(ctx, "strength", refreshAttemptId, outcome, telemetryMetadata);
       }
       return { ok: true, forbidden: false, outcome };
     },
@@ -5368,7 +5491,7 @@ export const Actions = {
       const strengthLoad = await loadStrengthSnapshot(ctx);
       const strength = effectiveStrength(healthLoad, strengthLoad);
       const logs = await loadRecentLogs(ctx);
-      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs, refreshStates);
+      const dataStatus = buildDataStatus(healthLoad, strengthLoad, logs, refreshStates, await loadRefreshTelemetry(ctx));
       const timeline = buildUnifiedTimeline(healthLoad.snapshot, strength);
       const checks: z.infer<typeof diagnosticsResponse>["checks"] = [];
       if (healthLoad.state === "ok" && healthLoad.snapshot) {

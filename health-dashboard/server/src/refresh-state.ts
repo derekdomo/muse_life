@@ -197,14 +197,18 @@ export async function attachRefreshTask(
   attemptId: string,
   taskId: string,
   now: Date = new Date(),
-): Promise<StoredRefreshState> {
+): Promise<{ transitioned: boolean; state: StoredRefreshState }> {
   const db = ctx.db<typeof schema>();
   const table = schema.refreshState;
   const written = await db.update(table)
     .set({ taskId, updatedAt: now })
     .where(and(eq(table.source, source), eq(table.attemptId, attemptId), sql`${table.taskId} IS NULL`))
     .returning();
-  return written[0] ? stateFromRow(written[0]) : loadRefreshState(ctx, source);
+  // H-FRESH-001: report whether THIS call attached the task, so
+  // telemetry records only a real dispatch clock.
+  return written[0]
+    ? { transitioned: true, state: stateFromRow(written[0]) }
+    : { transitioned: false, state: await loadRefreshState(ctx, source) };
 }
 
 const completableAttempt = (table: typeof schema.refreshState) =>

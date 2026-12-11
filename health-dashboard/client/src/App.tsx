@@ -5607,6 +5607,51 @@ function freshnessSymbol(freshness: DataStatus["health"]["freshness"]): string {
   return "—";
 }
 
+
+// H-FRESH-001 diagnostic block: aggregate counts and measurable
+// internal intervals only. It intentionally has no attempt/task ids
+// or personal values; missing clocks read 未知 and small samples read
+// 样本不足, never zero and never a speedup claim.
+type SourceTelemetry = DataStatus["telemetry"]["health"];
+type TelemetryDuration = SourceTelemetry["durations"]["claimToCallback"];
+function telemetryMsLabel(ms: number | null): string {
+  if (ms === null) return "未知";
+  if (ms < 1000) return `${Math.round(ms)} 毫秒`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} 秒`;
+  return `${(ms / 60_000).toFixed(1)} 分钟`;
+}
+function TelemetryDurationLine({ label, value }: { label: string; value: TelemetryDuration }) {
+  return <li><span>{label}</span><small>最近 {telemetryMsLabel(value.latestMs)} · 样本 {value.sampleCount} · 中位 {value.medianMs === null ? `样本不足（需 5）` : telemetryMsLabel(value.medianMs)} · p90 {value.p90Ms === null ? `样本不足（需 10）` : telemetryMsLabel(value.p90Ms)}</small></li>;
+}
+function RefreshTelemetryDetails({ telemetry }: { telemetry: DataStatus["telemetry"] }) {
+  const sources: Array<{ label: string; row: SourceTelemetry }> = [
+    { label: "Apple 健康", row: telemetry.health },
+    { label: "训练记录", row: telemetry.strength },
+  ];
+  return (
+    <details className="sync-log-details refresh-telemetry-details">
+      <summary>◐ 同步耗时诊断 · 量测基线</summary>
+      {!telemetry.available ? <p role="status">✕ 遥测读取失败；同步本身不受影响，也不把失败当成 0 样本。</p> : sources.map(({ label, row }) => (
+        <div className="refresh-telemetry-source" key={row.source}>
+          <strong>{row.attemptCount ? "✓" : "○"} {label}</strong>
+          {row.attemptCount === 0 ? <p>尚无新遥测样本；只从本次上线后的真实尝试开始记录，不回填历史。</p> : <>
+            <p>观测窗口 {row.observationStart ? updatedLabel(row.observationStart) : "未知"} → {row.observationEnd ? updatedLabel(row.observationEnd) : "未知"} · 尝试 {row.attemptCount} · 可测完成样本 {row.completedSampleCount} · 在途复用 {row.reuseCount}</p>
+            <p>✕ 失败 {row.failureCount}（启动 {row.failures.spawnFailed} · 任务 {row.failures.taskFailed} · 无回传 {row.failures.contractUnsatisfied} · 未确认 {row.failures.unconfirmed} · 冲突 {row.failures.callbackConflict} · 旧版本 {row.failures.callbackIgnored}） · ▲ 超时 {row.timeoutCount} · 重复回调 {row.duplicateCallbackCount} · 忽略回调 {row.ignoredCallbackCount}</p>
+            <ul>
+              <TelemetryDurationLine label="认领 → 任务派发" value={row.durations.claimToTask} />
+              <TelemetryDurationLine label="任务派发 → 回调结算" value={row.durations.taskToCallback} />
+              <TelemetryDurationLine label="认领 → 回调结算" value={row.durations.claimToCallback} />
+              <TelemetryDurationLine label="来源读取起点 → 回调结算" value={row.durations.readStartToCallback} />
+            </ul>
+          </>}
+          <p>? 上游延迟：{row.upstreamLatency}</p>
+        </div>
+      ))}
+      <p>? 客户端展示时刻：{telemetry.clientDisplay}。样本达到同口径门槛前不做改前/改后对比，也不调整定时器。</p>
+    </details>
+  );
+}
+
 function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { dataStatus: DataStatus | null; unifiedTimeline: UnifiedDay[]; displayUnit: string; marks?: StatusMarkMap }) {
   const queryClient = useQueryClient();
   const [diag, setDiag] = useState<{ verdict: string; checks: Array<{ key: string; label: string; ok: boolean; detail: string }> } | null>(null);
@@ -5677,6 +5722,7 @@ function DataStatusPanel({ dataStatus, unifiedTimeline, displayUnit, marks }: { 
           <ul>{diag.checks.map((check) => <li key={check.key}><span aria-hidden="true">{check.ok ? "✓" : "!"}</span><div><strong>{check.label}</strong><small>{check.detail}</small></div></li>)}</ul>
         </div>
       ) : null}
+      <RefreshTelemetryDetails telemetry={dataStatus.telemetry} />
       {dataStatus.recentLogs.length ? (
         <details className="sync-log-details">
           <summary>同步台账 · 最近 {dataStatus.recentLogs.length} 条</summary>

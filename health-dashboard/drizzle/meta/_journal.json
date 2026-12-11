@@ -141,6 +141,13 @@
       "when": 1796893625953,
       "tag": "0020_add_per_source_refresh_state",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796969002796,
+      "tag": "0021_add_refresh_telemetry_events",
+      "breakpoints": true
     }
   ]
 }
