@@ -1,0 +1,84 @@
+{
+  "baseHead": "b215bef09bfd6426a69b764597969842dc16f314",
+  "batch": {
+    "actions": [
+      "getReport",
+      "setListingDecision",
+      "initializeReport",
+      "refreshReport",
+      "ingestResearch"
+    ],
+    "app": "house-hunting",
+    "artifact": "space-2",
+    "artifactRepositoryByteIdentical": true,
+    "directNamedHandlerCallsOutsideIdentityValidator": 5,
+    "followUpAfter": 33,
+    "followUpAfterByApp": {
+      "health-dashboard": 18,
+      "weekly-finance": 10,
+      "workout-log": 5
+    },
+    "followUpBefore": 38,
+    "validator": "house-hunting/validate-audit12-house-handlers.mjs",
+    "validatorSha256": "8dce069254805b71fee0a4de8afccb79ee13ee5240479b1bf245b8f97db93c3b"
+  },
+  "coverage": {
+    "getReport": "No published report honest empty state; unpublished candidate pointer stays invisible; actionable active-only, degraded contingent/pending/unknown, sold/off_market absent from the recommendation surface.",
+    "ingestResearch": "Synthetic success publishes after non-Redfin filtering, candidate unpublished first, rubric-score ordering with actionable then degraded then sold history, previous price by stable key, publish CAS pointer and lastSuccessAt, final published flag; wrong/missing generation ignored with zero writes; fewer than three verified rows and duplicate URL keep the previous issue with zero insert/publish.",
+    "initializeReport": "Empty-database first creation asserted by created status, write structure, published flag, listing batch bound to the new reportId, unique ranks, and pointer only; listing details neither printed nor copied.",
+    "refreshReport": "Synthetic spawn success with generation minted, claim cleared, lastAttemptAt written, lastSuccessAt untouched, capturing fake spawn called once with ingestResearch contract and stored generation, CAS taskId write; stale running can restart with a new generation; conditional-write zero rows returns already_running with zero spawn.",
+    "setListingDecision": "Existing record updated with one mutually exclusive UPDATE and no insert; decision=null clears."
+  },
+  "generatedForRun": "2026-12-11 05:55 PST (America/Los_Angeles)",
+  "limitations": [
+    "Synthetic recording doubles do not prove real SQLite WHERE/CAS matching, transaction atomicity, zod boundary validation, or the real agent backend.",
+    "Claim-competition loser reread, spawn-tail CAS-miss branches, and ingest save-exception branch remain uncovered.",
+    "Synthetic validator evidence is not PM acceptance and not owner runtime evidence.",
+    "The two repository-only old migration copies (0011_add_readiness_tip_cache / 0012_plan_versioning, neither in the journal) remain undeleted pending user confirmation."
+  ],
+  "mutantControls": [
+    "sold/off_market leaking into the degraded partition flipped the recommendation-surface assertion; the validator notes exclusion is doubly guarded by visibleRows filtering and tier partitioning.",
+    "Generation gate accepting a mismatch flipped the ignored-callback assertion.",
+    "Ingest minimum verified rows lowered from 3 to 1 flipped the keep-previous-issue assertion."
+  ],
+  "requirement": "AUDIT-12",
+  "runs": [
+    {
+      "command": "bun validate-audit12-house-handlers.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "mutantsFlipped": 3,
+      "mutantsTotal": 3,
+      "passed": 44,
+      "total": 44
+    },
+    {
+      "command": "bun validate-l0-access-errors.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "summary": "PASS, 3/3 mutants flipped"
+    },
+    {
+      "command": "node validate-house-refresh.mjs",
+      "environment": "artifact",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 76
+    },
+    {
+      "command": "node house-hunting/validate-house-refresh.mjs",
+      "environment": "repository",
+      "exitCode": 0,
+      "failed": 0,
+      "passed": 76
+    },
+    {
+      "command": "bun house-hunting/validate-audit12-house-handlers.mjs",
+      "environment": "repository",
+      "exitCode": 1,
+      "reason": "missing-package:@hatch/space-sdk",
+      "status": "environment-blocked"
+    }
+  ],
+  "safety": "Validator and evidence only; no production code, UI, formula, permission, schema, migration, sync chain, timer, or stored data changed; no real refresh, research task, sync, ingest, or mutation; no app.db, secret, or real personal data read or committed."
+}
