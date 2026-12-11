@@ -10236,3 +10236,13 @@
 - 局限：合成验证器与源码对账不是 PM 验收、不是 owner 运行证据；monthly-facts 本轮未实跑，线上验证器同步到带 access 断言后仍须复跑确认；仓库独有两份旧迁移副本（0011_add_readiness_tip_cache / 0012_plan_versioning，均不在 journal）处置涉及移除/归档，按红线未删除、需用户确认。`AUDIT-12` 保持 [ ]。仅实现方交付，非 PM 验收。
 - 顺延：space-3 线上 validate-monthly-facts 验证器同步与复跑至后续轮次；两份仓库旧迁移处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。
 - 回滚：删除本轮证据 JSON 并反向应用 plans.md 登记与 changes.md 条目；线上 app 零改动，无 migration 或数据回滚。
+
+## 2026-12-11 03:55 PST plans-sync（muse_life）：AUDIT-12 monthly-facts 同步复跑与四款证据合并
+
+- 任务与队列：基线 `59a9bac223e86cb74ea0b3c57ed69a324d3f6e8f`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 59a9bac223e86cb74ea0b3c57ed69a324d3f6e8f..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审；接上一轮顺延，推进 P2 `AUDIT-12` 的 space-3 线上 validate-monthly-facts 验证器同步与复跑。所有权在他人、运行待验与需用户拍板条目不动；muse_incubator 未碰。用户可见增量 0 组（证据尾巴）。
+- 改了什么：space-3 builder 只同步 `validate-monthly-facts.mjs` 第 337 行唯一陈旧断言（ingest failure branch returns issue:null），由 L0.3 前无 access 字面串改为当前 `return { access: "granted", ok: false, savedMonths: 0, issue: null };`；改前确认线上 `server/src/actions.ts` 第 7815、7868 行含该精确字面串，ok:false / savedMonths:0 / issue:null 语义不变。仓库 `weekly-finance/validate-monthly-facts.mjs` 原本已是同一断言，故仓库生产/验证器代码零改动。未改 UI、公式、权限、schema、迁移、同步/刷新/ingest 路径或存储数据，未触发真实同步/ingest/刷新/mutation，未删除任何文件或数据。
+- 涉及文件：线上 space-3 `validate-monthly-facts.mjs`（仅验证器断言）；仓库 `regression-evidence/2026-12-11-0355-four-apps.json`（新，干净基线仓库复跑）、`regression-evidence/2026-12-11-0355-consolidated.json`（新，116 份逐项环境与来源合并）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人/健康/财务/训练数据。
+- 验证证据：artifact 环境实跑 `bun validate-monthly-facts.mjs`，输出 `validate-monthly-facts: 73/73 passed`、退出码 0、无 FAIL 行（预存 72/73 的唯一失败已消除，未暴露其他失败）。仓库在干净基线 `59a9bac223e86cb74ea0b3c57ed69a324d3f6e8f`（dirtyFiles=0）实跑四款回归：116 个验证器，94 pass / 22 environment-blocked / 0 fail / 0 timeout；逐款 house-hunting 7+1、weekly-finance 17+11、health-dashboard 42+5、workout-log 28+5（仓库通过+artifact 环境通过）。合并脚本断言 22 个 environment-blocked 集合与 02:55 artifact 证据集合完全一致、116 个 app/script 唯一、逐项 status=pass 且退出码 0。提交身份经 git config 核对为 Xiangyu Sun <derekdomo@outlook.com>。
+- 局限：116/116 是跨轮次证据合并，不是同一时点全量运行——仓库 94 份为本轮干净基线复跑，artifact 21 份为 02:55 轮记录，monthly-facts 为本轮同步后复跑。合成验证器与源码断言不是 PM 验收、不是 owner 运行证据。仓库独有两份旧迁移副本（0011_add_readiness_tip_cache / 0012_plan_versioning，均不在 journal）处置涉及移除/归档，按红线未删除、需用户确认。`AUDIT-12` 保持 [ ]。仅实现方交付，非 PM 验收。
+- 顺延：两份仓库旧迁移处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）。
+- 回滚：线上验证器第 337 行可反向恢复旧断言（会重现已知 72/73 漂移失败）；仓库删除本轮两份证据 JSON 并反向应用 plans.md 登记与 changes.md 条目。生产代码与数据零改动，无 migration 或数据回滚。
