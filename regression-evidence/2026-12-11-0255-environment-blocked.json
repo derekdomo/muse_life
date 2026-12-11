@@ -1,0 +1,307 @@
+{
+  "requirement": "AUDIT-12",
+  "generatedForRun": "2026-12-11 02:55 PST (America/Los_Angeles)",
+  "baseEvidence": "regression-evidence/2026-12-11-0155-four-apps.json",
+  "baseHead": "6cccf993ce572018d9366713fa80497ee563b9ba",
+  "totals": {
+    "environmentBlockedInRepository": 22,
+    "explicitArtifactPass": 21,
+    "validatorDriftExplained": 1,
+    "productionDefectsFound": 0
+  },
+  "results": [
+    {
+      "app": "house-hunting",
+      "script": "validate-l0-access-errors.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-l0-access-errors.mjs",
+      "exitCode": 0,
+      "passed": 162,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy; 3/3 mutants flipped (mutants not in 162)"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-available-cash.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-available-cash.mjs",
+      "exitCode": 0,
+      "passed": 101,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-cashflow.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-cashflow.mjs",
+      "exitCode": 0,
+      "passed": 90,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-check-progress.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-check-progress.mjs",
+      "exitCode": 0,
+      "passed": 68,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-facts-card.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-facts-card.mjs",
+      "exitCode": 0,
+      "passed": 149,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-holdings.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-holdings.mjs",
+      "exitCode": 0,
+      "passed": 66,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-investment-performance.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-investment-performance.mjs",
+      "exitCode": 0,
+      "passed": 106,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-l0-access-errors.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-l0-access-errors.mjs",
+      "exitCode": 0,
+      "passed": 46,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-monthly-facts.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "validator-drift-explained-not-rerun-this-round",
+      "preexistingOnlineResult": "72/73",
+      "failingCheck": "ingest failure branch returns issue:null",
+      "finding": "Online validator still matches the pre-L0.3 literal without access; online production returns access:\"granted\" with unchanged ok:false, savedMonths:0, issue:null. Repository validator line 337 already expects the access form and repository source contains it. Inspection was static (no exec); no production defect found and no code changed this round."
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-payload.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:typescript",
+      "artifactStatus": "pass",
+      "command": "bun validate-payload.mjs",
+      "exitCode": 0,
+      "passed": 50,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-source-ledger.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-source-ledger.mjs",
+      "exitCode": 0,
+      "passed": 69,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-tx-review.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-tx-review.mjs",
+      "exitCode": 0,
+      "passed": 58,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-l0-access-logs.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-l0-access-logs.mjs",
+      "exitCode": 0,
+      "passed": 89,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-refresh-state.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-refresh-state.mjs",
+      "exitCode": 0,
+      "passed": 37,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-refresh-telemetry.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-refresh-telemetry.mjs",
+      "exitCode": 0,
+      "passed": 34,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-rewards.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:drizzle-orm",
+      "artifactStatus": "pass",
+      "command": "node validate-rewards.mjs",
+      "exitCode": 0,
+      "passed": 122,
+      "failed": 0,
+      "failLines": []
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-steps-contract.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:zod",
+      "artifactStatus": "pass",
+      "command": "node validate-steps-contract.mjs",
+      "exitCode": 0,
+      "passed": 14,
+      "failed": 0,
+      "failLines": [],
+      "note": "script prints ALL CHECKS PASSED; 14 PASS lines"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-l0-privacy.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-l0-privacy.mjs",
+      "exitCode": 0,
+      "passed": 112,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-plan-safe.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-plan-safe.mjs",
+      "exitCode": 0,
+      "passed": 226,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-plan-versioning.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-plan-versioning.mjs",
+      "exitCode": 0,
+      "passed": 34,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-readiness-sync-state.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@hatch/space-sdk",
+      "artifactStatus": "pass",
+      "command": "bun validate-readiness-sync-state.mjs",
+      "exitCode": 0,
+      "passed": 42,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-rotation.mjs",
+      "repositoryStatus": "environment-blocked",
+      "repositoryReason": "missing-package:@libsql/client",
+      "artifactStatus": "pass",
+      "command": "node validate-rotation.mjs",
+      "exitCode": 0,
+      "passed": 54,
+      "failed": 0,
+      "failLines": [],
+      "note": "isolated copy; Node validator (stripTypeScriptTypes)"
+    }
+  ],
+  "workoutCountReconciliation": {
+    "onlineValidateMjs": 31,
+    "repositoryValidateMjs": 33,
+    "repositoryOnly": [
+      {
+        "script": "validate-d1.mjs",
+        "repositoryStatus": "pass",
+        "summaryLine": "validate-d1: 36/36 passed"
+      },
+      {
+        "script": "validate-progression.mjs",
+        "repositoryStatus": "pass",
+        "summaryLine": "43 passed, 0 failed"
+      }
+    ]
+  },
+  "limitations": [
+    "Synthetic validators in artifact environments; not PM acceptance and not owner runtime evidence.",
+    "validate-monthly-facts.mjs was not rerun this round: 72/73 is the preexisting online result and this round statically reconciled the single failing assertion.",
+    "Two repository-only old migration copies remain undecided; no file or data was deleted."
+  ],
+  "safety": "No production code, formula, permission, schema, migration or sync-chain change; no real sync/ingest/refresh; no app.db or real personal data read or committed."
+}
