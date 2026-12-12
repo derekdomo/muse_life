@@ -26,6 +26,8 @@ check('c2pa uuid classified as provenance',
   scanBinaryStrings('a.png', binary(`c2pa asset ${uuid}`), commitEmail)[0]?.classification === 'content_provenance_identifier');
 check('commit email classified separately',
   scanBinaryStrings('a.png', binary(`by ${commitEmail}`), commitEmail)[0]?.classification === 'commit_identity');
+check('history identity set classifies embedded author email',
+  scanBinaryStrings('a.png', binary(`by ${commitEmail}`), new Set([commitEmail]))[0]?.classification === 'commit_identity');
 check('other email unreviewed',
   scanBinaryStrings('a.png', binary(`by ${otherEmail}`), commitEmail)[0]?.classification === 'unreviewed');
 check('home path needs owner decision',

@@ -1,0 +1,453 @@
+{
+  "item": "AUDIT-12",
+  "scope": "repository-root scripts/ gates: validate-*.mjs self-tests and source checks, then audit-*.mjs repository checks, in one run",
+  "runLabel": "2026-12-12 11:55 PST (America/Los_Angeles)",
+  "generatedAt": "2026-12-12T19:59:35.653Z",
+  "git": {
+    "head": "0b15c6249a28e021dfda5cd2e094ef4592406fe8",
+    "dirtyFiles": [
+      "M  .github/workflows/handoff-gate.yml",
+      "M  scripts/audit-privacy-binary.mjs",
+      "M  scripts/audit-privacy-tree.mjs",
+      "A  scripts/validate-ci-root-gates.mjs",
+      "M  scripts/validate-privacy-binary.mjs",
+      "M  scripts/validate-privacy-tree.mjs"
+    ]
+  },
+  "timeoutMs": 30000,
+  "excluded": [
+    {
+      "script": "audit-regression-coverage.mjs",
+      "reason": "requires --evidence <app regression manifest>; run it after scripts/run-regression.mjs"
+    },
+    {
+      "script": "validate-handoff.mjs",
+      "reason": "checks a commit range (base/head arguments); the CI handoff gate runs it"
+    }
+  ],
+  "auditsMissingValidator": [],
+  "validatorsWithoutAudit": [
+    "validate-ci-root-gates.mjs",
+    "validate-l1-compounding-sources.mjs",
+    "validate-regression-runner.mjs",
+    "validate-root-gates-runner.mjs"
+  ],
+  "totals": {
+    "total": 43,
+    "pass": 43,
+    "fail": 0,
+    "environment-blocked": 0,
+    "timeout": 0
+  },
+  "byKind": {
+    "validator": {
+      "total": 24,
+      "pass": 24,
+      "fail": 0,
+      "environment-blocked": 0,
+      "timeout": 0
+    },
+    "audit": {
+      "total": 19,
+      "pass": 19,
+      "fail": 0,
+      "environment-blocked": 0,
+      "timeout": 0
+    }
+  },
+  "results": [
+    {
+      "kind": "validator",
+      "script": "validate-ci-root-gates.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 94,
+      "outputSha256": "80e1df510230c03f79904b00475a27a89faf5c62d45caca25c8dff7439fef634",
+      "summaryLine": "validate-ci-root-gates: 8 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-column-order-safety.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 122,
+      "outputSha256": "9d80062f2d5e570784385086a7d1addbb5df44e7302df783836a45c5d625cc55",
+      "summaryLine": "validate-column-order-safety: 22 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-l01-exception-surface.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 91,
+      "outputSha256": "4e61eab559fafa39f279a63af6067127706d7a2a2718c1a4ae2762cc51dd20d6",
+      "summaryLine": "validate-l01-exception-surface: 15 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-l04-first-launch.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 90,
+      "outputSha256": "2916971af7c7cf6d132b57617e1922f976593fef67c07e4e4f0fff6891dd3b45",
+      "summaryLine": "validate-l04-first-launch: 12 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-l04-health-init.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 88,
+      "outputSha256": "4bd3ddf548ab7945c7af803f986479292acd96e069cd7e5fc98c8582930c33e1",
+      "summaryLine": "validate-l04-health-init: 10 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-l1-compounding-sources.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 173,
+      "outputSha256": "045e1caeb66549c7ba7300d4b0c9de046bff253aed7aae4a1a7c3fd5f366aa90",
+      "summaryLine": "72 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-migration-journals.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 84,
+      "outputSha256": "448fa5e6b5fbee012fcb86debe1968ca698c28c6d46e675be647052af07248a6",
+      "summaryLine": "validate-migration-journals: 13 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-privacy-binary.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 94,
+      "outputSha256": "f3b1fa879b529144b2a624f6f60df5a2c1e2cfafc5ea93a418855f197dbe23a5",
+      "summaryLine": "validate-privacy-binary: 18 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-privacy-tree.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 94,
+      "outputSha256": "6041be1e05080c94c64570145405b47f67620e0214fc2d07ed7e6208fcf2bf85",
+      "summaryLine": "21 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-regression-coverage.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 96,
+      "outputSha256": "b2aec78548af06eb438e24ea089575ff53cd8da09d5d7a02ef80f1fabafc1a71",
+      "summaryLine": "validate-regression-coverage: 14/14 passed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-regression-runner.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1227,
+      "outputSha256": "ece0fd71ffa50a82fff39812e3686796ee2766303daf8784e733a9d8738236f6",
+      "summaryLine": "validate-regression-runner: 8 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-root-gates-runner.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1785,
+      "outputSha256": "a0008a787409531929e11ccdefd6fb5e349e590102c6db47a6b359c86b1f99fc",
+      "summaryLine": "validate-root-gates-runner: 9 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-autoincrement.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 126,
+      "outputSha256": "9a4365a49eb1658e3abf308c7392c190059dcb2d5125f5812de175ea2916afee",
+      "summaryLine": "validate-schema-migration-autoincrement: 35 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-checks.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 158,
+      "outputSha256": "f43ab022d87e629af3f6325949fc57706ddffbf5034ca6321134a455c6c865aa",
+      "summaryLine": "validate-schema-migration-checks: 62 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-columns.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 114,
+      "outputSha256": "34064d9bc21a7318a277ea75a58ea74ea6fde61f4de25eb76294da7ded02c033",
+      "summaryLine": "validate-schema-migration-columns: 20 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-constraints.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 122,
+      "outputSha256": "9d6b7785d51c77f65322bec221a4f375a02814252d4806ea30ecfb7f4b69d393",
+      "summaryLine": "validate-schema-migration-constraints: 32 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-defaults.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 120,
+      "outputSha256": "b71a0dd5da077a66c2ae09da7110b21d38fbbe7477245eb030225c5b4933f01d",
+      "summaryLine": "validate-schema-migration-defaults: 32 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-dml.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 153,
+      "outputSha256": "dab3643709bff303c43469d7d07fe9618ba44aca8724168a0f4c021aecc0a0b3",
+      "summaryLine": "validate-schema-migration-dml: 43 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-foreign-keys.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 175,
+      "outputSha256": "e6c69e75b18ada33368dbf0f90ff0bd6905e0016653a70c1b69340dfad2a6ca0",
+      "summaryLine": "validate-schema-migration-foreign-keys: 71 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-plain-indexes.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 134,
+      "outputSha256": "4db2187467169e593b1964fd06f775427d67fc2559b5e0367747a606b689af25",
+      "summaryLine": "validate-schema-migration-plain-indexes: 66 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-tables.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 99,
+      "outputSha256": "2ebf58fda887b063456ac70ee24d2efb303431016cd9936354bd688fc3b311fb",
+      "summaryLine": "validate-schema-migration-tables: 15 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-triggers-views.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 158,
+      "outputSha256": "4c9d4f507d4520cfff9181db36e2d58416c1b353c1e315782df417ee63ef1b7e",
+      "summaryLine": "validate-schema-migration-triggers-views: 72 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-types.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 104,
+      "outputSha256": "06894a3123eb39a457d3eb2116e4cdb056277e570806394d81e829bb6feb5d2b",
+      "summaryLine": "validate-schema-migration-types: 25 passed, 0 failed"
+    },
+    {
+      "kind": "validator",
+      "script": "validate-schema-migration-unique.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 127,
+      "outputSha256": "b06dbdd80181f94127db5df9773171d6e49f8c5b661163878583e788aa36cf06",
+      "summaryLine": "validate-schema-migration-unique: 53 passed, 0 failed"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-column-order-safety.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 330,
+      "outputSha256": "a342fa274bd43f70826be1b35d3e08ba85cc0aeafd6c9665dcdc4e53df0e28f1",
+      "summaryLine": "audit-column-order-safety: 55/55 checks passed, 0 failures, 9 apps, 66 schema tables (52 same order, 14 reordered), 45 raw inserts, 4 SELECT * shapes"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-l01-exception-surface.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 126,
+      "outputSha256": "6f2fb661d18e8b11c986bea189a44630e51f4ea46ec32e497f424c2036fcca20",
+      "summaryLine": "audit-l01-exception-surface: 33/33 checks passed, 0 failures"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-l04-first-launch.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 129,
+      "outputSha256": "73352c93a02cf0dc6a9c2adb916fee3cb96a41a9efb92bb5d3edc66de3bf5f4f",
+      "summaryLine": "audit-l04-first-launch: 8/8 checks passed, 0 failures"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-l04-health-init.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 157,
+      "outputSha256": "266828424d561cfd11b08816af37ea90efda9c68c25ad319ebd25b664a4ab7b9",
+      "summaryLine": "audit-l04-health-init: 6/6 checks passed, 0 failures, 17 production files, 21 migrations, 2 copy-style insert(s)"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-migration-journals.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 155,
+      "outputSha256": "dacb31ab792f6080840222f68363c9c871b7459c31dc812119fda8a1f113dfd0",
+      "summaryLine": "audit-migration-journals: 64/64 checks passed, 0 failures, 9 apps, 78 migrations"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-privacy-binary.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 2059,
+      "outputSha256": "b4c75b39f9e759a29c6fe691f6315762e9baf5beddcab4fd6fc93d1ed96c484c",
+      "summaryLine": "L0.4 privacy binary audit: 66 binary of 642 tracked, 23344 strings, 48 shape findings, 0 failures, 0 owner-decision, 32 metadata segments. Values not printed."
+    },
+    {
+      "kind": "audit",
+      "script": "audit-privacy-tree.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 1470,
+      "outputSha256": "12a140c6abb0cff6035261b1d4dccd07f1b8e74a7d238c0627fdb63bf91c061d",
+      "summaryLine": "L0.4 privacy tree audit: 642 tracked (576 text, 66 binary), 462 shape findings, 0 failures, 0 owner-decision. Values not printed."
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-autoincrement.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 292,
+      "outputSha256": "ad2eaddd4d6f241911271af0dd52b56ffd39fc680b9fc3ebb7d55819c8ca8b2a",
+      "summaryLine": "audit-schema-migration-autoincrement: 91/91 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 39 autoincrement columns, 0 explicit autoIncrement:false columns"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-checks.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 281,
+      "outputSha256": "e7cc53165ba38c28fcdc69b01d70b4137cf8bae3b908921480e04ce2bb49821b",
+      "summaryLine": "audit-schema-migration-checks: 118/118 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 39 schema enums (6 with a CHECK, 33 without), 13 historical CHECKs, 6 net CHECKs, 169 DDL events"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-columns.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 264,
+      "outputSha256": "a35316e68dc1d58e088d75c5288b4318de7b2b5256836b1d20f2d19fcd03a4ba",
+      "summaryLine": "audit-schema-migration-columns: 82/82 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-constraints.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 188,
+      "outputSha256": "293c09a7706858d82bb24d9647150c42b4c9ef2dfd378f43122a9193084d7e58",
+      "summaryLine": "audit-schema-migration-constraints: 91/91 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 458 nullability columns compared"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-defaults.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 194,
+      "outputSha256": "c21b0350dbc4b1ea97cbb110114f5faab057499b3aa02b6e773c0607f40b41dc",
+      "summaryLine": "audit-schema-migration-defaults: 82/82 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 35 SQL-default columns, 40 app-default columns"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-dml.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 189,
+      "outputSha256": "0062d29e8ab42a4fc7b1bd06b043cb5844c5385ebb8ca991376671ad75f00e5b",
+      "summaryLine": "audit-schema-migration-dml: 109/109 checks passed, 0 failures, 9 apps, 78 migration files, 260 statements, 63 top-level DML (27 INSERT, 33 UPDATE, 3 DELETE, 0 REPLACE), 235 column references, 58 source table references, 3 table-function references, 197 DDL events"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-foreign-keys.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 187,
+      "outputSha256": "710b19b9dc744dd0e4a4d4a0240b3e93b3d1fce1b6b6cefeb680bf5bed01ca70",
+      "summaryLine": "audit-schema-migration-foreign-keys: 100/100 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 14 schema foreign keys, 14 net foreign keys (14 inline, 0 table), 169 DDL events"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-plain-indexes.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 178,
+      "outputSha256": "645ae8bc53c3c63127a07ed2b07ed1f2923dd3a43dcfbf0e3445c5637658acd6",
+      "summaryLine": "audit-schema-migration-plain-indexes: 109/109 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 0 schema plain indexes, 12 net plain indexes, 9 net unique indexes tracked by name, 196 DDL events"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-tables.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 167,
+      "outputSha256": "9445fb1596ea48f3209196d4b095793309ea29d00cb27fd577004c33f6f4c0e7",
+      "summaryLine": "audit-schema-migration-tables: 46/46 checks passed, 0 failures, 9 apps, 66 schema tables, 68 net migrated tables"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-triggers-views.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 179,
+      "outputSha256": "52d84d967a67da1301b3c4085c34820884c5d72d83538e88e9c6591e95f1109b",
+      "summaryLine": "audit-schema-migration-triggers-views: 118/118 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 0 schema view/trigger declarations, 1 historical triggers, 1 net triggers, 0 historical views, 0 net views, 1 TRIGGER tokens, 0 VIEW tokens, 170 DDL events"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-types.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 184,
+      "outputSha256": "7581688a4a14f5f50f285ef1f35ea6cd12d26d03e908ca2d37c8d2c8e039175e",
+      "summaryLine": "audit-schema-migration-types: 73/73 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns"
+    },
+    {
+      "kind": "audit",
+      "script": "audit-schema-migration-unique.mjs",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 194,
+      "outputSha256": "fcc9dd14c04c34d66a7750656689008fc33ff01582f7c27a0b88140a35250e2a",
+      "summaryLine": "audit-schema-migration-unique: 109/109 checks passed, 0 failures, 9 apps, 66 schema tables, 521 schema columns, 2 schema .unique() columns, 10 net unique constraints (1 inline, 0 table, 9 index), 8 migration-only"
+    }
+  ],
+  "limitations": [
+    "Root scripts/ gates only. App validators stay with scripts/run-regression.mjs, and the two excluded scripts need their own inputs (see excluded).",
+    "Each gate keeps its own scope and limitations; this manifest records exit status, summary line and output hash, not the gate full evidence. A gate that exits 0 but prints a known failure format (FAIL or symbol line, failed summary, non-zero failed/failures count, partial x/y passed summary) is recorded as a fail; a failure printed in an unknown wording would still be recorded as a pass.",
+    "Git head and dirty files are the state at run time; gates that read tracked files do not see untracked files.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}

@@ -11,12 +11,13 @@
 // Matched values and metadata contents are never printed, returned,
 // or written to evidence. A shape scan of embedded strings cannot
 // prove that image pixels or non-string metadata carry no personal
-// information, and git history is not inspected.
+// information, and historical file contents are not inspected (only
+// author/committer identity emails are read, as in the text audit).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PATTERNS, classify } from './audit-privacy-tree.mjs';
+import { PATTERNS, classify, readCommitIdentityEmails } from './audit-privacy-tree.mjs';
 
 export function isBinary(data) {
   return data.subarray(0, 8192).includes(0);
@@ -121,8 +122,7 @@ function main() {
   const runLabel = labelIndex >= 0 ? args[labelIndex + 1] : null;
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   const head = git('rev-parse', 'HEAD').trim();
-  let commitEmail = null;
-  try { commitEmail = git('config', 'user.email').trim() || null; } catch { commitEmail = null; }
+  const commitEmail = readCommitIdentityEmails(git);
   const files = git('ls-files', '-z').split('\0').filter(Boolean);
   const findings = [];
   const metadataSegments = [];
@@ -148,7 +148,7 @@ function main() {
     requirement: 'L0.4',
     runLabel,
     baselineHead: head,
-    scope: 'git-tracked binary files at baseline; printable ASCII and UTF-16LE strings shape-scanned; image metadata containers inventoried by kind/offset/length; git history not inspected',
+    scope: 'git-tracked binary files at baseline; printable ASCII and UTF-16LE strings shape-scanned; image metadata containers inventoried by kind/offset/length; historical file contents not inspected; history author/committer identity emails read only to classify commit identity',
     valuesRecorded: false,
     trackedFiles: files.length,
     binaryFiles,
@@ -165,7 +165,7 @@ function main() {
       'Shape scanner only: embedded strings without a known identifier shape are not semantically reviewed.',
       'Image pixels are not inspected; metadata contents are inventoried, never read into evidence.',
       'Compressed or encoded payloads inside binaries are not decoded.',
-      'Git history is not scanned and is not rewritten by this audit.',
+      'Historical file contents are not scanned and history is not rewritten; only author/committer identity emails are read, so an author identity already in commit metadata classifies as commit_identity while any other email stays unreviewed.',
     ],
   };
   if (out) writeFileSync(out, JSON.stringify(evidence, null, 2) + '\n');

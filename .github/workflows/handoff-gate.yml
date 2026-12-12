@@ -20,5 +20,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/validate-handoff.mjs "$BASE_SHA" "$HEAD_SHA"
+      # AUDIT-12: every repository-root validator and audit, with no
+      # --allow-failures. fetch-depth: 0 above also gives the privacy
+      # gates the author/committer identity history they classify by.
+      - name: Run repository root gates
+        run: node scripts/run-root-gates.mjs
       - name: Explain review handoff
         run: echo 'Checks passed. Request PM review against plans.md and changes.md; the three-hour PM watchdog catches missed handoffs. This job does not run semantic acceptance.' >> "$GITHUB_STEP_SUMMARY"

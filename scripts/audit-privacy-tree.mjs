@@ -5,7 +5,10 @@
 // Matched values are never printed, returned, or written to evidence.
 // This is a shape scanner, not a semantic review: it cannot prove that
 // a number in prose is or is not a real health/financial value, and it
-// does not inspect binary contents or git history.
+// does not inspect binary contents or historical file contents. The
+// only history it reads is author/committer identity emails, so the
+// commit-identity classification is the same in a clean CI checkout
+// (no local git user.email) as on the implementer's machine.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -37,10 +40,34 @@ export function isTrackedDbOrEnv(file) {
   return /(^|\/)(?:app\.db|[^/]+\.(?:db|sqlite|sqlite3)|\.env(?:\.[^/]+)?)$/.test(file);
 }
 
+// commitEmail may be one address (older callers and synthetic tests)
+// or the set/array of identity addresses read from repository history.
+export function isCommitIdentity(value, commitEmail) {
+  if (!commitEmail) return false;
+  if (commitEmail instanceof Set) return commitEmail.has(value);
+  if (Array.isArray(commitEmail)) return commitEmail.includes(value);
+  return value === commitEmail;
+}
+
+export function commitIdentityEmailsFromLog(text) {
+  return new Set(text.split('\n').map((line) => line.trim()).filter(Boolean));
+}
+
+// Identity emails only -- no historical file contents. A repository
+// with no commits (or a git failure) yields an empty set, so every
+// email shape stays unreviewed rather than being waved through.
+export function readCommitIdentityEmails(git) {
+  try {
+    return commitIdentityEmailsFromLog(git('log', '--format=%ae%n%ce'));
+  } catch {
+    return new Set();
+  }
+}
+
 export function classify({ category, file, value, context, commitEmail }) {
   const isValidator = basename(file).startsWith('validate-');
   if (category === 'email') {
-    return commitEmail && value === commitEmail ? 'commit_identity' : 'unreviewed';
+    return isCommitIdentity(value, commitEmail) ? 'commit_identity' : 'unreviewed';
   }
   if (category === 'uuid') {
     if (isValidator) return 'test_identifier';
@@ -81,8 +108,7 @@ function main() {
   const runLabel = labelIndex >= 0 ? args[labelIndex + 1] : null;
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   const head = git('rev-parse', 'HEAD').trim();
-  let commitEmail = null;
-  try { commitEmail = git('config', 'user.email').trim() || null; } catch { commitEmail = null; }
+  const commitEmail = readCommitIdentityEmails(git);
   const files = git('ls-files', '-z').split('\0').filter(Boolean);
   const findings = [];
   let textFiles = 0;
@@ -104,7 +130,7 @@ function main() {
     requirement: 'L0.4',
     runLabel,
     baselineHead: head,
-    scope: 'git-tracked files at baseline; text decoded as UTF-8; binary contents and git history not inspected',
+    scope: 'git-tracked files at baseline; text decoded as UTF-8; binary contents and historical file contents not inspected; history author/committer identity emails read only to classify commit identity',
     valuesRecorded: false,
     trackedFiles: files.length,
     textFiles,
@@ -117,7 +143,7 @@ function main() {
     limitations: [
       'Shape scanner only: prose numbers cannot be proven real or synthetic by shape.',
       'Binary files are counted, not content-inspected.',
-      'Git history is not scanned and is not rewritten by this audit.',
+      'Historical file contents are not scanned and history is not rewritten; only author/committer identity emails are read, so an author identity already in commit metadata classifies as commit_identity while any other email stays unreviewed.',
       'Build/inspection UUID classification uses nearby context words, not platform lookup.',
     ],
   };
