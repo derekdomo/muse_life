@@ -1,0 +1,876 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema literal SQL defaults vs net migrated DEFAULTs (repository-shape gate)",
+  "runLabel": "2026-12-12 00:55 PST (America/Los_Angeles)",
+  "baselineHead": "017016378e6d48911c7f870ab1acec30fa1a99e8",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "sqlDefaultColumnCount": 35,
+  "appDefaultColumns": 40,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "comparedColumns": 17,
+      "sqlDefaultColumnCount": 0,
+      "appDefaultColumns": 3,
+      "columnsWithoutAnyDefault": 14,
+      "sqlDefaultColumns": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "comparedColumns": 21,
+      "sqlDefaultColumnCount": 1,
+      "appDefaultColumns": 2,
+      "columnsWithoutAnyDefault": 18,
+      "sqlDefaultColumns": [
+        {
+          "table": "activity_types",
+          "column": "is_preset",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        }
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "comparedColumns": 113,
+      "sqlDefaultColumnCount": 7,
+      "appDefaultColumns": 0,
+      "columnsWithoutAnyDefault": 106,
+      "sqlDefaultColumns": [
+        {
+          "table": "game_state",
+          "column": "total_xp",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "game_state",
+          "column": "gold",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "game_state",
+          "column": "gold_initialized",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "game_state",
+          "column": "attr_points_earned",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "game_settlements",
+          "column": "detail",
+          "sqlDefault": {
+            "kind": "string",
+            "value": ""
+          }
+        },
+        {
+          "table": "game_settlements",
+          "column": "gold",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "game_rewards",
+          "column": "revision",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        }
+      ],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "createTableCount": 16,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "comparedColumns": 57,
+      "sqlDefaultColumnCount": 1,
+      "appDefaultColumns": 3,
+      "columnsWithoutAnyDefault": 53,
+      "sqlDefaultColumns": [
+        {
+          "table": "reports",
+          "column": "published",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        }
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "comparedColumns": 23,
+      "sqlDefaultColumnCount": 0,
+      "appDefaultColumns": 2,
+      "columnsWithoutAnyDefault": 21,
+      "sqlDefaultColumns": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "comparedColumns": 102,
+      "sqlDefaultColumnCount": 8,
+      "appDefaultColumns": 9,
+      "columnsWithoutAnyDefault": 85,
+      "sqlDefaultColumns": [
+        {
+          "table": "books",
+          "column": "cur_chapter",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "books",
+          "column": "cur_offset",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "books",
+          "column": "version",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "table": "book_chapters",
+          "column": "char_count",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "import_staged_chapters",
+          "column": "char_count",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "snippets",
+          "column": "version",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "table": "knowledge_cards",
+          "column": "version",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "table": "request_keys",
+          "column": "deleted",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        }
+      ],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "createTableCount": 11,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "comparedColumns": 16,
+      "sqlDefaultColumnCount": 3,
+      "appDefaultColumns": 4,
+      "columnsWithoutAnyDefault": 9,
+      "sqlDefaultColumns": [
+        {
+          "table": "time_entries",
+          "column": "note",
+          "sqlDefault": {
+            "kind": "string",
+            "value": ""
+          }
+        },
+        {
+          "table": "time_entries",
+          "column": "revision",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "table": "request_ledger",
+          "column": "deleted",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        }
+      ],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "comparedColumns": 64,
+      "sqlDefaultColumnCount": 1,
+      "appDefaultColumns": 11,
+      "columnsWithoutAnyDefault": 52,
+      "sqlDefaultColumns": [
+        {
+          "table": "finance_state",
+          "column": "status",
+          "sqlDefault": {
+            "kind": "string",
+            "value": "idle"
+          }
+        }
+      ],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "createTableCount": 12,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "comparedColumns": 108,
+      "sqlDefaultColumnCount": 14,
+      "appDefaultColumns": 6,
+      "columnsWithoutAnyDefault": 88,
+      "sqlDefaultColumns": [
+        {
+          "table": "workouts",
+          "column": "unit",
+          "sqlDefault": {
+            "kind": "string",
+            "value": "lb"
+          }
+        },
+        {
+          "table": "workouts",
+          "column": "initializing",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "workout_sets",
+          "column": "completed",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        },
+        {
+          "table": "plan_exercises",
+          "column": "unit",
+          "sqlDefault": {
+            "kind": "string",
+            "value": "lb"
+          }
+        },
+        {
+          "table": "plan_exercises",
+          "column": "plan_version",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "table": "plan_schedule",
+          "column": "note",
+          "sqlDefault": {
+            "kind": "string",
+            "value": ""
+          }
+        },
+        {
+          "table": "plan_schedule",
+          "column": "plan_version",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "table": "plan_versions",
+          "column": "note",
+          "sqlDefault": {
+            "kind": "string",
+            "value": ""
+          }
+        },
+        {
+          "table": "plan_exercise_history",
+          "column": "unit",
+          "sqlDefault": {
+            "kind": "string",
+            "value": "lb"
+          }
+        },
+        {
+          "table": "plan_schedule_history",
+          "column": "note",
+          "sqlDefault": {
+            "kind": "string",
+            "value": ""
+          }
+        },
+        {
+          "table": "plan_daily_items",
+          "column": "detail",
+          "sqlDefault": {
+            "kind": "string",
+            "value": ""
+          }
+        },
+        {
+          "table": "body_measurements",
+          "column": "weight_unit",
+          "sqlDefault": {
+            "kind": "string",
+            "value": "lb"
+          }
+        },
+        {
+          "table": "readiness_tip_sync_state",
+          "column": "status",
+          "sqlDefault": {
+            "kind": "string",
+            "value": "idle"
+          }
+        },
+        {
+          "table": "daily_completions",
+          "column": "done",
+          "sqlDefault": {
+            "kind": "number",
+            "value": 0
+          }
+        }
+      ],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "createTableCount": 21,
+      "columnMismatches": [],
+      "defaultMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:default_shapes_supported",
+      "ok": true,
+      "detail": "every column, schema default, app default, and SQL DEFAULT shape is supported"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:sql_defaults_match",
+      "ok": true,
+      "detail": "every literal schema SQL default, and every absence, equals the net migrated DEFAULT"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations are not executed and no database or stored data is inspected.",
+    "Literal SQL defaults only: .$defaultFn(() => new Date()) is counted as an application default and required to have no SQL DEFAULT; expression and CURRENT_* defaults fail closed rather than being compared. Unique and foreign keys, indexes, CHECK constraints, and autoincrement are not compared.",
+    "The pinned legacy entries tables have no schema declaration, so their defaults are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
