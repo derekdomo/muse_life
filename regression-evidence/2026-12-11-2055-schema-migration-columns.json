@@ -1,0 +1,533 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema column sets vs net migrated column sets (repository-shape gate)",
+  "runLabel": "2026-12-11 20:55 PST (America/Los_Angeles)",
+  "baselineHead": "0d6a933cb2c366c57d50a862dcb5b1aed3b7973c",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "createTableCount": 4,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "createTableCount": 5,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "createTableCount": 16,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "createTableCount": 5,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "createTableCount": 5,
+      "mismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "createTableCount": 11,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "createTableCount": 4,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "createTableCount": 12,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "createTableCount": 21,
+      "mismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:schema_columns_unique",
+      "ok": true,
+      "detail": "no column name is declared twice in a table"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:migrated_columns_unique",
+      "ok": true,
+      "detail": "no net migrated table carries a column twice"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations are not executed and no database or stored data is inspected.",
+    "Column names only: types, defaults, nullability, primary or foreign keys, indexes, column order, and SQL semantics are not compared.",
+    "The pinned legacy entries tables have no schema declaration, so their columns are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
