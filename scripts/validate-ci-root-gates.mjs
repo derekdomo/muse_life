@@ -4,7 +4,12 @@
 // decoration: on pull requests and pushes to main, read-only, with
 // full history (the privacy gates classify commit identity from
 // author/committer history), after checkout and Node setup, without
-// --allow-failures or continue-on-error. This is a text check of one
+// --allow-failures or continue-on-error, on checkout/setup-node
+// majors that declare the node24 action runtime (v5 or later; the
+// v4 pair targeted the deprecated Node 20 and drew a forced-runtime
+// warning on the 2026-12-12 hosted run), with setup-node's automatic
+// package-manager cache off because this workflow installs nothing.
+// This is a text check of one
 // known workflow file, not a YAML parser and not proof that a hosted
 // CI run passed; the hosted run is its own evidence.
 import assert from 'node:assert/strict';
@@ -27,6 +32,15 @@ export function workflowFailures(text) {
   if (!hasLine('fetch-depth: 0')) failures.push('checkout is not full history');
   if (indexOf('actions/checkout@') < 0) failures.push('checkout step missing');
   if (indexOf('actions/setup-node@') < 0) failures.push('node setup step missing');
+  for (const action of ['actions/checkout', 'actions/setup-node']) {
+    const pin = text.match(new RegExp(`${action.replace('/', '\\/')}@v(\\d+)\\b`));
+    if (indexOf(`${action}@`) >= 0 && (!pin || Number(pin[1]) < 5)) {
+      failures.push(`${action} is not on a node24 major (v5 or later)`);
+    }
+  }
+  if (!hasLine('package-manager-cache: false')) {
+    failures.push('setup-node automatic package-manager cache is not off');
+  }
   if (!lines.some((line) => line.startsWith('run: node scripts/validate-handoff.mjs '))) {
     failures.push('handoff validation step missing');
   }
@@ -86,6 +100,20 @@ function main() {
       .some((f) => f.includes('push to main')));
     assert.ok(workflowFailures(real.replace('  pull_request:', '  workflow_dispatch:'))
       .some((f) => f.includes('pull_request')));
+  });
+  check('going back to a Node 20 action major is caught', () => {
+    assert.ok(workflowFailures(real.replace(/actions\/checkout@v\d+/, 'actions/checkout@v4'))
+      .some((f) => f.includes('actions/checkout is not on a node24 major')));
+    assert.ok(workflowFailures(real.replace(/actions\/setup-node@v\d+/, 'actions/setup-node@v4'))
+      .some((f) => f.includes('actions/setup-node is not on a node24 major')));
+    assert.ok(workflowFailures(real.replace(/actions\/checkout@v\d+/, 'actions/checkout@main'))
+      .some((f) => f.includes('actions/checkout is not on a node24 major')));
+  });
+  check('turning the automatic package-manager cache back on is caught', () => {
+    assert.ok(workflowFailures(real.replace('package-manager-cache: false', 'package-manager-cache: true'))
+      .some((f) => f.includes('package-manager cache')));
+    assert.ok(workflowFailures(real.replace(/.*package-manager-cache: false\n/, ''))
+      .some((f) => f.includes('package-manager cache')));
   });
   check('an empty workflow invents no passes', () => {
     assert.ok(workflowFailures('').length >= 6);

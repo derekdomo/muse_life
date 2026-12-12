@@ -9,12 +9,19 @@ jobs:
   handoff:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # AUDIT-12: v7 of both actions declares the node24 runtime; the
+      # v4 pair targeted the deprecated Node 20 and was forced onto
+      # Node 24 with a warning on the 2026-12-12 hosted run. The
+      # scripts below still run on the Node 22 selected here.
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          # This workflow installs nothing, so keep setup-node's
+          # automatic package-manager cache off.
+          package-manager-cache: false
       - name: Validate handoff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
