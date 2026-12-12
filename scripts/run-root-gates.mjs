@@ -18,9 +18,10 @@
 // handoff gate. An audit with no same-suffix validator is reported and
 // fails the run, so a new gate cannot land without its self-test.
 //
-// Results use run-regression.mjs classification, with one tightening:
-// a gate that exits 0 but prints a known failure format (a FAIL line,
-// a non-zero failed/failures count, or fewer passed than total in an
+// Results use the shared run-regression.mjs classification and
+// printed-failure check: a gate that exits 0 but prints a known
+// failure format (a FAIL or symbol line, a failed summary, a
+// non-zero failed/failures count, or fewer passed than total in an
 // "x/y passed" summary) is a fail, not a pass. Environment-blocked
 // and timeout are never passes, and failure lines plus an output hash
 // are kept with local absolute paths redacted.
@@ -37,7 +38,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classify, failureLines, redact } from './run-regression.mjs';
+import { classify, failureLines, printedFailure, redact } from './run-regression.mjs';
+
+export { printedFailure };
 
 export const EXCLUDED_GATES = {
   'audit-regression-coverage.mjs':
@@ -62,25 +65,6 @@ export function planGates(fileNames) {
   const validatorsWithoutAudit = validators
     .filter((v) => !auditSuffixes.has(v.slice('validate-'.length)));
   return { audits, validators, excluded, auditsMissingValidator, validatorsWithoutAudit };
-}
-
-// Known printed-failure formats in this repository's gates. Returns
-// { kind, line } for the first offending line, or null. Zero counts
-// ("0 failed", "0 failures") and full "x/x passed" summaries are clean.
-export function printedFailure(output) {
-  for (const raw of output.split('\n')) {
-    const line = raw.trim();
-    if (!line) continue;
-    if (/^(FAIL|✕|✗|not ok)\b/.test(line)) return { kind: 'fail-line', line };
-    if (/\b[1-9]\d*\s+(?:failed|failures)\b/.test(line)) {
-      return { kind: 'nonzero-failure-count', line };
-    }
-    const ratio = line.match(/\b(\d+)\s*\/\s*(\d+)\s+(?:checks\s+)?passed\b/);
-    if (ratio && Number(ratio[1]) < Number(ratio[2])) {
-      return { kind: 'partial-pass-summary', line };
-    }
-  }
-  return null;
 }
 
 function gitInfo(root) {
@@ -163,7 +147,7 @@ export function runRootGates({ root, runLabel = null, timeoutMs = 30000 }) {
     totals, byKind, results,
     limitations: [
       'Root scripts/ gates only. App validators stay with scripts/run-regression.mjs, and the two excluded scripts need their own inputs (see excluded).',
-      'Each gate keeps its own scope and limitations; this manifest records exit status, summary line and output hash, not the gate full evidence. A gate that exits 0 but prints a known failure format (FAIL line, non-zero failed/failures count, partial x/y passed summary) is recorded as a fail; a failure printed in an unknown wording would still be recorded as a pass.',
+      'Each gate keeps its own scope and limitations; this manifest records exit status, summary line and output hash, not the gate full evidence. A gate that exits 0 but prints a known failure format (FAIL or symbol line, failed summary, non-zero failed/failures count, partial x/y passed summary) is recorded as a fail; a failure printed in an unknown wording would still be recorded as a pass.',
       'Git head and dirty files are the state at run time; gates that read tracked files do not see untracked files.',
       'Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence.',
     ],

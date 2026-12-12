@@ -119,6 +119,10 @@ check('printed failure formats are detected by kind', () => {
   assert.equal(printedFailure('x: 1 failures\n').kind, 'nonzero-failure-count');
   assert.equal(printedFailure('x: 1/2 checks passed\n').kind, 'partial-pass-summary');
   assert.equal(printedFailure('x: 0/2 passed\n').kind, 'partial-pass-summary');
+  // Shared with run-regression.mjs: symbol lines (a trailing \b never
+  // matched ✕/✗) and app failed summaries judge the same way here.
+  assert.equal(printedFailure('✕ synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('L2.2 VALIDATION FAILED (1 real, 0 mutant)\n').kind, 'failed-summary');
 });
 
 check('clean zero counts and full summaries are not failures', () => {
@@ -126,6 +130,7 @@ check('clean zero counts and full summaries are not failures', () => {
   assert.equal(printedFailure('x: 55/55 checks passed, 0 failures, 9 apps\n'), null);
   assert.equal(printedFailure('x: 14/14 passed\n'), null);
   assert.equal(printedFailure('ok CLI fails when an audit has no validator\n'), null);
+  assert.equal(printedFailure('ok - ✕ 同步失败 state is worded\n'), null);
   assert.equal(printedFailure(''), null);
 });
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classify, declaredRunner, failureLines, redact, runRegression } from './run-regression.mjs';
+import { classify, declaredRunner, failureLines, printedFailure, redact, runRegression } from './run-regression.mjs';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed += 1; console.log(`ok ${name}`); };
@@ -35,6 +35,60 @@ check('paths are redacted from kept lines', () => {
   assert.deepEqual(failureLines('ok\nFAIL: /repo/x broke\nnoise', '/repo'), ['FAIL: <repo>/x broke']);
 });
 
+check('printed failure formats are detected by kind', () => {
+  assert.equal(printedFailure('PASS one\nFAIL: synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('FAIL (2):\n- synthetic\n').kind, 'fail-line');
+  // ✕/✗ are non-word characters; a trailing \b never matched them.
+  assert.equal(printedFailure('✕ synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('✗ synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('not ok synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('L2.2 VALIDATION FAILED (1 real, 0 mutant)\n').kind, 'failed-summary');
+  assert.equal(printedFailure('3 CHECK(S) FAILED\n').kind, 'failed-summary');
+  assert.equal(printedFailure('real source: FAILURES:\n  - synthetic\n').kind, 'failed-summary');
+  assert.equal(printedFailure('FAILURES:\n').kind, 'failed-summary');
+  assert.equal(printedFailure('M1 synthetic: DID NOT FLIP\n').kind, 'failed-summary');
+  assert.equal(printedFailure('x: 41 passed, 1 failed\n').kind, 'nonzero-failure-count');
+  assert.equal(printedFailure('x: 1 failures\n').kind, 'nonzero-failure-count');
+  assert.equal(printedFailure('x: 1/2 passed\n').kind, 'partial-pass-summary');
+  assert.equal(printedFailure('x: 1/2 checks passed\n').kind, 'partial-pass-summary');
+  assert.equal(
+    printedFailure('x: 9/10 handler checks passed, 3/3 mutants flipped\n').kind,
+    'partial-pass-summary',
+  );
+  assert.equal(
+    printedFailure('x: 10/10 handler checks passed, 2/3 mutants flipped\n').kind,
+    'partial-pass-summary',
+  );
+  // Mutation inner FAIL lines are expected only with their PASS flips
+  // line in the same output; alone, or for another mutation, they fail.
+  assert.equal(printedFailure('FAIL: mutation M1 x: lb library\n').kind, 'fail-line');
+  assert.equal(printedFailure(
+    'FAIL: mutation M1 x: lb library\nPASS: mutation M2 y flips results (1 assertion(s) flipped)\n',
+  ).kind, 'fail-line');
+  assert.equal(printedFailure('FAIL: mutation M1 x: anchor present\n').kind, 'fail-line');
+  assert.equal(printedFailure(
+    'FAIL: mutation M1 x flips results (0 assertion(s) flipped)\n',
+  ).kind, 'fail-line');
+});
+
+check('clean summaries and failure-state check names are not failures', () => {
+  assert.equal(printedFailure('ok a\nx: 6 passed, 0 failed\n'), null);
+  assert.equal(printedFailure('x: 55/55 checks passed, 0 failures\n'), null);
+  assert.equal(printedFailure('x: 10/10 handler checks passed, 3/3 mutants flipped\n'), null);
+  assert.equal(printedFailure('L2.2 VALIDATION PASSED (8 mutants flipped)\n'), null);
+  assert.equal(printedFailure('ALL CHECKS PASSED\n'), null);
+  assert.equal(printedFailure('real source: all checks pass\n'), null);
+  assert.equal(printedFailure('ok - states still worded: ✓ 同步成功 / ✕ 同步失败，可重试\n'), null);
+  assert.equal(printedFailure('PASS errors ✕, anomalies ⚠\n'), null);
+  assert.equal(printedFailure('ok CLI fails when an audit has no validator\n'), null);
+  assert.equal(printedFailure(
+    'FAIL: mutation M1 x: lb library\n'
+    + 'PASS: mutation M1 x flips results (7 assertion(s) flipped)\n'
+    + '27 passed, 0 failed\n',
+  ), null);
+  assert.equal(printedFailure(''), null);
+});
+
 const root = mkdtempSync(join(tmpdir(), 'audit12-'));
 try {
   mkdirSync(join(root, 'demo'));
@@ -60,6 +114,38 @@ try {
   check('end-to-end: a hanging validator is a timeout, not a hang', () => {
     assert.equal(slow.totals.timeout, 1);
     assert.equal(slow.totals.pass, 0);
+  });
+  mkdirSync(join(root, 'liar'));
+  writeFileSync(join(root, 'liar/validate-clean.mjs'),
+    "console.log('ok - ✕ 同步失败 state is worded');\nconsole.log('validate-clean: 2 passed, 0 failed');\n");
+  writeFileSync(join(root, 'liar/validate-count.mjs'),
+    "console.log('validate-count: 1 passed, 2 failed');\n");
+  writeFileSync(join(root, 'liar/validate-line.mjs'),
+    "console.log('✕ synthetic hidden');\n");
+  writeFileSync(join(root, 'liar/validate-summary.mjs'),
+    "console.log('L2.2 VALIDATION FAILED (1 real, 0 mutant)');\n");
+  writeFileSync(join(root, 'liar/validate-ratio.mjs'),
+    "console.log('x: 10/10 handler checks passed, 2/3 mutants flipped');\n");
+  writeFileSync(join(root, 'liar/validate-blocked.mjs'),
+    "console.log('x: 1 passed, 1 failed');\nawait import('audit12-definitely-missing-package');\n");
+  const liar = runRegression({ root, apps: ['liar'], timeoutMs: 10000 });
+  check('end-to-end: exit zero printed failures are fails, blocked stays blocked', () => {
+    assert.deepEqual(liar.totals,
+      { total: 6, pass: 1, fail: 4, 'environment-blocked': 1, timeout: 0 });
+    const by = Object.fromEntries(liar.results.map(r => [r.script, r]));
+    assert.equal(by['validate-clean.mjs'].status, 'pass');
+    for (const [script, kind] of [
+      ['validate-count.mjs', 'nonzero-failure-count'],
+      ['validate-line.mjs', 'fail-line'],
+      ['validate-summary.mjs', 'failed-summary'],
+      ['validate-ratio.mjs', 'partial-pass-summary'],
+    ]) {
+      assert.equal(by[script].status, 'fail', script);
+      assert.equal(by[script].exitCode, 0, script);
+      assert.equal(by[script].reason, `printed-failure-despite-exit-0:${kind}`, script);
+      assert.ok(by[script].failureLines.length >= 1, script);
+    }
+    assert.equal(by['validate-blocked.mjs'].status, 'environment-blocked');
   });
 } finally {
   rmSync(root, { recursive: true, force: true });

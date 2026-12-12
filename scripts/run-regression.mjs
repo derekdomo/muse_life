@@ -5,11 +5,16 @@
 // runner its header declares (// Run: bun|node ..., default node), and
 // writes a JSON evidence manifest tied to the exact git HEAD it ran
 // against. Results are classified honestly:
-//   pass                exit 0
-//   fail                non-zero exit from the validator itself
+//   pass                exit 0 and no known printed failure
+//   fail                non-zero exit from the validator itself, or
+//                       exit 0 while printing a known failure format
+//                       (see printedFailure below)
 //   environment-blocked the script could not even load here (missing
 //                       package, e.g. the artifact-only @hatch/space-sdk)
 //   timeout             exceeded --timeout
+// The printed-failure tightening applies only to an otherwise-passing
+// exit 0, so a missing package or a timeout keeps its own status even
+// when the partial output also mentions a failure.
 // Environment-blocked is never counted as a pass, and a failure is never
 // hidden: failure lines and an output hash are kept so a later run can
 // tell "same failure" from "different failure" without storing full logs.
@@ -55,6 +60,51 @@ export function classify({ status, signal, error, output }) {
   return { status: 'fail' };
 }
 
+// Known printed-failure formats in this repository's validators and
+// gates. Returns { kind, line } for the first offending line, or null.
+// Zero counts ("0 failed", "0 failures"), full "x/x passed" summaries
+// and passing check lines that merely name a failure state (for
+// example "ok - ... ✕ 同步失败") are clean. Shared with
+// run-root-gates.mjs so both runners judge printed output the same way.
+export function printedFailure(output) {
+  const lines = output.split('\n').map((l) => l.trim()).filter(Boolean);
+  // A mutation suite prints its inner checks as FAIL lines on purpose
+  // (workout-log/validate-plate-warmup.mjs): those are the expected
+  // flips, but only when the same output proves the mutation flipped.
+  // Without that PASS line the inner FAIL lines stay failures.
+  const flippedMutations = new Set();
+  for (const line of lines) {
+    const m = line.match(/^PASS: mutation (.+) flips results\b/);
+    if (m) flippedMutations.add(m[1]);
+  }
+  for (const line of lines) {
+    const inner = line.match(/^FAIL: mutation ([^:]+): /);
+    if (inner && flippedMutations.has(inner[1])) continue;
+    // ✕/✗ are non-word characters, so a trailing \b would never match
+    // them; the symbol alternative carries its own boundary.
+    if (/^(?:(?:FAIL|not ok)\b|[✕✗](?:\s|:|$))/.test(line)) {
+      return { kind: 'fail-line', line };
+    }
+    if (/\bVALIDATION FAILED\b/.test(line)
+      || /\b[1-9]\d*\s+CHECK\(S\) FAILED\b/.test(line)
+      || /\bFAILURES:/.test(line)
+      || /\bDID NOT FLIP\b/.test(line)) {
+      return { kind: 'failed-summary', line };
+    }
+    if (/\b[1-9]\d*\s+(?:failed|failures)\b/.test(line)) {
+      return { kind: 'nonzero-failure-count', line };
+    }
+    const ratios = [
+      ...line.matchAll(/\b(\d+)\s*\/\s*(\d+)\s+(?:handler\s+)?(?:checks\s+)?passed\b/g),
+      ...line.matchAll(/\b(\d+)\s*\/\s*(\d+)\s+mutants\s+flipped\b/g),
+    ];
+    if (ratios.some((m) => Number(m[1]) < Number(m[2]))) {
+      return { kind: 'partial-pass-summary', line };
+    }
+  }
+  return null;
+}
+
 export function failureLines(output, root, limit = 20) {
   return output.split('\n')
     .filter(l => /^\s*(FAIL|✕|✗|not ok|AssertionError|Error:)/.test(l))
@@ -95,7 +145,14 @@ export function runRegression({ root, apps, timeoutMs = 30000 }) {
         env: { ...process.env, BUN_INSTALL_CACHE_DIR: join(tmpdir(), 'muse-life-bun-cache') },
       });
       const output = `${r.stdout || ''}${r.stderr || ''}`;
-      const verdict = classify({ status: r.status, signal: r.signal, error: r.error, output });
+      let verdict = classify({ status: r.status, signal: r.signal, error: r.error, output });
+      let printed = null;
+      if (verdict.status === 'pass') {
+        printed = printedFailure(output);
+        if (printed) {
+          verdict = { status: 'fail', reason: `printed-failure-despite-exit-0:${printed.kind}` };
+        }
+      }
       const lines = output.split('\n').map(l => l.trim()).filter(Boolean);
       results.push({
         app, script, runner,
@@ -105,7 +162,14 @@ export function runRegression({ root, apps, timeoutMs = 30000 }) {
         durationMs: Date.now() - started,
         outputSha256: createHash('sha256').update(output).digest('hex'),
         summaryLine: lines.length ? redact(lines[lines.length - 1], root).slice(0, 240) : null,
-        ...(verdict.status === 'fail' ? { failureLines: failureLines(output, root) } : {}),
+        ...(verdict.status === 'fail'
+          ? {
+            failureLines: [...new Set([
+              ...failureLines(output, root),
+              ...(printed ? [redact(printed.line, root).slice(0, 240)] : []),
+            ])],
+          }
+          : {}),
       });
     }
   }
@@ -123,7 +187,7 @@ export function runRegression({ root, apps, timeoutMs = 30000 }) {
     git: gitInfo(root),
     tools: { node: process.version, bun: toolVersion('bun') },
     timeoutMs, apps, totals, byApp, results,
-    note: 'Repo-local validator run with synthetic fixtures only. Not PM acceptance, not owner runtime evidence; environment-blocked scripts still need an artifact-environment run.',
+    note: 'Repo-local validator run with synthetic fixtures only. A validator that exits 0 but prints a known failure format is recorded as a fail; a failure printed in an unknown wording would still be recorded as a pass. Not PM acceptance, not owner runtime evidence; environment-blocked scripts still need an artifact-environment run.',
   };
 }
 
