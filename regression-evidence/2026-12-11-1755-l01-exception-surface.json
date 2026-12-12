@@ -1,0 +1,360 @@
+{
+  "item": "L0.1",
+  "scope": "nine-app permission exception surface (source-shape gate)",
+  "runLabel": "2026-12-11 17:55 PST (America/Los_Angeles)",
+  "baselineHead": "dd553f60438c9380aeeccd0c9f5ae661abe9fc4d",
+  "files": [
+    "house-hunting/server/src/actions.ts",
+    "weekly-finance/server/src/actions.ts",
+    "health-dashboard/server/src/actions.ts",
+    "workout-log/server/src/actions.ts",
+    "learning-compounding/server/src/actions.ts",
+    "creation-compounding/server/src/actions.ts",
+    "family-compounding/server/src/actions.ts",
+    "time-compounding/server/src/actions.ts",
+    "reading-compounding/server/src/actions.ts"
+  ],
+  "checks": [
+    {
+      "id": "house-hunting_inventory",
+      "ok": true,
+      "detail": "5 actions, exact name set matches"
+    },
+    {
+      "id": "house-hunting_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "house-hunting_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "house-hunting_channel_definitions",
+      "ok": true,
+      "detail": "house channels require a missing viewer plus their daemon prefix"
+    },
+    {
+      "id": "weekly-finance_inventory",
+      "ok": true,
+      "detail": "14 actions, exact name set matches"
+    },
+    {
+      "id": "weekly-finance_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "weekly-finance_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "weekly-finance_sync_definition",
+      "ok": true,
+      "detail": "sync channel admits only a missing viewer or the owner"
+    },
+    {
+      "id": "health-dashboard_inventory",
+      "ok": true,
+      "detail": "25 actions, exact name set matches"
+    },
+    {
+      "id": "health-dashboard_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "health-dashboard_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "health-dashboard_sync_definition",
+      "ok": true,
+      "detail": "sync channel admits only a missing viewer or the owner"
+    },
+    {
+      "id": "workout-log_inventory",
+      "ok": true,
+      "detail": "15 actions, exact name set matches"
+    },
+    {
+      "id": "workout-log_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "workout-log_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "workout-log_sync_definition",
+      "ok": true,
+      "detail": "sync channel admits only a missing viewer or the owner"
+    },
+    {
+      "id": "learning-compounding_inventory",
+      "ok": true,
+      "detail": "10 actions, exact name set matches"
+    },
+    {
+      "id": "learning-compounding_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "learning-compounding_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "creation-compounding_inventory",
+      "ok": true,
+      "detail": "8 actions, exact name set matches"
+    },
+    {
+      "id": "creation-compounding_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "creation-compounding_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "family-compounding_inventory",
+      "ok": true,
+      "detail": "6 actions, exact name set matches"
+    },
+    {
+      "id": "family-compounding_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "family-compounding_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "time-compounding_inventory",
+      "ok": true,
+      "detail": "5 actions, exact name set matches"
+    },
+    {
+      "id": "time-compounding_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "time-compounding_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "time-compounding_canmutate_definition",
+      "ok": true,
+      "detail": "canMutate refuses non-owners before any other check"
+    },
+    {
+      "id": "reading-compounding_inventory",
+      "ok": true,
+      "detail": "30 actions, exact name set matches"
+    },
+    {
+      "id": "reading-compounding_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "reading-compounding_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "total_actions",
+      "ok": true,
+      "detail": "118 actions across 9 apps"
+    }
+  ],
+  "failures": [],
+  "exceptions": {
+    "house-hunting": [
+      "refreshReport:scheduled",
+      "ingestResearch:callback"
+    ],
+    "weekly-finance": [
+      "ingestArchNetWorth:sync",
+      "ingestArchDailySpend:sync",
+      "ingestArchDailyIncome:sync",
+      "ingestArchDailyInvest:sync",
+      "saveTradingData:sync",
+      "appendTradingJournal:sync",
+      "getTradingSummary:sync",
+      "ingestTradingDataFromUrl:sync"
+    ],
+    "health-dashboard": [
+      "saveHealthSnapshot:sync",
+      "saveStrengthTrainingSnapshot:sync",
+      "refreshHealthData:sync"
+    ],
+    "workout-log": [
+      "getDashboard:sync",
+      "saveReadinessTip:sync",
+      "refreshReadinessTip:sync"
+    ],
+    "learning-compounding": [],
+    "creation-compounding": [],
+    "family-compounding": [],
+    "time-compounding": [],
+    "reading-compounding": []
+  },
+  "inventory": {
+    "house-hunting": {
+      "getReport": "public-owner-fields",
+      "setListingDecision": "strict",
+      "initializeReport": "strict",
+      "refreshReport": "scheduled",
+      "ingestResearch": "callback"
+    },
+    "weekly-finance": {
+      "getDashboard": "strict",
+      "refreshFinanceData": "strict",
+      "ingestFinanceData": "strict",
+      "getRefreshObservations": "strict",
+      "ingestArchNetWorth": "sync",
+      "ingestArchDailySpend": "sync",
+      "ingestArchDailyIncome": "sync",
+      "ingestArchDailyInvest": "sync",
+      "saveTradingData": "sync",
+      "appendTradingJournal": "sync",
+      "getTradingSummary": "sync",
+      "ingestTradingDataFromUrl": "sync",
+      "saveCategoryRule": "strict",
+      "deleteCategoryRule": "strict"
+    },
+    "health-dashboard": {
+      "getDashboard": "strict",
+      "getGameState": "strict",
+      "allocateAttribute": "strict",
+      "buyEquipment": "strict",
+      "equipItem": "strict",
+      "unequipItem": "strict",
+      "getRewards": "delegate-strict",
+      "getRewardsSnapshot": "delegate-strict",
+      "saveReward": "delegate-strict",
+      "setRewardGoal": "delegate-strict",
+      "redeemReward": "delegate-strict",
+      "getRedemptionReceipt": "delegate-strict",
+      "initializeSnapshot": "strict",
+      "saveMorningCheckin": "strict",
+      "saveStatusPeriod": "strict",
+      "deleteStatusPeriod": "strict",
+      "saveWeekFocusFeedback": "strict",
+      "saveHealthSnapshot": "sync",
+      "saveStrengthTrainingSnapshot": "sync",
+      "refreshHealth": "strict",
+      "refreshStrengthTraining": "strict",
+      "getRefreshStatus": "strict",
+      "logSyncEvent": "strict",
+      "getSyncDiagnostics": "strict",
+      "refreshHealthData": "sync"
+    },
+    "workout-log": {
+      "getDashboard": "sync",
+      "saveReadinessTip": "sync",
+      "refreshReadinessTip": "sync",
+      "startWorkout": "strict",
+      "updateSet": "strict",
+      "addSet": "strict",
+      "completeWorkout": "strict",
+      "discardWorkout": "strict",
+      "getPlan": "strict",
+      "updatePlan": "strict",
+      "updateScheduleMode": "strict",
+      "completeRotationStep": "strict",
+      "resolvePlanConflict": "strict",
+      "saveBodyMeasurement": "strict",
+      "toggleDailyItem": "strict"
+    },
+    "learning-compounding": {
+      "getDashboard": "strict",
+      "addSkill": "strict",
+      "updateSkill": "strict",
+      "deleteSkill": "strict",
+      "recordLearningInput": "strict",
+      "markConverted": "strict",
+      "unmarkConverted": "strict",
+      "startAttempt": "strict",
+      "saveOutput": "strict",
+      "deleteInput": "strict"
+    },
+    "creation-compounding": {
+      "getDashboard": "strict",
+      "addProject": "strict",
+      "updateProject": "strict",
+      "deleteProject": "strict",
+      "setStage": "strict",
+      "clearStage": "strict",
+      "addProgress": "strict",
+      "deleteProgress": "strict"
+    },
+    "family-compounding": {
+      "getDashboard": "strict",
+      "addActivity": "strict",
+      "recordFamilyActivityFromChat": "strict",
+      "deleteActivity": "strict",
+      "addType": "strict",
+      "deleteType": "strict"
+    },
+    "time-compounding": {
+      "getDashboard": "strict",
+      "addEntry": "owner-mutation",
+      "updateEntry": "owner-mutation",
+      "deleteEntry": "owner-mutation",
+      "setPriorities": "owner-mutation"
+    },
+    "reading-compounding": {
+      "getDashboard": "strict",
+      "getLibrary": "strict",
+      "addBook": "strict",
+      "updateBook": "strict",
+      "deleteBook": "strict",
+      "logReading": "strict",
+      "deleteReadingSession": "strict",
+      "beginImport": "strict",
+      "uploadImportFile": "strict",
+      "saveImportChapters": "strict",
+      "finishImport": "strict",
+      "getChapter": "strict",
+      "getBookLiveVersion": "strict",
+      "savePosition": "strict",
+      "createSnippet": "strict",
+      "createSnippetDraft": "strict",
+      "confirmSnippetDraft": "strict",
+      "updateSnippetReflection": "strict",
+      "setSnippetInternalized": "strict",
+      "deleteSnippet": "strict",
+      "setSnippetTags": "strict",
+      "suggestSnippetMeta": "strict",
+      "askSnippetQuestion": "strict",
+      "ocrExtract": "strict",
+      "createCard": "strict",
+      "recordKnowledgeCardFromChat": "strict",
+      "updateCard": "strict",
+      "deleteCard": "strict",
+      "setCardTags": "strict",
+      "recordCardReuse": "strict"
+    }
+  },
+  "limitations": [
+    "Source-shape gate over the repository copies; not owner runtime evidence and no action was invoked.",
+    "Records the current surface without adjudicating which later delivery approved each channel.",
+    "A gate hidden behind a renamed helper, or an action defined outside actions.ts, needs the token list extended.",
+    "Does not verify the live artifact copies or stored data."
+  ]
+}

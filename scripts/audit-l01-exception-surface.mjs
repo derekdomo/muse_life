@@ -1,14 +1,16 @@
-// L0.1 permission exception-surface audit (four apps).
+// L0.1 permission exception-surface audit (nine apps).
 //
-// Read-only source-shape gate over the repository copies of the four
+// Read-only source-shape gate over the repository copies of all nine
 // apps' server/src/actions.ts. It pins the complete action inventory
 // and the gate class of every action, so a new action, a removed
 // action, or a strict-owner action quietly moving to a no-viewer
 // sync / scheduled / callback channel fails loudly instead of
 // expanding the exception surface unnoticed. It also pins the exact
 // guard definitions: isOwner is ctx.viewer?.isOwner === true, a sync
-// channel admits only a missing viewer or the owner, and the house
-// channels require a missing viewer plus their daemon channel prefix.
+// channel admits only a missing viewer or the owner, the house
+// channels require a missing viewer plus their daemon channel prefix,
+// and the time ledger's canMutate refuses non-owners before anything
+// else. The five compounding apps carry no no-viewer channel at all.
 //
 // This records the surface as it stands; it does not adjudicate which
 // later delivery approved each channel, is not owner runtime
@@ -86,6 +88,75 @@ export const EXPECTED = {
     saveBodyMeasurement: 'strict',
     toggleDailyItem: 'strict',
   },
+  'learning-compounding': {
+    getDashboard: 'strict',
+    addSkill: 'strict',
+    updateSkill: 'strict',
+    deleteSkill: 'strict',
+    recordLearningInput: 'strict',
+    markConverted: 'strict',
+    unmarkConverted: 'strict',
+    startAttempt: 'strict',
+    saveOutput: 'strict',
+    deleteInput: 'strict',
+  },
+  'creation-compounding': {
+    getDashboard: 'strict',
+    addProject: 'strict',
+    updateProject: 'strict',
+    deleteProject: 'strict',
+    setStage: 'strict',
+    clearStage: 'strict',
+    addProgress: 'strict',
+    deleteProgress: 'strict',
+  },
+  'family-compounding': {
+    getDashboard: 'strict',
+    addActivity: 'strict',
+    recordFamilyActivityFromChat: 'strict',
+    deleteActivity: 'strict',
+    addType: 'strict',
+    deleteType: 'strict',
+  },
+  'time-compounding': {
+    getDashboard: 'strict',
+    addEntry: 'owner-mutation',
+    updateEntry: 'owner-mutation',
+    deleteEntry: 'owner-mutation',
+    setPriorities: 'owner-mutation',
+  },
+  'reading-compounding': {
+    getDashboard: 'strict',
+    getLibrary: 'strict',
+    addBook: 'strict',
+    updateBook: 'strict',
+    deleteBook: 'strict',
+    logReading: 'strict',
+    deleteReadingSession: 'strict',
+    beginImport: 'strict',
+    uploadImportFile: 'strict',
+    saveImportChapters: 'strict',
+    finishImport: 'strict',
+    getChapter: 'strict',
+    getBookLiveVersion: 'strict',
+    savePosition: 'strict',
+    createSnippet: 'strict',
+    createSnippetDraft: 'strict',
+    confirmSnippetDraft: 'strict',
+    updateSnippetReflection: 'strict',
+    setSnippetInternalized: 'strict',
+    deleteSnippet: 'strict',
+    setSnippetTags: 'strict',
+    suggestSnippetMeta: 'strict',
+    askSnippetQuestion: 'strict',
+    ocrExtract: 'strict',
+    createCard: 'strict',
+    recordKnowledgeCardFromChat: 'strict',
+    updateCard: 'strict',
+    deleteCard: 'strict',
+    setCardTags: 'strict',
+    recordCardReuse: 'strict',
+  },
 };
 
 const SYNC_RETURNS = [
@@ -106,10 +177,12 @@ export function classify(segment, fullText) {
   const scheduled = segment.includes('!isScheduledPlatformCall(ctx)');
   const callback = segment.includes('!isTaskReturnCallback(ctx)');
   const strict = segment.includes('if (!isOwner(ctx))');
+  const mutation = segment.includes('if (!canMutate(ctx))');
   const delegate = segment.match(/handler: ([A-Za-z_$][\w$]*)/);
   if (sync && !scheduled && !callback) return 'sync';
   if (scheduled && !sync && !callback) return 'scheduled';
   if (callback && !sync && !scheduled) return 'callback';
+  if (mutation) return 'owner-mutation';
   if (delegate && !strict) {
     const at = fullText.search(new RegExp(`(?:async )?function ${delegate[1]}\\b`));
     const rest = at >= 0 ? fullText.slice(at) : '';
@@ -165,6 +238,11 @@ export function auditExceptionSurface(sources, expected = EXPECTED) {
           && text.includes('return !ctx.viewer && ctx.invocationId.startsWith("space-task-return-");'),
         'house channels require a missing viewer plus their daemon prefix');
     }
+    if (classes.has('owner-mutation')) {
+      record(`${app}_canmutate_definition`,
+        /function canMutate\(ctx[^{]*\{\s*if \(!isOwner\(ctx\)\) return false;/.test(text),
+        'canMutate refuses non-owners before any other check');
+    }
   }
 
   const total = Object.values(inventory).reduce((n, a) => n + Object.keys(a).length, 0);
@@ -192,7 +270,7 @@ function main() {
   const result = auditExceptionSurface(sources);
   const evidence = {
     item: 'L0.1',
-    scope: 'four-app permission exception surface (source-shape gate)',
+    scope: 'nine-app permission exception surface (source-shape gate)',
     runLabel: value('--run-label'),
     baselineHead: head,
     files: Object.keys(EXPECTED).map((app) => `${app}/server/src/actions.ts`),

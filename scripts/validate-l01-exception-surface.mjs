@@ -13,6 +13,10 @@ const expected = {
     refreshReport: 'scheduled',
     ingestResearch: 'callback',
   },
+  ledger: {
+    readLedger: 'strict',
+    writeLedger: 'owner-mutation',
+  },
 };
 
 const app = [
@@ -37,19 +41,29 @@ const house = [
   '};',
 ].join('\n');
 
+const ledger = [
+  'function isOwner(ctx) { return ctx.viewer?.isOwner === true; }',
+  'function canMutate(ctx) { if (!isOwner(ctx)) return false; return true; }',
+  'export const Actions = {',
+  '  readLedger: defineAction({ async handler(ctx) { if (!isOwner(ctx)) return null; } }),',
+  '  writeLedger: defineAction({ async handler(ctx) { if (!canMutate(ctx)) return null; } }),',
+  '};',
+].join('\n');
+
 let passed = 0;
 let failed = 0;
 const check = (name, ok) => {
   if (ok) passed += 1; else { failed += 1; console.log(`FAIL: ${name}`); }
 };
-const run = (a = app, h = house) => auditExceptionSurface({ app: a, house: h }, expected);
-const fails = (id, a, h) => run(a, h).failures.includes(id);
+const run = (a = app, h = house, l = ledger) => auditExceptionSurface({ app: a, house: h, ledger: l }, expected);
+const fails = (id, a, h, l) => run(a, h, l).failures.includes(id);
 
 check('clean synthetic passes all', run().failures.length === 0);
 check('exceptions listed per app',
   JSON.stringify(run().exceptions) === JSON.stringify({
     app: ['saveCallback:sync'],
     house: ['refreshReport:scheduled', 'ingestResearch:callback'],
+    ledger: [],
   }));
 check('strict moved to sync fails',
   fails('app_gate_classes', app.replace('readPrivate: defineAction({ async handler(ctx) { if (!isOwner(ctx))',
@@ -73,6 +87,16 @@ check('house channel without prefix fails',
   fails('house_channel_definitions', app, house.replace('ctx.invocationId.startsWith("space-action-")', 'true')));
 check('public report losing owner fields gate fails',
   fails('house_gate_classes', app, house.replace('if (owner) {}', '')));
+check('canMutate without owner check fails',
+  fails('ledger_canmutate_definition', app, house,
+    ledger.replace('function canMutate(ctx) { if (!isOwner(ctx)) return false; return true; }',
+      'function canMutate(ctx) { return true; }')));
+check('mutation dropping canMutate fails',
+  fails('ledger_gate_classes', app, house,
+    ledger.replace('if (!canMutate(ctx)) return null; ', '')));
+check('mutation moved to sync channel fails',
+  fails('ledger_gate_classes', app, house,
+    ledger.replace('if (!canMutate(ctx))', 'if (!isOwnerOrSyncChannel(ctx))')));
 check('missing source fails', auditExceptionSurface({}, expected).failures.length > 0);
 
 console.log(`validate-l01-exception-surface: ${passed} passed, ${failed} failed`);
