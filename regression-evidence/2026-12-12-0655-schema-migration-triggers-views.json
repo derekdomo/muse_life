@@ -1,0 +1,1111 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema view/trigger declarations vs net migrated triggers and views (repository-shape gate)",
+  "runLabel": "2026-12-12 06:55 PST (America/Los_Angeles)",
+  "baselineHead": "932eef48aaec3f6231d425cebeefb4ab7b0a6f5e",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "schemaSqliteViewCallCount": 0,
+  "schemaSqliteTriggerCallCount": 0,
+  "schemaViewTriggerImportCount": 0,
+  "historicalTriggerCount": 1,
+  "historicalViewCount": 0,
+  "netTriggerCount": 1,
+  "netViewCount": 0,
+  "migratedTableCount": 68,
+  "migrationFileCount": 78,
+  "ddlEventCount": 170,
+  "ddlEventsByType": {
+    "createTable": 82,
+    "createTableAsSelectStar": 1,
+    "dropTable": 17,
+    "renameTable": 5,
+    "addColumn": 64,
+    "dropColumn": 0,
+    "renameColumn": 0,
+    "createTrigger": 1,
+    "dropTrigger": 0,
+    "createView": 0,
+    "dropView": 0
+  },
+  "createTableCount": 83,
+  "triggerTokenCount": 1,
+  "viewTokenCount": 0,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 4,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 1,
+      "historicalTriggers": [
+        {
+          "file": "0004_deleted_request_key_insert_guard.sql",
+          "name": "family_activities_block_deleted_request_key",
+          "timing": "BEFORE",
+          "event": "INSERT",
+          "table": "family_activities",
+          "when": "NEW.request_key IS NOT NULL AND EXISTS (SELECT 1 FROM family_request_keys WHERE request_key = NEW.request_key AND state = 'deleted')",
+          "body": "SELECT RAISE(ABORT, 'request key deleted');"
+        }
+      ],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 1,
+      "netTriggers": [
+        {
+          "name": "family_activities_block_deleted_request_key",
+          "timing": "BEFORE",
+          "event": "INSERT",
+          "table": "family_activities",
+          "when": "NEW.request_key IS NOT NULL AND EXISTS (SELECT 1 FROM family_request_keys WHERE request_key = NEW.request_key AND state = 'deleted')",
+          "body": "SELECT RAISE(ABORT, 'request key deleted');"
+        }
+      ],
+      "netTriggerReferences": [
+        {
+          "name": "family_activities_block_deleted_request_key",
+          "table": "family_activities",
+          "referencedTables": [
+            "family_request_keys"
+          ],
+          "newColumns": [
+            "request_key"
+          ],
+          "oldColumns": []
+        }
+      ],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 9,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 2,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 1,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 5,
+      "triggerTokenCount": 1,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "ddlEventsByType": {
+        "createTable": 16,
+        "createTableAsSelectStar": 0,
+        "dropTable": 2,
+        "renameTable": 1,
+        "addColumn": 14,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 16,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 18,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 5,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 1,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 5,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "ddlEventsByType": {
+        "createTable": 11,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 11,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 11,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 1,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 4,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "ddlEventsByType": {
+        "createTable": 12,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 3,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 12,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "schemaSqliteViewCallCount": 0,
+      "schemaSqliteTriggerCallCount": 0,
+      "schemaViewTriggerImports": [],
+      "historicalTriggerCount": 0,
+      "historicalTriggers": [],
+      "historicalViewCount": 0,
+      "historicalViews": [],
+      "netTriggerCount": 0,
+      "netTriggers": [],
+      "netTriggerReferences": [],
+      "netViewCount": 0,
+      "netViews": [],
+      "netViewReferences": [],
+      "removedTriggers": [],
+      "removedViews": [],
+      "invalidReferences": [],
+      "createTableNoOps": [
+        "plan_exercise_conflicts"
+      ],
+      "dropTableNoOps": [
+        "workout_sets_backup_0005",
+        "workouts_new",
+        "_child_preservation_guard"
+      ],
+      "createTriggerNoOps": [],
+      "dropTriggerNoOps": [],
+      "createViewNoOps": [],
+      "dropViewNoOps": [],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "ddlEventsByType": {
+        "createTable": 20,
+        "createTableAsSelectStar": 1,
+        "dropTable": 8,
+        "renameTable": 3,
+        "addColumn": 15,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0,
+        "createView": 0,
+        "dropView": 0
+      },
+      "createTableCount": 21,
+      "triggerTokenCount": 0,
+      "viewTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "creation-compounding:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "creation-compounding:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "creation-compounding:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 9 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "1/1 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "family-compounding:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "family-compounding:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set [family_activities_block_deleted_request_key BEFORE INSERT ON family_activities WHEN NEW.request_key IS NOT NULL AND EXISTS (SELECT 1 FROM family_request_keys WHERE request_key = NEW.request_key AND state = 'deleted') BEGIN SELECT RAISE(ABORT, 'request key deleted'); END]"
+    },
+    {
+      "id": "family-compounding:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "health-dashboard:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "health-dashboard:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "health-dashboard:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "house-hunting:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "house-hunting:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "house-hunting:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "learning-compounding:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "learning-compounding:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "learning-compounding:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "reading-compounding:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "reading-compounding:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "reading-compounding:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "time-compounding:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "time-compounding:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "time-compounding:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "weekly-finance:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "weekly-finance:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "weekly-finance:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:schema_declares_no_views_or_triggers",
+      "ok": true,
+      "detail": "schema declares no view or trigger: 0 bare sqliteView(...) calls, 0 bare sqliteTrigger(...) calls, 0 drizzle-orm sqliteView/sqliteTrigger imports"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:every_trigger_view_token_accounted",
+      "ok": true,
+      "detail": "0/0 TRIGGER token(s) and 0/0 VIEW token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "workout-log:trigger_view_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, trigger, and view shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:net_trigger_view_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net trigger(s) and 0 net view(s) references real migrated tables and NEW./OLD. columns"
+    },
+    {
+      "id": "workout-log:net_triggers_are_pinned",
+      "ok": true,
+      "detail": "net triggers are exactly the pinned set []"
+    },
+    {
+      "id": "workout-log:net_views_are_pinned",
+      "ok": true,
+      "detail": "net views are exactly the pinned set []"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "Only CREATE TRIGGER [IF NOT EXISTS] <name> BEFORE|AFTER INSERT|UPDATE|DELETE ON <table> FOR EACH ROW [WHEN <expression>] BEGIN <statements> END; and CREATE VIEW [IF NOT EXISTS] <name> [(<column>, ...)] AS SELECT ...; plus DROP TRIGGER / DROP VIEW [IF EXISTS] are supported; TEMP / TEMPORARY triggers and views, INSTEAD OF triggers, UPDATE OF <column>, a missing FOR EACH ROW, schema-qualified names, WITH ... views, and every other shape fail closed rather than being compared, and every TRIGGER and VIEW token outside comments and strings must be accounted for. Tables, views, and triggers share one name space in this gate, stricter than SQLite on purpose, so any cross-kind collision fails. Identifiers are compared as written.",
+    "Lifecycle is conservative: DROP TABLE removes the triggers on that table and ADD COLUMN on an involved table is allowed, but renaming an involved table, dropping or renaming any column of one (named in the definition or not), or dropping a table a trigger references or a view involves fails closed instead of rewriting the static definition the way SQLite would. A rebuild that drops and recreates a table under a surviving view therefore needs this gate taught, in the same change.",
+    "References checked are the trigger target table, its NEW. / OLD. columns, and the tables named immediately after FROM / JOIN / INTO / UPDATE in a WHEN, body, or view SELECT (a referenced net view counts). Bare column names, comma joins, and subquery aliases are not independently resolved; the exact pinned normalized definition plus the schema / migrated column-set equality are the backstop, and neither proves stored data obeys a trigger.",
+    "No schema declares a view or a trigger, and any bare sqliteView(...) or sqliteTrigger(...) call or named drizzle-orm import of either fails closed instead of being reconciled. Adding, removing, or changing a trigger or view is its own decision. The pinned legacy entries tables have no schema declaration, so their columns are not compared; a net trigger or view on one would still enter the net set and fail the pinned-set check.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
