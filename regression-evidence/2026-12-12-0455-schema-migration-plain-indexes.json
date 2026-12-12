@@ -1,0 +1,1137 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema index declarations vs net migrated plain (non-unique) indexes (repository-shape gate)",
+  "runLabel": "2026-12-12 04:55 PST (America/Los_Angeles)",
+  "baselineHead": "5acc20c8f50cfbfa6ca73503eeedb199ac56322c",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "schemaPlainIndexCount": 0,
+  "schemaUniqueIndexCount": 0,
+  "netPlainIndexCount": 12,
+  "netUniqueIndexCount": 9,
+  "migratedTableCount": 68,
+  "migrationFileCount": 78,
+  "ddlEventCount": 196,
+  "ddlEventsByType": {
+    "createTable": 82,
+    "createTableAsSelectStar": 1,
+    "dropTable": 17,
+    "renameTable": 5,
+    "addColumn": 64,
+    "dropColumn": 0,
+    "renameColumn": 0,
+    "createPlainIndex": 17,
+    "createUniqueIndex": 9,
+    "dropIndex": 1
+  },
+  "createTableCount": 83,
+  "createPlainIndexCount": 17,
+  "createUniqueIndexCount": 9,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 0,
+      "netPlainIndexes": [],
+      "netUniqueIndexCount": 0,
+      "netUniqueIndexes": [],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 0,
+        "createUniqueIndex": 0,
+        "dropIndex": 0
+      },
+      "createTableCount": 4,
+      "createPlainIndexCount": 0,
+      "createUniqueIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 1,
+      "netPlainIndexes": [
+        {
+          "name": "activity_types_name_lookup_idx",
+          "table": "activity_types",
+          "columns": [
+            "name"
+          ]
+        }
+      ],
+      "netUniqueIndexCount": 2,
+      "netUniqueIndexes": [
+        {
+          "name": "activity_types_preset_key_idx",
+          "table": "activity_types"
+        },
+        {
+          "name": "family_activities_request_key_idx",
+          "table": "family_activities"
+        }
+      ],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [
+        "activity_types_name_idx"
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 12,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 2,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 1,
+        "createUniqueIndex": 2,
+        "dropIndex": 1
+      },
+      "createTableCount": 5,
+      "createPlainIndexCount": 1,
+      "createUniqueIndexCount": 2,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 1,
+      "netPlainIndexes": [
+        {
+          "name": "refresh_telemetry_source_attempt_idx",
+          "table": "refresh_telemetry_events",
+          "columns": [
+            "source",
+            "attempt_id",
+            "occurred_at"
+          ]
+        }
+      ],
+      "netUniqueIndexCount": 1,
+      "netUniqueIndexes": [
+        {
+          "name": "game_reward_redemptions_request_id_unique",
+          "table": "game_reward_redemptions"
+        }
+      ],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 35,
+      "ddlEventsByType": {
+        "createTable": 16,
+        "createTableAsSelectStar": 0,
+        "dropTable": 2,
+        "renameTable": 1,
+        "addColumn": 14,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 1,
+        "createUniqueIndex": 1,
+        "dropIndex": 0
+      },
+      "createTableCount": 16,
+      "createPlainIndexCount": 1,
+      "createUniqueIndexCount": 1,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 1,
+      "netPlainIndexes": [
+        {
+          "name": "listings_report_rank_idx",
+          "table": "listings",
+          "columns": [
+            "report_id",
+            "rank"
+          ]
+        }
+      ],
+      "netUniqueIndexCount": 0,
+      "netUniqueIndexes": [],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 25,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 18,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 1,
+        "createUniqueIndex": 0,
+        "dropIndex": 0
+      },
+      "createTableCount": 5,
+      "createPlainIndexCount": 1,
+      "createUniqueIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 3,
+      "netPlainIndexes": [
+        {
+          "name": "conversion_receipts_input_idx",
+          "table": "conversion_receipts",
+          "columns": [
+            "input_id"
+          ]
+        },
+        {
+          "name": "learning_inputs_date_idx",
+          "table": "learning_inputs",
+          "columns": [
+            "date"
+          ]
+        },
+        {
+          "name": "learning_inputs_skill_idx",
+          "table": "learning_inputs",
+          "columns": [
+            "skill_id"
+          ]
+        }
+      ],
+      "netUniqueIndexCount": 0,
+      "netUniqueIndexes": [],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [
+        {
+          "name": "learning_inputs_date_idx",
+          "table": "learning_inputs",
+          "columns": [
+            "date"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "name": "learning_inputs_skill_idx",
+          "table": "learning_inputs",
+          "columns": [
+            "skill_id"
+          ],
+          "removedBy": "drop-table"
+        }
+      ],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 12,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 1,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 5,
+        "createUniqueIndex": 0,
+        "dropIndex": 0
+      },
+      "createTableCount": 5,
+      "createPlainIndexCount": 5,
+      "createUniqueIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 3,
+      "netPlainIndexes": [
+        {
+          "name": "book_chapters_book_idx",
+          "table": "book_chapters",
+          "columns": [
+            "book_id",
+            "idx"
+          ]
+        },
+        {
+          "name": "card_tags_card",
+          "table": "card_tags",
+          "columns": [
+            "card_id"
+          ]
+        },
+        {
+          "name": "snippet_tags_snippet",
+          "table": "snippet_tags",
+          "columns": [
+            "snippet_id"
+          ]
+        }
+      ],
+      "netUniqueIndexCount": 1,
+      "netUniqueIndexes": [
+        {
+          "name": "import_staged_chapters_book_gen_idx",
+          "table": "import_staged_chapters"
+        }
+      ],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 27,
+      "ddlEventsByType": {
+        "createTable": 11,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 11,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 3,
+        "createUniqueIndex": 1,
+        "dropIndex": 0
+      },
+      "createTableCount": 11,
+      "createPlainIndexCount": 3,
+      "createUniqueIndexCount": 1,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 0,
+      "netPlainIndexes": [],
+      "netUniqueIndexCount": 0,
+      "netUniqueIndexes": [],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 1,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 0,
+        "createUniqueIndex": 0,
+        "dropIndex": 0
+      },
+      "createTableCount": 4,
+      "createPlainIndexCount": 0,
+      "createUniqueIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 0,
+      "netPlainIndexes": [],
+      "netUniqueIndexCount": 0,
+      "netUniqueIndexes": [],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "ddlEventsByType": {
+        "createTable": 12,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 3,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 0,
+        "createUniqueIndex": 0,
+        "dropIndex": 0
+      },
+      "createTableCount": 12,
+      "createPlainIndexCount": 0,
+      "createUniqueIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "schemaPlainIndexCount": 0,
+      "schemaUniqueIndexCount": 0,
+      "schemaIndexImports": [],
+      "netPlainIndexCount": 3,
+      "netPlainIndexes": [
+        {
+          "name": "plan_exercises_routine_idx",
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order"
+          ]
+        },
+        {
+          "name": "workout_sets_workout_id_idx",
+          "table": "workout_sets",
+          "columns": [
+            "workout_id"
+          ]
+        },
+        {
+          "name": "workouts_completed_at_idx",
+          "table": "workouts",
+          "columns": [
+            "completed_at"
+          ]
+        }
+      ],
+      "netUniqueIndexCount": 5,
+      "netUniqueIndexes": [
+        {
+          "name": "body_measurements_measured_at_idx",
+          "table": "body_measurements"
+        },
+        {
+          "name": "daily_completions_date_item_idx",
+          "table": "daily_completions"
+        },
+        {
+          "name": "plan_daily_items_key_idx",
+          "table": "plan_daily_items"
+        },
+        {
+          "name": "plan_exercises_routine_key_idx",
+          "table": "plan_exercises"
+        },
+        {
+          "name": "plan_schedule_day_idx",
+          "table": "plan_schedule"
+        }
+      ],
+      "duplicatePlainIndexes": [],
+      "invalidPlainIndexReferences": [],
+      "removedPlainIndexes": [
+        {
+          "name": "workouts_completed_at_idx",
+          "table": "workouts",
+          "columns": [
+            "completed_at"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "name": "workouts_completed_at_idx",
+          "table": "workouts",
+          "columns": [
+            "completed_at"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "name": "workouts_completed_at_idx",
+          "table": "workouts",
+          "columns": [
+            "completed_at"
+          ],
+          "removedBy": "drop-table"
+        }
+      ],
+      "removedUniqueIndexes": [],
+      "createTableNoOps": [
+        "plan_exercise_conflicts"
+      ],
+      "createIndexNoOps": [],
+      "dropTableNoOps": [
+        "workout_sets_backup_0005",
+        "workouts_new",
+        "_child_preservation_guard"
+      ],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 58,
+      "ddlEventsByType": {
+        "createTable": 20,
+        "createTableAsSelectStar": 1,
+        "dropTable": 8,
+        "renameTable": 3,
+        "addColumn": 15,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createPlainIndex": 6,
+        "createUniqueIndex": 5,
+        "dropIndex": 0
+      },
+      "createTableCount": 21,
+      "createPlainIndexCount": 6,
+      "createUniqueIndexCount": 5,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE, 0/0 CREATE INDEX, 0/0 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "creation-compounding:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "creation-compounding:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set []"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 12 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE, 1/1 CREATE INDEX, 2/2 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "family-compounding:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "family-compounding:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set [activity_types_name_lookup_idx ON activity_types(name)]"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 35 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE, 1/1 CREATE INDEX, 1/1 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "health-dashboard:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "health-dashboard:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set [refresh_telemetry_source_attempt_idx ON refresh_telemetry_events(source, attempt_id, occurred_at)]"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 25 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE, 1/1 CREATE INDEX, 0/0 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "house-hunting:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "house-hunting:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set [listings_report_rank_idx ON listings(report_id, rank)]"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 12 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE, 5/5 CREATE INDEX, 0/0 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 3 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "learning-compounding:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "learning-compounding:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set [conversion_receipts_input_idx ON conversion_receipts(input_id); learning_inputs_date_idx ON learning_inputs(date); learning_inputs_skill_idx ON learning_inputs(skill_id)]"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 27 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE, 3/3 CREATE INDEX, 1/1 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 3 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "reading-compounding:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "reading-compounding:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set [book_chapters_book_idx ON book_chapters(book_id, idx); card_tags_card ON card_tags(card_id); snippet_tags_snippet ON snippet_tags(snippet_id)]"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE, 0/0 CREATE INDEX, 0/0 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "time-compounding:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "time-compounding:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set []"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE, 0/0 CREATE INDEX, 0/0 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "weekly-finance:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "weekly-finance:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set []"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:schema_declares_no_indexes",
+      "ok": true,
+      "detail": "schema declares no index: 0 bare index(...) calls, 0 bare uniqueIndex(...) calls, 0 drizzle-orm index imports"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 58 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE, 6/6 CREATE INDEX, 5/5 CREATE UNIQUE INDEX statement(s) parsed"
+    },
+    {
+      "id": "workout-log:plain_index_shapes_supported",
+      "ok": true,
+      "detail": "every column and table or index DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:plain_index_references_exist",
+      "ok": true,
+      "detail": "every one of 3 net plain index(es) references a real table and real columns"
+    },
+    {
+      "id": "workout-log:no_duplicate_plain_indexes",
+      "ok": true,
+      "detail": "no table carries two plain indexes over the same ordered columns"
+    },
+    {
+      "id": "workout-log:net_plain_indexes_are_pinned",
+      "ok": true,
+      "detail": "net plain indexes are exactly the pinned set [plan_exercises_routine_idx ON plan_exercises(routine, sort_order); workout_sets_workout_id_idx ON workout_sets(workout_id); workouts_completed_at_idx ON workouts(completed_at)]"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "Only a CREATE INDEX over plain identifier columns is supported; partial (WHERE) or expression indexes and ASC/DESC/COLLATE/NULLS index columns fail closed rather than being compared. Unique indexes are tracked by name and table only, for the shared index namespace, DROP INDEX, and table lifecycle; their columns and semantics belong to the unique-constraint gate. CHECK constraints are not compared, triggers and views are not replayed, and identifiers are compared as written.",
+    "No schema declares an index, so the pinned net plain indexes are recorded as-is and this gate does not prove Drizzle knows about them; any bare index(...) or uniqueIndex(...) call or named drizzle-orm import of either fails closed instead of being reconciled. Declaring, adding, removing, or changing one is its own decision.",
+    "The pinned legacy entries tables have no schema declaration, so their columns are not compared; a plain index on one would still enter the net set and fail the pinned-set check.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
