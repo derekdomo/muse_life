@@ -10366,3 +10366,12 @@
 - 局限：仓库副本源码形状门禁，未调用任何 action、不是 PM 验收或 owner 运行证据；只记录现状、不裁决各通道的后续批准来源；改名 helper 隐藏门禁或 actions.ts 外定义 action 须扩 token 清单；未核线上 artifact 副本、不检存储数据。12:55 发现的 5 处非验证器本地绝对路径与两份仓库旧迁移副本处置仍需用户确认，本轮未改。`L0.1` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
 - 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
 - 回滚：反向应用本轮两份脚本 diff，删除本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 18:24 PST 用户裁定清理（muse_life）：L0.4 本地路径与 AUDIT-12 旧迁移副本
+
+- 任务与队列：用户在聊天中确认「5 处本地路径和 2 份旧迁移都清理掉」，解除 12:55 `L0.4` 与 `AUDIT-12` 两项删除类搁置。开工前 pull 已是最新（HEAD `0aec349337a5ffc60eb60fad179cbd6e518c3808`）、工作树干净；muse_incubator 未碰。
+- 改了什么：`workout-log/review-assets/guide-demos/image-corrections.json` 5 处 target 由本地绝对路径改为同目录相对文件名，key/prompt/sha256 逐项比对原样保留（值不复述）；移除仓库独有旧迁移副本 `workout-log/drizzle/0011_add_readiness_tip_cache.sql` 与 `0012_plan_versioning.sql`（均不在 journal、已被线上同号迁移取代）。未改生产代码、UI、公式、权限、schema、同步路径或存储数据，未触发真实同步/mutation，未读 app.db 或真实个人数据；git 历史未重写。
+- 涉及文件：`workout-log/review-assets/guide-demos/image-corrections.json`、上述两份旧迁移（删除）、`regression-evidence/2026-12-11-1824-l04-privacy-tree.json`（新）、`plans.md`、`changes.md`。
+- 验证证据：解析比对确认仅 5 处 target 变化，key/prompt/sha256 与改前逐项一致；`node scripts/audit-privacy-tree.mjs` 门禁模式退出码 0——592 个跟踪文件（526 文本、66 二进制），462 个形状命中，0 failures、0 owner-decision（12:55 时门禁因该 5 处路径退出码 1）；移除后 `workout-log/drizzle/` 18 份 .sql，与 journal 18 条一致。
+- 局限：形状扫描不证明散文语义，git 历史仍含旧路径与旧迁移、未重写；`L0.4` 与 `AUDIT-12` 均保持 [ ]，owner/平台运行证据等余项不变。仅实现方交付，非 PM 验收。
+- 回滚：反向应用本批提交即可恢复两份旧迁移与原 target；生产代码与数据零改动。

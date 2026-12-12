@@ -1,0 +1,2803 @@
+{
+  "requirement": "L0.4",
+  "runLabel": "2026-12-11 18:24 PST (America/Los_Angeles)",
+  "baselineHead": "0aec349337a5ffc60eb60fad179cbd6e518c3808",
+  "scope": "git-tracked files at baseline; text decoded as UTF-8; binary contents and git history not inspected",
+  "valuesRecorded": false,
+  "trackedFiles": 592,
+  "textFiles": 526,
+  "binaryFiles": 66,
+  "countsByCategory": {
+    "email": 404,
+    "uuid": 48,
+    "home_path": 10
+  },
+  "countsByClassification": {
+    "commit_identity": 404,
+    "platform_build_or_inspection": 47,
+    "test_sentinel_path": 10,
+    "test_identifier": 1
+  },
+  "failureCount": 0,
+  "ownerDecisionCount": 0,
+  "findings": [
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 16,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 24,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 32,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 40,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 48,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 56,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 64,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 72,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 80,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 88,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 96,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 104,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 112,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 120,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 128,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 136,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 144,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 152,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 160,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 168,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 176,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 184,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 192,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 200,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 208,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 216,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 224,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 232,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 240,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 248,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 256,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 264,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 272,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 280,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 287,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 288,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 295,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 296,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 304,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 312,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 319,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 320,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 327,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 328,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 335,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 336,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 344,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 352,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 360,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 368,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 376,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 384,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 392,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 400,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 408,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 416,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 424,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 432,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 440,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 448,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 456,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 464,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 472,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 480,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 488,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 497,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 506,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 515,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 524,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 533,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 542,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 551,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 560,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 569,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 578,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 587,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 595,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 596,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 605,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 614,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 623,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 632,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 641,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 650,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 659,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 668,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 677,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 686,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 695,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 704,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 713,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 722,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 731,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 740,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 749,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 758,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 767,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 776,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 785,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 794,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 803,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 812,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 821,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 830,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 839,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 848,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 857,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 866,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 875,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 884,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 893,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2297,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2303,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2309,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2316,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2334,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2340,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 2346,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 4375,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 5816,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 5824,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 5849,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 5999,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 6021,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7921,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7930,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7939,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7948,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7957,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7966,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7975,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7981,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7990,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 7999,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8008,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8017,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8024,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8033,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8041,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8049,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8057,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8065,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8071,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8077,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8083,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8089,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8097,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8105,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8113,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8121,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8129,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8137,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8145,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8153,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8161,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8169,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8177,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8185,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8193,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8201,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8209,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8217,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8225,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8232,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8238,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8244,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8250,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8255,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8260,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8268,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8274,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8280,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8286,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8292,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8298,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8304,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8310,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8316,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8322,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8328,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8334,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8340,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8346,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8352,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8358,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8364,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8370,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8375,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8381,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8387,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8393,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8398,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8403,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8409,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8415,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8421,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8427,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8432,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8437,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8443,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8449,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8455,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8461,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8466,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8472,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8478,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8484,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8490,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8495,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8500,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8506,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8512,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8518,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8524,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8530,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8536,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8542,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8548,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8553,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8559,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8565,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8571,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8577,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8583,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8589,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8595,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8601,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8606,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8612,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8618,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8624,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8630,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8636,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8641,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8646,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8652,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8658,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8663,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8669,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8674,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8680,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8686,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8692,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8699,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8705,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 8711,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8712,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8718,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8724,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8730,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8736,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8741,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8746,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8752,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8758,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8764,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8770,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8775,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8781,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8787,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8793,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8799,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8805,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8811,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8817,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8823,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8829,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8835,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8843,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8851,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8859,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8865,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8871,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8876,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8882,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8888,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8893,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8899,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8904,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8909,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8914,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8922,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8930,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8938,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8946,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8954,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8963,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8971,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8979,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8987,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 8995,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9003,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9011,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9019,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9027,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9035,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9042,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9049,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9054,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9061,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9069,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9077,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9085,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9093,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9101,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9109,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9117,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9125,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9133,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9141,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9149,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9157,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9165,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9173,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9181,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9189,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9197,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9205,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9213,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9221,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9229,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9237,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9242,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9247,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9255,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9260,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9268,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9276,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9284,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9289,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9297,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9305,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9313,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9321,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9329,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9337,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9345,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9350,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9354,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9355,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9359,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9360,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9364,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9365,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9369,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9370,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9374,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9375,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9379,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9380,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9384,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9385,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9389,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9390,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9394,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9395,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9402,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9403,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9410,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9411,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9418,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9419,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9426,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9427,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9435,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9436,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 9444,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9445,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9454,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9464,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9474,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9484,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9494,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9504,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9514,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9524,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9534,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9544,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9554,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9562,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9570,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9579,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9588,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9597,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9606,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9615,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9624,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9633,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9641,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9650,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9659,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9668,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9677,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9686,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9694,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9703,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9712,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9721,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9729,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9738,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9746,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9754,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9762,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9770,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9778,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9786,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9795,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9804,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9813,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9822,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9831,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9840,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9849,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9858,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9867,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9876,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9885,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9894,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9903,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9911,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9919,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9927,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9935,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9943,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9951,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9960,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 9968,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "uuid",
+      "file": "changes.md",
+      "line": 10203,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10205,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10215,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10235,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10245,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10255,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10265,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10275,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10285,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10295,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10305,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "email",
+      "file": "changes.md",
+      "line": 10315,
+      "classification": "commit_identity"
+    },
+    {
+      "category": "home_path",
+      "file": "creation-compounding/validate-l0-access-errors.mjs",
+      "line": 50,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "home_path",
+      "file": "family-compounding/validate-l0-access-errors.mjs",
+      "line": 27,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "uuid",
+      "file": "health-dashboard/DATA-PLAN.md",
+      "line": 323,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "home_path",
+      "file": "health-dashboard/validate-l0-access-logs.mjs",
+      "line": 12,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "uuid",
+      "file": "health-dashboard/validate-refresh-telemetry.mjs",
+      "line": 325,
+      "classification": "test_identifier"
+    },
+    {
+      "category": "home_path",
+      "file": "house-hunting/validate-l0-access-errors.mjs",
+      "line": 13,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "home_path",
+      "file": "house-hunting/validate-l1-sync-state.ts",
+      "line": 177,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "home_path",
+      "file": "learning-compounding/validate-l0-access-errors.mjs",
+      "line": 37,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 264,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 265,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 266,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 294,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 525,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 590,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 591,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 592,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 593,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "uuid",
+      "file": "plans.md",
+      "line": 594,
+      "classification": "platform_build_or_inspection"
+    },
+    {
+      "category": "home_path",
+      "file": "reading-compounding/validate-l0-access-errors.mjs",
+      "line": 25,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "home_path",
+      "file": "scripts/validate-regression-runner.mjs",
+      "line": 34,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "home_path",
+      "file": "time-compounding/validate-l0-access-errors.mjs",
+      "line": 55,
+      "classification": "test_sentinel_path"
+    },
+    {
+      "category": "home_path",
+      "file": "workout-log/validate-l0-privacy.mjs",
+      "line": 88,
+      "classification": "test_sentinel_path"
+    }
+  ],
+  "limitations": [
+    "Shape scanner only: prose numbers cannot be proven real or synthetic by shape.",
+    "Binary files are counted, not content-inspected.",
+    "Git history is not scanned and is not rewritten by this audit.",
+    "Build/inspection UUID classification uses nearby context words, not platform lookup."
+  ]
+}
