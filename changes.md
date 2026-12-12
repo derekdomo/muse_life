@@ -10346,3 +10346,13 @@
 - 局限：仓库副本源码形状门禁，不是渲染页面、PM 验收或 owner 运行证据；未触发同步、未核线上 artifact 副本、不检存储数据；精确文案断言须随有意改文案同步更新。12:55 发现的 5 处非验证器本地绝对路径与两份仓库旧迁移副本处置仍需用户确认，本轮未改。`L0.4` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
 - 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
 - 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 16:55 PST plans-sync（muse_life）：L0.1 四款权限例外面门禁
+
+- 任务与队列：基线 `3b9af28a982b7a99b244bd21bef4a522c42b4c2d`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 3b9af28a982b7a99b244bd21bef4a522c42b4c2d..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审。开放 28 个编号条目逐项复核：`F-DASH-P0-3/4/5` 所有权在协调员、`F0.5` 本体与 L1.x 财务逐源台账归原 Muse/主聊天 job、多项只剩 owner/平台运行证据、LIFE-DESIGN/CWEB-LEVEL/W6.2-PM-IMG 等需用户或 PM 输入、`H-FRESH-001` 待真实样本自然积累；本轮按 P0 权限优先，把 `L0.1` 的例外面不扩大钉成可复跑门禁。muse_incubator 未碰。用户可见增量 0 组（安全证据）；开放条目无统一 actualStartedAt/入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增只读门禁、合成自测与证据并登记，未改生产代码、UI、公式、口径、权限语义、schema、迁移、同步/刷新/ingest 路径、定时器或存储数据，未调用任何 action，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除任何既有文件。门禁解析四款 `server/src/actions.ts` 的完整 action 清单并逐项分类：内联严格 owner、delegate 严格 owner、公开读加 owner 字段门、无 viewer 同步/scheduled/callback 通道；新 action、删 action、严格项移入无 viewer 通道、弱化守卫定义都会失败。
+- 涉及文件：`scripts/audit-l01-exception-surface.mjs`（新）、`scripts/validate-l01-exception-surface.mjs`（新）、`regression-evidence/2026-12-11-1655-l01-exception-surface.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-l01-exception-surface.mjs` 12 passed/0 failed（干净合成、例外清单，及严格项改同步通道、删门禁、新未钉 action、删 action、无守卫 delegate、弱化 isOwner、同步通道放行任意 viewer、看房通道去前缀、公开报告去 owner 字段门、缺源码反例）。`node scripts/audit-l01-exception-surface.mjs --run-label "2026-12-11 16:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-11-1655-l01-exception-surface.json` 于基线 `3b9af28a982b7a99b244bd21bef4a522c42b4c2d` 实跑：17/17 检查通过、0 failures——59 个 action（看房 5、财务 14、健康 25、训练 15），36 个内联严格 owner、6 个健康奖励 delegate 严格 owner、看房 getReport 公开读且 owner 字段单独门禁、16 个无 viewer 通道例外（看房 2、财务 8、健康 3、训练 3，逐名见证据 JSON）；四款 isOwner 均为 `ctx.viewer?.isOwner === true`，同步通道仅放行无 viewer 或 owner，看房两通道另须 daemon 前缀。提交身份经 git config 核对与任务书指定一致。
+- 局限：仓库副本源码形状门禁，未调用任何 action、不是 PM 验收或 owner 运行证据；只记录现状、不裁决各通道的后续批准来源；改名 helper 隐藏门禁或 actions.ts 外定义 action 须扩 token 清单；未核线上 artifact 副本、不检存储数据。12:55 发现的 5 处非验证器本地绝对路径与两份仓库旧迁移副本处置仍需用户确认，本轮未改。`L0.1` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：5 处本地绝对路径与两份仓库旧迁移副本处置等用户确认；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。

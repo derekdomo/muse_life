@@ -1,0 +1,201 @@
+{
+  "item": "L0.1",
+  "scope": "four-app permission exception surface (source-shape gate)",
+  "runLabel": "2026-12-11 16:55 PST (America/Los_Angeles)",
+  "baselineHead": "3b9af28a982b7a99b244bd21bef4a522c42b4c2d",
+  "files": [
+    "house-hunting/server/src/actions.ts",
+    "weekly-finance/server/src/actions.ts",
+    "health-dashboard/server/src/actions.ts",
+    "workout-log/server/src/actions.ts"
+  ],
+  "checks": [
+    {
+      "id": "house-hunting_inventory",
+      "ok": true,
+      "detail": "5 actions, exact name set matches"
+    },
+    {
+      "id": "house-hunting_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "house-hunting_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "house-hunting_channel_definitions",
+      "ok": true,
+      "detail": "house channels require a missing viewer plus their daemon prefix"
+    },
+    {
+      "id": "weekly-finance_inventory",
+      "ok": true,
+      "detail": "14 actions, exact name set matches"
+    },
+    {
+      "id": "weekly-finance_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "weekly-finance_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "weekly-finance_sync_definition",
+      "ok": true,
+      "detail": "sync channel admits only a missing viewer or the owner"
+    },
+    {
+      "id": "health-dashboard_inventory",
+      "ok": true,
+      "detail": "25 actions, exact name set matches"
+    },
+    {
+      "id": "health-dashboard_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "health-dashboard_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "health-dashboard_sync_definition",
+      "ok": true,
+      "detail": "sync channel admits only a missing viewer or the owner"
+    },
+    {
+      "id": "workout-log_inventory",
+      "ok": true,
+      "detail": "15 actions, exact name set matches"
+    },
+    {
+      "id": "workout-log_gate_classes",
+      "ok": true,
+      "detail": "every action keeps its pinned gate class"
+    },
+    {
+      "id": "workout-log_isowner_definition",
+      "ok": true,
+      "detail": "isOwner requires ctx.viewer?.isOwner === true"
+    },
+    {
+      "id": "workout-log_sync_definition",
+      "ok": true,
+      "detail": "sync channel admits only a missing viewer or the owner"
+    },
+    {
+      "id": "total_actions",
+      "ok": true,
+      "detail": "59 actions across 4 apps"
+    }
+  ],
+  "failures": [],
+  "exceptions": {
+    "house-hunting": [
+      "refreshReport:scheduled",
+      "ingestResearch:callback"
+    ],
+    "weekly-finance": [
+      "ingestArchNetWorth:sync",
+      "ingestArchDailySpend:sync",
+      "ingestArchDailyIncome:sync",
+      "ingestArchDailyInvest:sync",
+      "saveTradingData:sync",
+      "appendTradingJournal:sync",
+      "getTradingSummary:sync",
+      "ingestTradingDataFromUrl:sync"
+    ],
+    "health-dashboard": [
+      "saveHealthSnapshot:sync",
+      "saveStrengthTrainingSnapshot:sync",
+      "refreshHealthData:sync"
+    ],
+    "workout-log": [
+      "getDashboard:sync",
+      "saveReadinessTip:sync",
+      "refreshReadinessTip:sync"
+    ]
+  },
+  "inventory": {
+    "house-hunting": {
+      "getReport": "public-owner-fields",
+      "setListingDecision": "strict",
+      "initializeReport": "strict",
+      "refreshReport": "scheduled",
+      "ingestResearch": "callback"
+    },
+    "weekly-finance": {
+      "getDashboard": "strict",
+      "refreshFinanceData": "strict",
+      "ingestFinanceData": "strict",
+      "getRefreshObservations": "strict",
+      "ingestArchNetWorth": "sync",
+      "ingestArchDailySpend": "sync",
+      "ingestArchDailyIncome": "sync",
+      "ingestArchDailyInvest": "sync",
+      "saveTradingData": "sync",
+      "appendTradingJournal": "sync",
+      "getTradingSummary": "sync",
+      "ingestTradingDataFromUrl": "sync",
+      "saveCategoryRule": "strict",
+      "deleteCategoryRule": "strict"
+    },
+    "health-dashboard": {
+      "getDashboard": "strict",
+      "getGameState": "strict",
+      "allocateAttribute": "strict",
+      "buyEquipment": "strict",
+      "equipItem": "strict",
+      "unequipItem": "strict",
+      "getRewards": "delegate-strict",
+      "getRewardsSnapshot": "delegate-strict",
+      "saveReward": "delegate-strict",
+      "setRewardGoal": "delegate-strict",
+      "redeemReward": "delegate-strict",
+      "getRedemptionReceipt": "delegate-strict",
+      "initializeSnapshot": "strict",
+      "saveMorningCheckin": "strict",
+      "saveStatusPeriod": "strict",
+      "deleteStatusPeriod": "strict",
+      "saveWeekFocusFeedback": "strict",
+      "saveHealthSnapshot": "sync",
+      "saveStrengthTrainingSnapshot": "sync",
+      "refreshHealth": "strict",
+      "refreshStrengthTraining": "strict",
+      "getRefreshStatus": "strict",
+      "logSyncEvent": "strict",
+      "getSyncDiagnostics": "strict",
+      "refreshHealthData": "sync"
+    },
+    "workout-log": {
+      "getDashboard": "sync",
+      "saveReadinessTip": "sync",
+      "refreshReadinessTip": "sync",
+      "startWorkout": "strict",
+      "updateSet": "strict",
+      "addSet": "strict",
+      "completeWorkout": "strict",
+      "discardWorkout": "strict",
+      "getPlan": "strict",
+      "updatePlan": "strict",
+      "updateScheduleMode": "strict",
+      "completeRotationStep": "strict",
+      "resolvePlanConflict": "strict",
+      "saveBodyMeasurement": "strict",
+      "toggleDailyItem": "strict"
+    }
+  },
+  "limitations": [
+    "Source-shape gate over the repository copies; not owner runtime evidence and no action was invoked.",
+    "Records the current surface without adjudicating which later delivery approved each channel.",
+    "A gate hidden behind a renamed helper, or an action defined outside actions.ts, needs the token list extended.",
+    "Does not verify the live artifact copies or stored data."
+  ]
+}
