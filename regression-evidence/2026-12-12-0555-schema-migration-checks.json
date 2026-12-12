@@ -1,0 +1,1642 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema enums and check declarations vs net migrated CHECK constraints (repository-shape gate)",
+  "runLabel": "2026-12-12 05:55 PST (America/Los_Angeles)",
+  "baselineHead": "2285fe2ed7de62603bc7468898a8052a0e7f852a",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "schemaCheckCallCount": 0,
+  "schemaEnumCount": 39,
+  "schemaEnumWithCheckCount": 6,
+  "schemaEnumWithoutCheckCount": 33,
+  "historicalCheckCount": 13,
+  "netCheckCount": 6,
+  "migratedTableCount": 68,
+  "migrationFileCount": 78,
+  "ddlEventCount": 169,
+  "ddlEventsByType": {
+    "createTable": 82,
+    "createTableAsSelectStar": 1,
+    "dropTable": 17,
+    "renameTable": 5,
+    "addColumn": 64,
+    "dropColumn": 0,
+    "renameColumn": 0
+  },
+  "createTableCount": 83,
+  "checkTokenCount": 13,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 1,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 1,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "project_stages",
+          "column": "stage",
+          "values": [
+            "idea",
+            "first_version",
+            "shipped",
+            "first_user",
+            "first_payment"
+          ]
+        }
+      ],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 4,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 1,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 1,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "family_request_keys",
+          "column": "state",
+          "values": [
+            "saved",
+            "deleted"
+          ]
+        }
+      ],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 2,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 5,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 12,
+      "schemaEnumWithCheckCount": 2,
+      "schemaEnumWithoutCheckCount": 10,
+      "schemaEnumsWithCheck": [
+        {
+          "table": "refresh_state",
+          "column": "source",
+          "values": [
+            "health",
+            "strength"
+          ]
+        },
+        {
+          "table": "refresh_state",
+          "column": "status",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        }
+      ],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "readiness_history",
+          "column": "confidence",
+          "values": [
+            "高",
+            "中",
+            "低"
+          ]
+        },
+        {
+          "table": "game_settlements",
+          "column": "category",
+          "values": [
+            "steps",
+            "sleep",
+            "strength",
+            "quest_steps",
+            "daily_task",
+            "reward_redeem"
+          ]
+        },
+        {
+          "table": "week_focus_feedback",
+          "column": "feedback",
+          "values": [
+            "有帮助",
+            "不适用"
+          ]
+        },
+        {
+          "table": "status_period",
+          "column": "mode",
+          "values": [
+            "生病",
+            "受伤",
+            "旅行"
+          ]
+        },
+        {
+          "table": "refresh_state",
+          "column": "error_code",
+          "values": [
+            "spawn_failed",
+            "task_failed",
+            "contract_unsatisfied",
+            "timeout",
+            "stale_callback",
+            "conflict",
+            "unconfirmed"
+          ]
+        },
+        {
+          "table": "sync_log",
+          "column": "source",
+          "values": [
+            "health",
+            "strength",
+            "system"
+          ]
+        },
+        {
+          "table": "sync_log",
+          "column": "status",
+          "values": [
+            "saved",
+            "failed",
+            "diagnosed"
+          ]
+        },
+        {
+          "table": "refresh_telemetry_events",
+          "column": "source",
+          "values": [
+            "health",
+            "strength"
+          ]
+        },
+        {
+          "table": "refresh_telemetry_events",
+          "column": "event",
+          "values": [
+            "claimed",
+            "reused",
+            "task_attached",
+            "spawn_failed",
+            "callback_settled",
+            "callback_duplicate",
+            "callback_ignored",
+            "task_failed",
+            "contract_unsatisfied",
+            "unconfirmed",
+            "timeout"
+          ]
+        },
+        {
+          "table": "refresh_telemetry_events",
+          "column": "outcome",
+          "values": [
+            "applied",
+            "duplicate",
+            "conflict",
+            "ignored"
+          ]
+        }
+      ],
+      "historicalCheckCount": 2,
+      "historicalChecks": [
+        {
+          "file": "0020_add_per_source_refresh_state.sql",
+          "table": "refresh_state",
+          "column": "source",
+          "kind": "in",
+          "values": [
+            "health",
+            "strength"
+          ]
+        },
+        {
+          "file": "0020_add_per_source_refresh_state.sql",
+          "table": "refresh_state",
+          "column": "status",
+          "kind": "in",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        }
+      ],
+      "netCheckCount": 2,
+      "netChecks": [
+        {
+          "table": "refresh_state",
+          "column": "source",
+          "kind": "in",
+          "values": [
+            "health",
+            "strength"
+          ]
+        },
+        {
+          "table": "refresh_state",
+          "column": "status",
+          "kind": "in",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        }
+      ],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "ddlEventsByType": {
+        "createTable": 16,
+        "createTableAsSelectStar": 0,
+        "dropTable": 2,
+        "renameTable": 1,
+        "addColumn": 14,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 16,
+      "checkTokenCount": 2,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 4,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 4,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "listings",
+          "column": "city",
+          "values": [
+            "Santa Clara",
+            "Sunnyvale",
+            "Cupertino"
+          ]
+        },
+        {
+          "table": "listings",
+          "column": "status",
+          "values": [
+            "active",
+            "contingent",
+            "pending",
+            "unknown",
+            "sold",
+            "off_market"
+          ]
+        },
+        {
+          "table": "refresh_state",
+          "column": "status",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        },
+        {
+          "table": "listing_user_states",
+          "column": "decision",
+          "values": [
+            "favorite",
+            "excluded",
+            "viewed"
+          ]
+        }
+      ],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 18,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 5,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 3,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 3,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "learning_inputs",
+          "column": "source_type",
+          "values": [
+            "article",
+            "video",
+            "research",
+            "practice",
+            "course"
+          ]
+        },
+        {
+          "table": "learning_inputs",
+          "column": "output_type",
+          "values": [
+            "note",
+            "experiment",
+            "project",
+            "decision"
+          ]
+        },
+        {
+          "table": "conversion_receipts",
+          "column": "output_type",
+          "values": [
+            "note",
+            "experiment",
+            "project",
+            "decision"
+          ]
+        }
+      ],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 1,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 5,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 10,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 10,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "books",
+          "column": "source",
+          "values": [
+            "owner",
+            "claude"
+          ]
+        },
+        {
+          "table": "books",
+          "column": "status",
+          "values": [
+            "want",
+            "reading",
+            "done"
+          ]
+        },
+        {
+          "table": "books",
+          "column": "import_status",
+          "values": [
+            "none",
+            "pending",
+            "processing",
+            "failed",
+            "ready"
+          ]
+        },
+        {
+          "table": "books",
+          "column": "progress_unit",
+          "values": [
+            "page",
+            "chapter"
+          ]
+        },
+        {
+          "table": "reading_sessions",
+          "column": "progress_unit",
+          "values": [
+            "page",
+            "chapter"
+          ]
+        },
+        {
+          "table": "snippets",
+          "column": "source",
+          "values": [
+            "reader",
+            "paste",
+            "ocr",
+            "chat"
+          ]
+        },
+        {
+          "table": "snippets",
+          "column": "status",
+          "values": [
+            "draft",
+            "saved"
+          ]
+        },
+        {
+          "table": "snippet_tags",
+          "column": "origin",
+          "values": [
+            "owner",
+            "suggested"
+          ]
+        },
+        {
+          "table": "knowledge_cards",
+          "column": "origin",
+          "values": [
+            "ui",
+            "chat"
+          ]
+        },
+        {
+          "table": "card_tags",
+          "column": "origin",
+          "values": [
+            "owner",
+            "suggested"
+          ]
+        }
+      ],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "ddlEventsByType": {
+        "createTable": 11,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 11,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 11,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 0,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 0,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 1,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 4,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 2,
+      "schemaEnumWithCheckCount": 0,
+      "schemaEnumWithoutCheckCount": 2,
+      "schemaEnumsWithCheck": [],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "finance_state",
+          "column": "status",
+          "values": [
+            "idle",
+            "running",
+            "error"
+          ]
+        },
+        {
+          "table": "refresh_observations",
+          "column": "event",
+          "values": [
+            "refresh_started",
+            "spawn_attached",
+            "spawn_failed",
+            "spawn_tail_unattached",
+            "callback_received",
+            "callback_applied_success",
+            "callback_applied_failure",
+            "callback_ignored"
+          ]
+        }
+      ],
+      "historicalCheckCount": 0,
+      "historicalChecks": [],
+      "netCheckCount": 0,
+      "netChecks": [],
+      "removedChecks": [],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "ddlEventsByType": {
+        "createTable": 12,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 3,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 12,
+      "checkTokenCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "schemaCheckCallCount": 0,
+      "schemaCheckImports": [],
+      "schemaEnumCount": 6,
+      "schemaEnumWithCheckCount": 4,
+      "schemaEnumWithoutCheckCount": 2,
+      "schemaEnumsWithCheck": [
+        {
+          "table": "workouts",
+          "column": "routine",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "shoulder",
+            "home_posture",
+            "home_snowboard"
+          ]
+        },
+        {
+          "table": "workouts",
+          "column": "unit",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "table": "body_measurements",
+          "column": "weight_unit",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "table": "readiness_tip_sync_state",
+          "column": "status",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        }
+      ],
+      "schemaEnumsWithoutCheck": [
+        {
+          "table": "plan_exercises",
+          "column": "unit",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "table": "plan_exercise_history",
+          "column": "unit",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        }
+      ],
+      "historicalCheckCount": 11,
+      "historicalChecks": [
+        {
+          "file": "0002_create_workout_log.sql",
+          "table": "workouts",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs"
+          ]
+        },
+        {
+          "file": "0002_create_workout_log.sql",
+          "table": "workouts",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "file": "0004_plan_tables_and_home_routines.sql",
+          "table": "workouts_new",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "home_posture",
+            "home_snowboard"
+          ]
+        },
+        {
+          "file": "0004_plan_tables_and_home_routines.sql",
+          "table": "workouts_new",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "table": "workouts_new",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "home_posture",
+            "home_snowboard"
+          ]
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "table": "workouts_new",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "table": "_child_preservation_guard",
+          "column": "ok",
+          "kind": "equals",
+          "value": 1
+        },
+        {
+          "file": "0010_add_body_measurements.sql",
+          "table": "body_measurements",
+          "column": "weight_unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "table": "workouts_new",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "shoulder",
+            "home_posture",
+            "home_snowboard"
+          ]
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "table": "workouts_new",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "file": "0017_readiness_tip_sync_state.sql",
+          "table": "readiness_tip_sync_state",
+          "column": "status",
+          "kind": "in",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        }
+      ],
+      "netCheckCount": 4,
+      "netChecks": [
+        {
+          "table": "body_measurements",
+          "column": "weight_unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        },
+        {
+          "table": "readiness_tip_sync_state",
+          "column": "status",
+          "kind": "in",
+          "values": [
+            "idle",
+            "running",
+            "success",
+            "error"
+          ]
+        },
+        {
+          "table": "workouts",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "shoulder",
+            "home_posture",
+            "home_snowboard"
+          ]
+        },
+        {
+          "table": "workouts",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ]
+        }
+      ],
+      "removedChecks": [
+        {
+          "table": "workouts",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "table": "workouts",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "table": "workouts",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "home_posture",
+            "home_snowboard"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "table": "workouts",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "table": "_child_preservation_guard",
+          "column": "ok",
+          "kind": "equals",
+          "value": 1,
+          "removedBy": "drop-table"
+        },
+        {
+          "table": "workouts",
+          "column": "routine",
+          "kind": "in",
+          "values": [
+            "push",
+            "pull",
+            "legs",
+            "home_posture",
+            "home_snowboard"
+          ],
+          "removedBy": "drop-table"
+        },
+        {
+          "table": "workouts",
+          "column": "unit",
+          "kind": "in",
+          "values": [
+            "lb",
+            "kg"
+          ],
+          "removedBy": "drop-table"
+        }
+      ],
+      "invalidCheckReferences": [],
+      "enumMismatches": [],
+      "createTableNoOps": [
+        "plan_exercise_conflicts"
+      ],
+      "dropTableNoOps": [
+        "workout_sets_backup_0005",
+        "workouts_new",
+        "_child_preservation_guard"
+      ],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "ddlEventsByType": {
+        "createTable": 20,
+        "createTableAsSelectStar": 1,
+        "dropTable": 8,
+        "renameTable": 3,
+        "addColumn": 15,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 21,
+      "checkTokenCount": 11,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "creation-compounding:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "creation-compounding:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 1 schema enum(s), 0 with a CHECK, 1 type-level only, without one"
+    },
+    {
+      "id": "creation-compounding:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "family-compounding:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "family-compounding:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 1 schema enum(s), 0 with a CHECK, 1 type-level only, without one"
+    },
+    {
+      "id": "family-compounding:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:every_check_token_accounted",
+      "ok": true,
+      "detail": "2/2 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "health-dashboard:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 2 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "health-dashboard:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 12 schema enum(s), 2 with a CHECK, 10 type-level only, without one"
+    },
+    {
+      "id": "health-dashboard:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set [refresh_state.source IN (health, strength); refresh_state.status IN (idle, running, success, error)]"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "house-hunting:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "house-hunting:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 4 schema enum(s), 0 with a CHECK, 4 type-level only, without one"
+    },
+    {
+      "id": "house-hunting:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "learning-compounding:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "learning-compounding:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 3 schema enum(s), 0 with a CHECK, 3 type-level only, without one"
+    },
+    {
+      "id": "learning-compounding:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "reading-compounding:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "reading-compounding:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 10 schema enum(s), 0 with a CHECK, 10 type-level only, without one"
+    },
+    {
+      "id": "reading-compounding:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "time-compounding:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "time-compounding:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 0 schema enum(s), 0 with a CHECK, 0 type-level only, without one"
+    },
+    {
+      "id": "time-compounding:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:every_check_token_accounted",
+      "ok": true,
+      "detail": "0/0 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "weekly-finance:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "weekly-finance:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 2 schema enum(s), 0 with a CHECK, 2 type-level only, without one"
+    },
+    {
+      "id": "weekly-finance:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set []"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:schema_declares_no_check_constraints",
+      "ok": true,
+      "detail": "schema declares no CHECK constraint: 0 bare check(...) calls, 0 drizzle-orm check imports"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:every_check_token_accounted",
+      "ok": true,
+      "detail": "11/11 CHECK token(s) outside comments and strings accounted for"
+    },
+    {
+      "id": "workout-log:check_shapes_supported",
+      "ok": true,
+      "detail": "every column, enum, table DDL, and CHECK shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:net_check_references_exist",
+      "ok": true,
+      "detail": "every one of 4 net CHECK(s) references a real migrated table and column"
+    },
+    {
+      "id": "workout-log:net_checks_match_schema_enums",
+      "ok": true,
+      "detail": "every net CHECK column exists in schema with an exactly equal ordered enum; 6 schema enum(s), 4 with a CHECK, 2 type-level only, without one"
+    },
+    {
+      "id": "workout-log:net_checks_are_pinned",
+      "ok": true,
+      "detail": "net CHECKs are exactly the pinned set [body_measurements.weight_unit IN (lb, kg); readiness_tip_sync_state.status IN (idle, running, success, error); workouts.routine IN (push, pull, legs, shoulder, home_posture, home_snowboard); workouts.unit IN (lb, kg)]"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "Only a column-level CHECK (<column> IN (...)) over string literals and the temporary-guard CHECK (<column> = <integer>) are supported, in a CREATE TABLE column entry or an ALTER TABLE ... ADD COLUMN; table-level CHECKs, CONSTRAINT-named CHECKs, a second CHECK on one column, a CHECK naming another column, and every other expression fail closed rather than being compared, and every CHECK token outside comments and strings must be accounted for. Triggers and views are not replayed, indexes belong to the index gates, and identifiers are compared as written.",
+    "Most schema enums have no CHECK and are type-level contracts only; this gate counts them and proves each net CHECK equals its schema enum in order, never that the two sets are equal or that stored values obey either. No schema declares a Drizzle check() constraint, and any bare check(...) call or named drizzle-orm import of check fails closed instead of being reconciled. Adding, removing, or changing a CHECK is its own decision.",
+    "The pinned legacy entries tables have no schema declaration, so their columns are not compared; a net CHECK on one would still enter the net set and fail the pinned-set check.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
