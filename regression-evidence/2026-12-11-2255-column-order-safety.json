@@ -1,0 +1,920 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema vs net migrated column order inventory plus positional raw-SQL shapes (repository-shape gate)",
+  "runLabel": "2026-12-11 22:55 PST (America/Los_Angeles)",
+  "baselineHead": "132d908343c4c40e9350f21d2b45470b6bfa0446",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "sameOrderTableCount": 52,
+  "reorderedTableCount": 14,
+  "rawInsertCount": 45,
+  "selectStarCount": 4,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "sameOrderTableCount": 3,
+      "reorderedTables": [],
+      "setMismatches": [],
+      "rawInsertCount": 2,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 2,
+      "migrationFileCount": 2
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "sameOrderTableCount": 2,
+      "reorderedTables": [
+        {
+          "table": "activity_types",
+          "schemaOrder": [
+            "id",
+            "name",
+            "is_preset",
+            "preset_key",
+            "created_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "name",
+            "is_preset",
+            "created_at",
+            "preset_key"
+          ]
+        },
+        {
+          "table": "family_activities",
+          "schemaOrder": [
+            "id",
+            "date",
+            "type_name",
+            "minutes",
+            "note",
+            "source",
+            "request_key",
+            "created_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "date",
+            "type_name",
+            "minutes",
+            "note",
+            "request_key",
+            "created_at",
+            "source"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 2,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 2,
+      "migrationFileCount": 7
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "sameOrderTableCount": 10,
+      "reorderedTables": [
+        {
+          "table": "morning_checkin",
+          "schemaOrder": [
+            "date",
+            "feeling",
+            "behavior_tags",
+            "revision",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "date",
+            "feeling",
+            "created_at",
+            "updated_at",
+            "revision",
+            "behavior_tags"
+          ]
+        },
+        {
+          "table": "readiness_history",
+          "schemaOrder": [
+            "date",
+            "score",
+            "components",
+            "confidence",
+            "snapshot_version",
+            "checkin_version",
+            "checkin_revision",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "date",
+            "score",
+            "components",
+            "confidence",
+            "snapshot_version",
+            "created_at",
+            "updated_at",
+            "checkin_version",
+            "checkin_revision"
+          ]
+        },
+        {
+          "table": "game_state",
+          "schemaOrder": [
+            "id",
+            "total_xp",
+            "settled_through_date",
+            "gold",
+            "gold_initialized",
+            "attrs_json",
+            "attr_points_earned",
+            "equipment_json",
+            "revision",
+            "gold_ledger_sum",
+            "gold_adoption_boundary",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "total_xp",
+            "settled_through_date",
+            "created_at",
+            "updated_at",
+            "gold",
+            "gold_initialized",
+            "attrs_json",
+            "attr_points_earned",
+            "equipment_json",
+            "revision",
+            "gold_ledger_sum",
+            "gold_adoption_boundary"
+          ]
+        },
+        {
+          "table": "week_focus_feedback",
+          "schemaOrder": [
+            "focus_key",
+            "window_start",
+            "window_end",
+            "focus_text",
+            "basis_text",
+            "rule_version",
+            "snapshot_version",
+            "feedback",
+            "revision",
+            "last_operation_id",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "focus_key",
+            "window_start",
+            "window_end",
+            "focus_text",
+            "basis_text",
+            "rule_version",
+            "snapshot_version",
+            "feedback",
+            "revision",
+            "created_at",
+            "updated_at",
+            "last_operation_id"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 2,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 13,
+      "migrationFileCount": 21
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "sameOrderTableCount": 2,
+      "reorderedTables": [
+        {
+          "table": "reports",
+          "schemaOrder": [
+            "id",
+            "published",
+            "as_of",
+            "mortgage_rate",
+            "rate_label",
+            "rate_source",
+            "rate_url",
+            "summary",
+            "rate_as_of",
+            "created_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "as_of",
+            "mortgage_rate",
+            "rate_label",
+            "rate_source",
+            "rate_url",
+            "summary",
+            "created_at",
+            "published",
+            "rate_as_of"
+          ]
+        },
+        {
+          "table": "listings",
+          "schemaOrder": [
+            "id",
+            "report_id",
+            "rank",
+            "score",
+            "address",
+            "city",
+            "url",
+            "price",
+            "bedrooms",
+            "bathrooms",
+            "sqft",
+            "lot_sqft",
+            "year_built",
+            "days_on_market",
+            "price_per_sqft",
+            "price_change",
+            "hoa_monthly",
+            "status",
+            "status_verified_at",
+            "score_hard_criteria",
+            "score_environment",
+            "score_school",
+            "score_age_condition",
+            "score_space",
+            "score_price_comps",
+            "school_summary",
+            "school_source",
+            "school_as_of",
+            "prev_price",
+            "prev_status",
+            "environment_summary",
+            "condition_summary",
+            "verdict",
+            "caution"
+          ],
+          "migrationOrder": [
+            "id",
+            "report_id",
+            "rank",
+            "score",
+            "address",
+            "city",
+            "url",
+            "price",
+            "bedrooms",
+            "bathrooms",
+            "sqft",
+            "lot_sqft",
+            "year_built",
+            "days_on_market",
+            "price_per_sqft",
+            "price_change",
+            "hoa_monthly",
+            "status",
+            "school_summary",
+            "environment_summary",
+            "condition_summary",
+            "verdict",
+            "caution",
+            "status_verified_at",
+            "score_hard_criteria",
+            "score_environment",
+            "score_school",
+            "score_age_condition",
+            "score_space",
+            "score_price_comps",
+            "school_source",
+            "school_as_of",
+            "prev_price",
+            "prev_status"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 0,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 4,
+      "migrationFileCount": 6
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "sameOrderTableCount": 3,
+      "reorderedTables": [],
+      "setMismatches": [],
+      "rawInsertCount": 1,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 2,
+      "migrationFileCount": 4
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "sameOrderTableCount": 7,
+      "reorderedTables": [
+        {
+          "table": "books",
+          "schemaOrder": [
+            "id",
+            "title",
+            "author",
+            "source",
+            "status",
+            "note",
+            "import_status",
+            "import_error",
+            "blob_key",
+            "import_gen",
+            "import_blob_key",
+            "version_label",
+            "import_version_label",
+            "import_file_hash",
+            "import_frozen_manifest",
+            "live_gen",
+            "cur_chapter",
+            "cur_offset",
+            "progress_value",
+            "progress_unit",
+            "request_id",
+            "version",
+            "deleted_at",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "title",
+            "author",
+            "source",
+            "status",
+            "note",
+            "import_status",
+            "import_error",
+            "blob_key",
+            "version_label",
+            "cur_chapter",
+            "cur_offset",
+            "progress_value",
+            "progress_unit",
+            "request_id",
+            "version",
+            "deleted_at",
+            "created_at",
+            "updated_at",
+            "import_gen",
+            "import_blob_key",
+            "import_version_label",
+            "import_file_hash",
+            "import_frozen_manifest",
+            "live_gen"
+          ]
+        },
+        {
+          "table": "snippets",
+          "schemaOrder": [
+            "id",
+            "book_id",
+            "book_title",
+            "version_label",
+            "live_gen",
+            "chapter_label",
+            "chapter_idx",
+            "char_offset",
+            "text",
+            "source",
+            "status",
+            "think_prompt",
+            "reflection",
+            "internalized_at",
+            "request_id",
+            "version",
+            "deleted_at",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "book_id",
+            "book_title",
+            "version_label",
+            "chapter_label",
+            "chapter_idx",
+            "char_offset",
+            "text",
+            "source",
+            "status",
+            "think_prompt",
+            "reflection",
+            "internalized_at",
+            "request_id",
+            "version",
+            "deleted_at",
+            "created_at",
+            "updated_at",
+            "live_gen"
+          ]
+        },
+        {
+          "table": "knowledge_cards",
+          "schemaOrder": [
+            "id",
+            "core",
+            "snippet_id",
+            "source_label",
+            "qa_question_request_id",
+            "qa_snippet_version",
+            "qa_source_text",
+            "qa_source_label",
+            "annotation",
+            "origin",
+            "request_id",
+            "version",
+            "deleted_at",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "core",
+            "snippet_id",
+            "source_label",
+            "annotation",
+            "origin",
+            "request_id",
+            "version",
+            "deleted_at",
+            "created_at",
+            "updated_at",
+            "qa_question_request_id",
+            "qa_snippet_version",
+            "qa_source_text",
+            "qa_source_label"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 1,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 2,
+      "migrationFileCount": 7
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "sameOrderTableCount": 2,
+      "reorderedTables": [
+        {
+          "table": "time_entries",
+          "schemaOrder": [
+            "id",
+            "category",
+            "start_ms",
+            "end_ms",
+            "note",
+            "revision",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "category",
+            "start_ms",
+            "end_ms",
+            "note",
+            "created_at",
+            "updated_at",
+            "revision"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 1,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 2,
+      "migrationFileCount": 3
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "sameOrderTableCount": 10,
+      "reorderedTables": [
+        {
+          "table": "finance_state",
+          "schemaOrder": [
+            "id",
+            "payload",
+            "previous_live_net_worth",
+            "status",
+            "task_id",
+            "message",
+            "generation",
+            "claimed_generation",
+            "started_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "payload",
+            "previous_live_net_worth",
+            "status",
+            "task_id",
+            "message",
+            "updated_at",
+            "generation",
+            "claimed_generation",
+            "started_at"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 4,
+      "unnamedInserts": [],
+      "selectStars": [],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 8,
+      "migrationFileCount": 10
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "sameOrderTableCount": 13,
+      "reorderedTables": [
+        {
+          "table": "workout_sets",
+          "schemaOrder": [
+            "id",
+            "workout_id",
+            "exercise_key",
+            "exercise_name",
+            "set_number",
+            "target_reps",
+            "weight",
+            "reps",
+            "rir",
+            "rest_seconds",
+            "completed",
+            "created_at",
+            "updated_at"
+          ],
+          "migrationOrder": [
+            "id",
+            "workout_id",
+            "exercise_key",
+            "exercise_name",
+            "set_number",
+            "target_reps",
+            "weight",
+            "reps",
+            "completed",
+            "created_at",
+            "updated_at",
+            "rir",
+            "rest_seconds"
+          ]
+        }
+      ],
+      "setMismatches": [],
+      "rawInsertCount": 32,
+      "unnamedInserts": [],
+      "selectStars": [
+        {
+          "path": "workout-log/drizzle/0005_plan_safe_and_workouts_child_preservation.sql",
+          "shape": "create-table-backup-copy"
+        },
+        {
+          "path": "workout-log/server/src/actions.ts",
+          "shape": "named-insert-over-joined-value-selects"
+        },
+        {
+          "path": "workout-log/server/src/actions.ts",
+          "shape": "named-insert-over-joined-value-selects"
+        },
+        {
+          "path": "workout-log/server/src/actions.ts",
+          "shape": "named-insert-over-joined-value-selects"
+        }
+      ],
+      "positionalSelectStars": [],
+      "naturalJoins": [],
+      "scannedSourceFileCount": 12,
+      "migrationFileCount": 18
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "3 schema table(s), 2 migration file(s)"
+    },
+    {
+      "id": "creation-compounding:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "creation-compounding:order_inventory_complete",
+      "ok": true,
+      "detail": "3 table(s) keep the migrated order, 0 reordered"
+    },
+    {
+      "id": "creation-compounding:every_insert_names_columns",
+      "ok": true,
+      "detail": "2 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "creation-compounding:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "creation-compounding:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "family-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "4 schema table(s), 7 migration file(s)"
+    },
+    {
+      "id": "family-compounding:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "family-compounding:order_inventory_complete",
+      "ok": true,
+      "detail": "2 table(s) keep the migrated order, 2 reordered [activity_types, family_activities]"
+    },
+    {
+      "id": "family-compounding:every_insert_names_columns",
+      "ok": true,
+      "detail": "2 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "family-compounding:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "family-compounding:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "health-dashboard:schema_tables_present",
+      "ok": true,
+      "detail": "14 schema table(s), 21 migration file(s)"
+    },
+    {
+      "id": "health-dashboard:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "health-dashboard:order_inventory_complete",
+      "ok": true,
+      "detail": "10 table(s) keep the migrated order, 4 reordered [morning_checkin, readiness_history, game_state, week_focus_feedback]"
+    },
+    {
+      "id": "health-dashboard:every_insert_names_columns",
+      "ok": true,
+      "detail": "2 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "health-dashboard:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "health-dashboard:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "house-hunting:schema_tables_present",
+      "ok": true,
+      "detail": "4 schema table(s), 6 migration file(s)"
+    },
+    {
+      "id": "house-hunting:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "house-hunting:order_inventory_complete",
+      "ok": true,
+      "detail": "2 table(s) keep the migrated order, 2 reordered [reports, listings]"
+    },
+    {
+      "id": "house-hunting:every_insert_names_columns",
+      "ok": true,
+      "detail": "0 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "house-hunting:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "house-hunting:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "learning-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "3 schema table(s), 4 migration file(s)"
+    },
+    {
+      "id": "learning-compounding:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "learning-compounding:order_inventory_complete",
+      "ok": true,
+      "detail": "3 table(s) keep the migrated order, 0 reordered"
+    },
+    {
+      "id": "learning-compounding:every_insert_names_columns",
+      "ok": true,
+      "detail": "1 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "learning-compounding:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "learning-compounding:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "reading-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "10 schema table(s), 7 migration file(s)"
+    },
+    {
+      "id": "reading-compounding:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "reading-compounding:order_inventory_complete",
+      "ok": true,
+      "detail": "7 table(s) keep the migrated order, 3 reordered [books, snippets, knowledge_cards]"
+    },
+    {
+      "id": "reading-compounding:every_insert_names_columns",
+      "ok": true,
+      "detail": "1 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "reading-compounding:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "reading-compounding:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "time-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "3 schema table(s), 3 migration file(s)"
+    },
+    {
+      "id": "time-compounding:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "time-compounding:order_inventory_complete",
+      "ok": true,
+      "detail": "2 table(s) keep the migrated order, 1 reordered [time_entries]"
+    },
+    {
+      "id": "time-compounding:every_insert_names_columns",
+      "ok": true,
+      "detail": "1 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "time-compounding:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "time-compounding:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "weekly-finance:schema_tables_present",
+      "ok": true,
+      "detail": "11 schema table(s), 10 migration file(s)"
+    },
+    {
+      "id": "weekly-finance:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "weekly-finance:order_inventory_complete",
+      "ok": true,
+      "detail": "10 table(s) keep the migrated order, 1 reordered [finance_state]"
+    },
+    {
+      "id": "weekly-finance:every_insert_names_columns",
+      "ok": true,
+      "detail": "4 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "weekly-finance:no_positional_select_star",
+      "ok": true,
+      "detail": "0 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "weekly-finance:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    },
+    {
+      "id": "workout-log:schema_tables_present",
+      "ok": true,
+      "detail": "14 schema table(s), 18 migration file(s)"
+    },
+    {
+      "id": "workout-log:column_sets_equal",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set with the same columns"
+    },
+    {
+      "id": "workout-log:order_inventory_complete",
+      "ok": true,
+      "detail": "13 table(s) keep the migrated order, 1 reordered [workout_sets]"
+    },
+    {
+      "id": "workout-log:every_insert_names_columns",
+      "ok": true,
+      "detail": "32 raw INSERT/REPLACE statement(s), all with an explicit column list"
+    },
+    {
+      "id": "workout-log:no_positional_select_star",
+      "ok": true,
+      "detail": "4 SELECT * shape(s), all in the two allowed forms"
+    },
+    {
+      "id": "workout-log:no_natural_join",
+      "ok": true,
+      "detail": "no NATURAL JOIN in server source or migrations"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "A reordered table is recorded, not failed: ADD COLUMN appends physically while the schema may declare the column beside its logical neighbours. The gate fails only on the positional raw-SQL shapes that would make that order matter.",
+    "Dynamically assembled SQL beyond the scanned INSERT/REPLACE, SELECT *, and NATURAL JOIN shapes, and positional use of a named result in client code, are not parsed. Defaults, nullability, keys, and indexes are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
