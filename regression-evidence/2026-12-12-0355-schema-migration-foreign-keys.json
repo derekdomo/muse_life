@@ -1,0 +1,1244 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema .references() vs net migrated foreign keys (repository-shape gate)",
+  "runLabel": "2026-12-12 03:55 PST (America/Los_Angeles)",
+  "baselineHead": "13e9ed971404b150e63e7653d067fcf142447534",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "schemaForeignKeyCount": 14,
+  "netForeignKeyCount": 14,
+  "netForeignKeysByKind": {
+    "inline": 14,
+    "table": 0
+  },
+  "migratedTableCount": 68,
+  "migrationFileCount": 78,
+  "ddlEventCount": 169,
+  "ddlEventsByType": {
+    "createTable": 82,
+    "createTableAsSelectStar": 1,
+    "dropTable": 17,
+    "renameTable": 5,
+    "addColumn": 64,
+    "dropColumn": 0,
+    "renameColumn": 0
+  },
+  "createTableCount": 83,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "schemaForeignKeyCount": 2,
+      "schemaForeignKeys": [
+        {
+          "childTable": "progress_entries",
+          "childColumns": [
+            "project_id"
+          ],
+          "parentTable": "projects",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "project_stages",
+          "childColumns": [
+            "project_id"
+          ],
+          "parentTable": "projects",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        }
+      ],
+      "netForeignKeyCount": 2,
+      "netForeignKeysByKind": {
+        "inline": 2,
+        "table": 0
+      },
+      "netForeignKeys": [
+        {
+          "childTable": "progress_entries",
+          "childColumns": [
+            "project_id"
+          ],
+          "parentTable": "projects",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "project_stages",
+          "childColumns": [
+            "project_id"
+          ],
+          "parentTable": "projects",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        }
+      ],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "schemaForeignKeyCount": 0,
+      "schemaForeignKeys": [],
+      "netForeignKeyCount": 0,
+      "netForeignKeysByKind": {
+        "inline": 0,
+        "table": 0
+      },
+      "netForeignKeys": [],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 2,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "schemaForeignKeyCount": 0,
+      "schemaForeignKeys": [],
+      "netForeignKeyCount": 0,
+      "netForeignKeysByKind": {
+        "inline": 0,
+        "table": 0
+      },
+      "netForeignKeys": [],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "ddlEventsByType": {
+        "createTable": 16,
+        "createTableAsSelectStar": 0,
+        "dropTable": 2,
+        "renameTable": 1,
+        "addColumn": 14,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 16,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "schemaForeignKeyCount": 1,
+      "schemaForeignKeys": [
+        {
+          "childTable": "listings",
+          "childColumns": [
+            "report_id"
+          ],
+          "parentTable": "reports",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "CASCADE",
+          "onUpdate": "NO ACTION"
+        }
+      ],
+      "netForeignKeyCount": 1,
+      "netForeignKeysByKind": {
+        "inline": 1,
+        "table": 0
+      },
+      "netForeignKeys": [
+        {
+          "childTable": "listings",
+          "childColumns": [
+            "report_id"
+          ],
+          "parentTable": "reports",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "CASCADE",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        }
+      ],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 18,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "schemaForeignKeyCount": 2,
+      "schemaForeignKeys": [
+        {
+          "childTable": "conversion_receipts",
+          "childColumns": [
+            "input_id"
+          ],
+          "parentTable": "learning_inputs",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "learning_inputs",
+          "childColumns": [
+            "skill_id"
+          ],
+          "parentTable": "skills",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        }
+      ],
+      "netForeignKeyCount": 2,
+      "netForeignKeysByKind": {
+        "inline": 2,
+        "table": 0
+      },
+      "netForeignKeys": [
+        {
+          "childTable": "conversion_receipts",
+          "childColumns": [
+            "input_id"
+          ],
+          "parentTable": "learning_inputs",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "learning_inputs",
+          "childColumns": [
+            "skill_id"
+          ],
+          "parentTable": "skills",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        }
+      ],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [
+        {
+          "childTable": "learning_inputs",
+          "childColumns": [
+            "skill_id"
+          ],
+          "parentTable": "skills",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null,
+          "removedBy": "drop-table"
+        }
+      ],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 1,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "schemaForeignKeyCount": 8,
+      "schemaForeignKeys": [
+        {
+          "childTable": "book_chapters",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "card_reuses",
+          "childColumns": [
+            "card_id"
+          ],
+          "parentTable": "knowledge_cards",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "card_tags",
+          "childColumns": [
+            "card_id"
+          ],
+          "parentTable": "knowledge_cards",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "import_staged_chapters",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "knowledge_cards",
+          "childColumns": [
+            "snippet_id"
+          ],
+          "parentTable": "snippets",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "reading_sessions",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "snippet_tags",
+          "childColumns": [
+            "snippet_id"
+          ],
+          "parentTable": "snippets",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "childTable": "snippets",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        }
+      ],
+      "netForeignKeyCount": 8,
+      "netForeignKeysByKind": {
+        "inline": 8,
+        "table": 0
+      },
+      "netForeignKeys": [
+        {
+          "childTable": "book_chapters",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "card_reuses",
+          "childColumns": [
+            "card_id"
+          ],
+          "parentTable": "knowledge_cards",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "card_tags",
+          "childColumns": [
+            "card_id"
+          ],
+          "parentTable": "knowledge_cards",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "import_staged_chapters",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "knowledge_cards",
+          "childColumns": [
+            "snippet_id"
+          ],
+          "parentTable": "snippets",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "reading_sessions",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "snippet_tags",
+          "childColumns": [
+            "snippet_id"
+          ],
+          "parentTable": "snippets",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        },
+        {
+          "childTable": "snippets",
+          "childColumns": [
+            "book_id"
+          ],
+          "parentTable": "books",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        }
+      ],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "ddlEventsByType": {
+        "createTable": 11,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 11,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 11,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "schemaForeignKeyCount": 0,
+      "schemaForeignKeys": [],
+      "netForeignKeyCount": 0,
+      "netForeignKeysByKind": {
+        "inline": 0,
+        "table": 0
+      },
+      "netForeignKeys": [],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 1,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "schemaForeignKeyCount": 0,
+      "schemaForeignKeys": [],
+      "netForeignKeyCount": 0,
+      "netForeignKeysByKind": {
+        "inline": 0,
+        "table": 0
+      },
+      "netForeignKeys": [],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "ddlEventsByType": {
+        "createTable": 12,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 3,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 12,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "schemaForeignKeyCount": 1,
+      "schemaForeignKeys": [
+        {
+          "childTable": "workout_sets",
+          "childColumns": [
+            "workout_id"
+          ],
+          "parentTable": "workouts",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "CASCADE",
+          "onUpdate": "NO ACTION"
+        }
+      ],
+      "netForeignKeyCount": 1,
+      "netForeignKeysByKind": {
+        "inline": 1,
+        "table": 0
+      },
+      "netForeignKeys": [
+        {
+          "childTable": "workout_sets",
+          "childColumns": [
+            "workout_id"
+          ],
+          "parentTable": "workouts",
+          "parentColumns": [
+            "id"
+          ],
+          "onDelete": "CASCADE",
+          "onUpdate": "NO ACTION",
+          "kind": "inline",
+          "name": null
+        }
+      ],
+      "schemaOnlyForeignKeys": [],
+      "migrationOnlyForeignKeys": [],
+      "duplicateForeignKeys": [],
+      "invalidForeignKeyReferences": [],
+      "removedForeignKeys": [],
+      "dropTableNoOps": [
+        "workout_sets_backup_0005",
+        "workouts_new",
+        "_child_preservation_guard"
+      ],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "ddlEventsByType": {
+        "createTable": 20,
+        "createTableAsSelectStar": 1,
+        "dropTable": 8,
+        "renameTable": 3,
+        "addColumn": 15,
+        "dropColumn": 0,
+        "renameColumn": 0
+      },
+      "createTableCount": 21,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 2 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "creation-compounding:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:foreign_keys_match",
+      "ok": true,
+      "detail": "all 2 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "family-compounding:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "family-compounding:foreign_keys_match",
+      "ok": true,
+      "detail": "all 0 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "health-dashboard:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:foreign_keys_match",
+      "ok": true,
+      "detail": "all 0 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "house-hunting:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "house-hunting:foreign_keys_match",
+      "ok": true,
+      "detail": "all 1 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 2 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "learning-compounding:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:foreign_keys_match",
+      "ok": true,
+      "detail": "all 2 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 8 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "reading-compounding:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:foreign_keys_match",
+      "ok": true,
+      "detail": "all 8 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "time-compounding:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "time-compounding:foreign_keys_match",
+      "ok": true,
+      "detail": "all 0 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "weekly-finance:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:foreign_keys_match",
+      "ok": true,
+      "detail": "all 0 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:foreign_key_shapes_supported",
+      "ok": true,
+      "detail": "every column, references call, foreign-key token, and table DDL shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:foreign_key_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net foreign key(s) references real child and parent tables and columns"
+    },
+    {
+      "id": "workout-log:no_duplicate_foreign_keys",
+      "ok": true,
+      "detail": "no semantic foreign key is declared twice in the net migrated set"
+    },
+    {
+      "id": "workout-log:foreign_keys_match",
+      "ok": true,
+      "detail": "all 1 schema foreign key(s) equal the net migrated set, child and parent columns and normalized actions included"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "Only a single schema .references(() => table.column) per column with literal onDelete / onUpdate options is supported; foreignKey(...), direct or complex callbacks, unknown options or actions, implicit SQL parent column lists, MATCH, and DEFERRABLE / INITIALLY fail closed rather than being compared. A composite table FOREIGN KEY is replayed and reported as drift. Plain index columns and CHECK constraints are not compared.",
+    "Equality covers child and parent tables and ordered columns plus normalized ON DELETE / ON UPDATE actions (omitted means NO ACTION); the SQL constraint kind and name are recorded but not compared, because Drizzle .references() declares neither. Rename replay assumes modern SQLite with legacy_alter_table off, and this gate does not prove foreign-key enforcement was on while any migration ran.",
+    "The pinned legacy entries tables have no schema declaration, so their columns are not compared; a foreign key on one would still enter the net set and fail equality.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
