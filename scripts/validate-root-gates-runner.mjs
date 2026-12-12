@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planGates, runRootGates } from './run-root-gates.mjs';
+import { planGates, printedFailure, runRootGates } from './run-root-gates.mjs';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed += 1; console.log(`ok ${name}`); };
@@ -110,6 +110,52 @@ try {
   });
 } finally {
   rmSync(orphan, { recursive: true, force: true });
+}
+
+check('printed failure formats are detected by kind', () => {
+  assert.equal(printedFailure('ok one\nFAIL synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('not ok synthetic\n').kind, 'fail-line');
+  assert.equal(printedFailure('x: 3 passed, 2 failed\n').kind, 'nonzero-failure-count');
+  assert.equal(printedFailure('x: 1 failures\n').kind, 'nonzero-failure-count');
+  assert.equal(printedFailure('x: 1/2 checks passed\n').kind, 'partial-pass-summary');
+  assert.equal(printedFailure('x: 0/2 passed\n').kind, 'partial-pass-summary');
+});
+
+check('clean zero counts and full summaries are not failures', () => {
+  assert.equal(printedFailure('ok a\nx: 6 passed, 0 failed\n'), null);
+  assert.equal(printedFailure('x: 55/55 checks passed, 0 failures, 9 apps\n'), null);
+  assert.equal(printedFailure('x: 14/14 passed\n'), null);
+  assert.equal(printedFailure('ok CLI fails when an audit has no validator\n'), null);
+  assert.equal(printedFailure(''), null);
+});
+
+const liar = fixtureRoot({
+  'validate-clean.mjs': "console.log('validate-clean: 2 passed, 0 failed');\n",
+  'validate-count.mjs': "console.log('validate-count: 1 passed, 2 failed');\n",
+  'audit-line.mjs': "console.log('audit-line: done');\nconsole.log('FAIL synthetic hidden');\n",
+  'validate-line.mjs': "console.log('validate-line: 1 passed, 0 failed');\n",
+  'audit-ratio.mjs': "console.log('audit-ratio: 1/2 checks passed');\n",
+  'validate-ratio.mjs': "console.log('validate-ratio: 1 passed, 0 failed');\n",
+});
+try {
+  check('exit zero gates printing failures are fails, clean gate still passes', () => {
+    const m = runRootGates({ root: liar, timeoutMs: 10000 });
+    const by = Object.fromEntries(m.results.map((r) => [r.script, r]));
+    assert.equal(by['validate-clean.mjs'].status, 'pass');
+    for (const [script, kind] of [
+      ['validate-count.mjs', 'nonzero-failure-count'],
+      ['audit-line.mjs', 'fail-line'],
+      ['audit-ratio.mjs', 'partial-pass-summary'],
+    ]) {
+      assert.equal(by[script].status, 'fail', script);
+      assert.equal(by[script].exitCode, 0, script);
+      assert.equal(by[script].reason, `printed-failure-despite-exit-0:${kind}`, script);
+      assert.ok(by[script].failureLines.length >= 1, script);
+    }
+    assert.equal(m.totals.fail, 3);
+  });
+} finally {
+  rmSync(liar, { recursive: true, force: true });
 }
 
 console.log(`validate-root-gates-runner: ${passed} passed, 0 failed`);
