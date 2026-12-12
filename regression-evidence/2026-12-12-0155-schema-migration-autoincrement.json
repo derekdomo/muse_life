@@ -1,0 +1,808 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema autoincrement vs net migrated AUTOINCREMENT (repository-shape gate)",
+  "runLabel": "2026-12-12 01:55 PST (America/Los_Angeles)",
+  "baselineHead": "9d81f2dc12d46ffe59c396d0078351afd1e4de27",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "autoIncrementColumnCount": 39,
+  "explicitAutoIncrementFalseColumns": 0,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "comparedColumns": 17,
+      "autoIncrementColumnCount": 3,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 14,
+      "autoIncrementColumns": [
+        {
+          "table": "projects",
+          "column": "id"
+        },
+        {
+          "table": "project_stages",
+          "column": "id"
+        },
+        {
+          "table": "progress_entries",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "comparedColumns": 21,
+      "autoIncrementColumnCount": 2,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 19,
+      "autoIncrementColumns": [
+        {
+          "table": "activity_types",
+          "column": "id"
+        },
+        {
+          "table": "family_activities",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "comparedColumns": 113,
+      "autoIncrementColumnCount": 5,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 108,
+      "autoIncrementColumns": [
+        {
+          "table": "game_rewards",
+          "column": "id"
+        },
+        {
+          "table": "game_reward_redemptions",
+          "column": "id"
+        },
+        {
+          "table": "status_period",
+          "column": "id"
+        },
+        {
+          "table": "sync_log",
+          "column": "id"
+        },
+        {
+          "table": "refresh_telemetry_events",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "createTableCount": 16,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "comparedColumns": 57,
+      "autoIncrementColumnCount": 2,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 55,
+      "autoIncrementColumns": [
+        {
+          "table": "reports",
+          "column": "id"
+        },
+        {
+          "table": "listings",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "comparedColumns": 23,
+      "autoIncrementColumnCount": 2,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 21,
+      "autoIncrementColumns": [
+        {
+          "table": "skills",
+          "column": "id"
+        },
+        {
+          "table": "learning_inputs",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "comparedColumns": 102,
+      "autoIncrementColumnCount": 7,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 95,
+      "autoIncrementColumns": [
+        {
+          "table": "books",
+          "column": "id"
+        },
+        {
+          "table": "book_chapters",
+          "column": "id"
+        },
+        {
+          "table": "import_staged_chapters",
+          "column": "id"
+        },
+        {
+          "table": "reading_sessions",
+          "column": "id"
+        },
+        {
+          "table": "snippets",
+          "column": "id"
+        },
+        {
+          "table": "knowledge_cards",
+          "column": "id"
+        },
+        {
+          "table": "card_reuses",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "createTableCount": 11,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "comparedColumns": 16,
+      "autoIncrementColumnCount": 1,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 15,
+      "autoIncrementColumns": [
+        {
+          "table": "time_entries",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "comparedColumns": 64,
+      "autoIncrementColumnCount": 8,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 56,
+      "autoIncrementColumns": [
+        {
+          "table": "arch_net_worth",
+          "column": "id"
+        },
+        {
+          "table": "arch_daily_spend",
+          "column": "id"
+        },
+        {
+          "table": "arch_daily_spend_chunks",
+          "column": "id"
+        },
+        {
+          "table": "arch_daily_income",
+          "column": "id"
+        },
+        {
+          "table": "arch_daily_income_chunks",
+          "column": "id"
+        },
+        {
+          "table": "arch_daily_invest",
+          "column": "id"
+        },
+        {
+          "table": "tx_category_rules",
+          "column": "id"
+        },
+        {
+          "table": "refresh_observations",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "createTableCount": 12,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "comparedColumns": 108,
+      "autoIncrementColumnCount": 9,
+      "explicitAutoIncrementFalseColumns": 0,
+      "columnsWithoutAutoincrement": 99,
+      "autoIncrementColumns": [
+        {
+          "table": "workouts",
+          "column": "id"
+        },
+        {
+          "table": "workout_sets",
+          "column": "id"
+        },
+        {
+          "table": "plan_exercises",
+          "column": "id"
+        },
+        {
+          "table": "plan_schedule",
+          "column": "id"
+        },
+        {
+          "table": "plan_exercise_history",
+          "column": "id"
+        },
+        {
+          "table": "plan_schedule_history",
+          "column": "id"
+        },
+        {
+          "table": "plan_daily_items",
+          "column": "id"
+        },
+        {
+          "table": "body_measurements",
+          "column": "id"
+        },
+        {
+          "table": "daily_completions",
+          "column": "id"
+        }
+      ],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "createTableCount": 21,
+      "columnMismatches": [],
+      "autoincrementMismatches": [],
+      "illegal": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "creation-compounding:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "family-compounding:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "health-dashboard:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "house-hunting:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "learning-compounding:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "reading-compounding:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "time-compounding:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "weekly-finance:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:autoincrement_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary-key call, autoIncrement token, and AUTOINCREMENT token shape is supported"
+    },
+    {
+      "id": "workout-log:autoincrement_legal",
+      "ok": true,
+      "detail": "every autoincrement definition is an inline INTEGER PRIMARY KEY column, never a table constraint, an added column, a second column, or beside a composite key"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:autoincrement_matches",
+      "ok": true,
+      "detail": "every schema autoIncrement, and every absence, equals the net migrated AUTOINCREMENT"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "Only the inline INTEGER PRIMARY KEY AUTOINCREMENT shape is supported; any other placement fails closed rather than being compared. Unique and foreign keys, indexes, and CHECK constraints are not compared.",
+    "The pinned legacy entries tables have no schema declaration, so their autoincrement is not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
