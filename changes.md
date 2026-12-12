@@ -10385,3 +10385,13 @@
 - 局限：仓库跟踪文件形状门禁，未执行迁移、未检任何数据库，不证明线上 artifact 副本与仓库一致或迁移 SQL 语义正确，不是 PM 验收或 owner 运行证据；git 历史未检不重写。`AUDIT-12` 与 `L0.4` 均保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
 - 顺延：`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
 - 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
+
+## 2026-12-11 19:55 PST plans-sync（muse_life）：AUDIT-12 九款 schema / 迁移表集对账门禁
+
+- 任务与队列：基线 `36b2aa8faf40c0ebd44c24442a84b13a99de0517`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 36b2aa8faf40c0ebd44c24442a84b13a99de0517..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审。开放 28 个编号条目复核：`F-DASH-P0-3/4/5` 所有权在协调员、`F0.5` 本体与 L1.x 财务逐源台账归原 Muse/主聊天 job、`F3.1` 卡在 F0.5 coverage 门禁、多项只剩 owner/平台运行证据、LIFE-DESIGN/CWEB-LEVEL/W6.2-PM-IMG 等需用户或 PM 输入、`H-FRESH-001` 待真实样本自然积累；本轮按证据尾巴推进，补上 18:55 journal 门禁未覆盖的一面——schema 声明的表与迁移实际建出的表是否一致。muse_incubator 未碰。用户可见增量 0 组（回归证据）；开放条目无统一 actualStartedAt/入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增只读门禁、合成自测与证据并登记，未改生产代码、UI、公式、口径、权限、schema、任何迁移 SQL 或 journal、同步/刷新/ingest 路径、定时器或存储数据，未执行迁移，未调用任何 action，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除任何既有文件。门禁从 git 跟踪文件发现全部 app 的 `server/src/schema.ts` 与 `drizzle/*.sql`，按文件名序只回放表级 DDL 标识符（CREATE/DROP TABLE、ALTER TABLE RENAME TO，注释先剥除）得净表集，逐款检查 schema 表非空且不重名、迁移与 DDL 事件非空、每张 schema 表都在净表集、迁移独有表精确等于钉住的旧表清单；证据只含表标识符与计数。
+- 涉及文件：`scripts/audit-schema-migration-tables.mjs`（新）、`scripts/validate-schema-migration-tables.mjs`（新）、`regression-evidence/2026-12-11-1955-schema-migration-tables.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-schema-migration-tables.mjs` 15 passed/0 failed（干净合成、检查数、空清单、表名提取、注释 DDL 不回放，及 schema 表无迁移、未钉迁移独有表、钉住旧表消失、drop schema 表、schema 重名、缺 schema、缺迁移反例，并验证改名重建与文件序决定净表集）。`node scripts/audit-schema-migration-tables.mjs --run-label "2026-12-11 19:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-11-1955-schema-migration-tables.json` 于基线 `36b2aa8faf40c0ebd44c24442a84b13a99de0517` 实跑：46/46 检查通过、0 failures——九款共 66 张 schema 表、68 张净迁移表（创造 3/3、陪伴 4/4、健康 14/14、看房 4/4、学习 3/4、读书 10/10、时间 3/3、财务 11/11、训练 14/15），66 张 schema 表无一缺迁移；迁移独有仅 learning-compounding 与 workout-log 各一张脚手架旧表 `entries`（其余七款已在各自迁移中 drop），已精确钉住。提交身份经 git config 核对与任务书指定一致。
+- 局限：仓库跟踪文件形状门禁，只比表名——列、类型、索引、默认值与 SQL 语义未比；未执行迁移、未检任何数据库或存储数据，不证明线上 artifact 副本与仓库一致，不是 PM 验收或 owner 运行证据；两张 `entries` 旧表如实记录，移除属数据迁移、需另行决定，本轮未动；git 历史未检不重写。`AUDIT-12` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。

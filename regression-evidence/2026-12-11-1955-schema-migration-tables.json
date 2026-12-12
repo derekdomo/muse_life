@@ -1,0 +1,335 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema table set vs net migrated table set (repository-shape gate)",
+  "runLabel": "2026-12-11 19:55 PST (America/Los_Angeles)",
+  "baselineHead": "36b2aa8faf40c0ebd44c24442a84b13a99de0517",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "migratedTableCount": 68,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 6,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 19,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 6,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "schemaOnly": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 12,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 5,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 13,
+      "schemaOnly": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 32,
+      "schemaOnly": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "3 table(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 table-level DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "family-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "4 table(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 6 table-level DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "health-dashboard:schema_tables_present",
+      "ok": true,
+      "detail": "14 table(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 19 table-level DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "house-hunting:schema_tables_present",
+      "ok": true,
+      "detail": "4 table(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 6 table-level DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "learning-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "3 table(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 table-level DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "10 table(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 12 table-level DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "time-compounding:schema_tables_present",
+      "ok": true,
+      "detail": "3 table(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 5 table-level DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "weekly-finance:schema_tables_present",
+      "ok": true,
+      "detail": "11 table(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 13 table-level DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set []"
+    },
+    {
+      "id": "workout-log:schema_tables_present",
+      "ok": true,
+      "detail": "14 table(s) declared in schema"
+    },
+    {
+      "id": "workout-log:schema_tables_unique",
+      "ok": true,
+      "detail": "no table name is declared twice in schema"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 32 table-level DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables are exactly the pinned legacy set [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations are not executed and no database or stored data is inspected.",
+    "Table names only: columns, types, indexes, defaults, and SQL semantics are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence.",
+    "The pinned legacy entries tables are recorded as-is; removing them would be a data migration needing its own decision."
+  ]
+}
