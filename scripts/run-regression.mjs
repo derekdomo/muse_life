@@ -38,8 +38,21 @@ import { fileURLToPath } from 'node:url';
 export function declaredRunner(source) {
   // A bun: import can only load under bun, whatever the header says.
   if (/from\s+['"]bun:|import\s+['"]bun:/.test(source)) return 'bun';
-  const head = source.split('\n').slice(0, 30).join('\n');
-  const m = head.match(/Run:\s*(bun|node)\b/)
+  // The header is the contiguous shebang/comment block at the top of
+  // the file, however long it is: real validators declare their
+  // runner on line 31-40 of a long header, and some write
+  // "Run with: bun" rather than "Run: bun". A fixed 30-line window
+  // with only the "Run:" spelling misread those as node, which then
+  // failed outright on a .tsx import. Anything after the first code
+  // or blank line is not a header declaration.
+  const header = [];
+  for (const line of source.split('\n')) {
+    if (!header.length && line.startsWith('#!')) { header.push(line); continue; }
+    if (/^\s*\/\//.test(line)) { header.push(line); continue; }
+    break;
+  }
+  const head = header.join('\n');
+  const m = head.match(/\bRun(?: with)?:\s*(bun|node)\b/)
     || head.match(/^\s*\/\/\s*(bun|node)\s+(?:\S+\/)?validate-/m);
   return m ? m[1] : 'node';
 }

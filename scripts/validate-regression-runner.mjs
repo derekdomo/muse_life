@@ -17,8 +17,22 @@ check('declared runner reads header, defaults to node', () => {
   assert.equal(declaredRunner('//   bun validate-x.mjs\n'), 'bun');
   assert.equal(declaredRunner('import { Database } from "bun:sqlite";\n'), 'bun');
   assert.equal(declaredRunner('console.log(1)\n'), 'node');
+  // "Run with:" is the same declaration, on one line or split across two.
+  assert.equal(declaredRunner('// Run with: bun validate-x.mjs\n'), 'bun');
+  assert.equal(declaredRunner('// clickable retry. Run with:  bun validate-x.mjs\n'), 'bun');
+  assert.equal(declaredRunner('// validation. Run with:\n//   bun validate-x.mjs\n'), 'bun');
+  assert.equal(declaredRunner('// Run with: node validate-x.mjs\n'), 'node');
+  // A long contiguous header still counts: real validators declare the
+  // runner on line 31-40, past the old fixed 30-line window.
+  assert.equal(
+    declaredRunner('// header\n'.repeat(40) + '// Run with: bun validate-x.mjs\nimport "node:fs";\n'),
+    'bun',
+  );
+  assert.equal(declaredRunner('#!/usr/bin/env node\n// Run: bun validate-x.mjs\n'), 'bun');
   // A Run line deep in the file is not a header declaration.
   assert.equal(declaredRunner('\n'.repeat(40) + '// Run: bun x.mjs\n'), 'node');
+  assert.equal(declaredRunner('// header\nimport "node:fs";\n// Run with: bun x.mjs\n'), 'node');
+  assert.equal(declaredRunner('// header\n\n// Run with: bun x.mjs\n'), 'node');
 });
 
 check('classification never counts blocked or timeout as pass', () => {
