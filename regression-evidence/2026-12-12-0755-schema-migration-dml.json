@@ -1,0 +1,2135 @@
+{
+  "item": "AUDIT-12",
+  "scope": "top-level migration DML vs replayed table/column state at each statement point (repository-shape gate)",
+  "runLabel": "2026-12-12 07:55 PST (America/Los_Angeles)",
+  "baselineHead": "a21c855dd81a02b9ba45a5b4b1cb642ef0062de7",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "migratedTableCount": 68,
+  "migrationFileCount": 78,
+  "statementCount": 260,
+  "accountedStatementCount": 260,
+  "ddlEventCount": 197,
+  "ddlEventsByType": {
+    "createTable": 82,
+    "createTableAsSelectStar": 1,
+    "dropTable": 17,
+    "renameTable": 5,
+    "addColumn": 64,
+    "dropColumn": 0,
+    "renameColumn": 0,
+    "createIndex": 26,
+    "dropIndex": 1,
+    "createTrigger": 1,
+    "dropTrigger": 0
+  },
+  "dmlCount": 63,
+  "dmlByType": {
+    "INSERT": 27,
+    "UPDATE": 33,
+    "DELETE": 3,
+    "REPLACE": 0
+  },
+  "dmlTargetCheckCount": 63,
+  "dmlColumnReferenceCount": 235,
+  "dmlSourceTableReferenceCount": 58,
+  "dmlTableFunctionReferenceCount": 3,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "migrationFileCount": 2,
+      "statementCount": 5,
+      "accountedStatementCount": 5,
+      "ddlEventCount": 5,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 0,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 0,
+      "dmlByType": {
+        "INSERT": 0,
+        "UPDATE": 0,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 0,
+      "dmlColumnReferenceCount": 0,
+      "dmlSourceTableReferenceCount": 0,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 3,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "migrationFileCount": 7,
+      "statementCount": 14,
+      "accountedStatementCount": 14,
+      "ddlEventCount": 13,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 2,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 3,
+        "dropIndex": 1,
+        "createTrigger": 1,
+        "dropTrigger": 0
+      },
+      "dmlCount": 1,
+      "dmlByType": {
+        "INSERT": 0,
+        "UPDATE": 1,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 1,
+      "dmlColumnReferenceCount": 1,
+      "dmlSourceTableReferenceCount": 1,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [
+        {
+          "file": "0006_preset_key_identity_for_activity_types.sql",
+          "statement": 3,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "activity_types",
+          "columns": [
+            "preset_key"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "activity_types"
+          ],
+          "tableFunctions": []
+        }
+      ],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "migrationFileCount": 21,
+      "statementCount": 38,
+      "accountedStatementCount": 38,
+      "ddlEventCount": 35,
+      "ddlEventsByType": {
+        "createTable": 16,
+        "createTableAsSelectStar": 0,
+        "dropTable": 2,
+        "renameTable": 1,
+        "addColumn": 14,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 2,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 3,
+      "dmlByType": {
+        "INSERT": 2,
+        "UPDATE": 1,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 3,
+      "dmlColumnReferenceCount": 15,
+      "dmlSourceTableReferenceCount": 2,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [
+        {
+          "file": "0003_separate_strength_training_snapshot.sql",
+          "statement": 2,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "strength_training_snapshot",
+          "columns": [
+            "id",
+            "payload",
+            "source_updated_at",
+            "created_at",
+            "updated_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "health_snapshot"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0010_add_game_character_system.sql",
+          "statement": 7,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "game_settlements_new",
+          "columns": [
+            "local_date",
+            "category",
+            "detail",
+            "xp",
+            "gold",
+            "rule_version",
+            "source_date",
+            "source_updated_at",
+            "created_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "game_settlements"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0012_add_game_gold_adoption_boundary.sql",
+          "statement": 2,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "game_state",
+          "columns": [
+            "gold_adoption_boundary"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        }
+      ],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 14,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "migrationFileCount": 6,
+      "statementCount": 27,
+      "accountedStatementCount": 27,
+      "ddlEventCount": 25,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 18,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 1,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 2,
+      "dmlByType": {
+        "INSERT": 0,
+        "UPDATE": 2,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 2,
+      "dmlColumnReferenceCount": 2,
+      "dmlSourceTableReferenceCount": 2,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [
+        {
+          "file": "0003_refresh_generation_claim_and_publish_pointer.sql",
+          "statement": 5,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "reports",
+          "columns": [
+            "published"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "reports"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0003_refresh_generation_claim_and_publish_pointer.sql",
+          "statement": 6,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "refresh_state",
+          "columns": [
+            "published_report_id"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "reports"
+          ],
+          "tableFunctions": []
+        }
+      ],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "migrationFileCount": 4,
+      "statementCount": 13,
+      "accountedStatementCount": 13,
+      "ddlEventCount": 12,
+      "ddlEventsByType": {
+        "createTable": 5,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 1,
+        "addColumn": 0,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 5,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 1,
+      "dmlByType": {
+        "INSERT": 1,
+        "UPDATE": 0,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 1,
+      "dmlColumnReferenceCount": 10,
+      "dmlSourceTableReferenceCount": 1,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [
+        {
+          "file": "0003_conversion_metrics_and_attempts.sql",
+          "statement": 2,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "learning_inputs_v2",
+          "columns": [
+            "id",
+            "date",
+            "source_type",
+            "topic",
+            "skill_id",
+            "minutes",
+            "converted_at",
+            "output_type",
+            "output_note",
+            "created_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "learning_inputs"
+          ],
+          "tableFunctions": []
+        }
+      ],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 4,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "migrationFileCount": 7,
+      "statementCount": 28,
+      "accountedStatementCount": 28,
+      "ddlEventCount": 27,
+      "ddlEventsByType": {
+        "createTable": 11,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 11,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 4,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 1,
+      "dmlByType": {
+        "INSERT": 1,
+        "UPDATE": 0,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 1,
+      "dmlColumnReferenceCount": 8,
+      "dmlSourceTableReferenceCount": 1,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [
+        {
+          "file": "0003_seed_naval_book.sql",
+          "statement": 1,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "books",
+          "columns": [
+            "title",
+            "author",
+            "source",
+            "status",
+            "note",
+            "import_status",
+            "created_at",
+            "updated_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "books"
+          ],
+          "tableFunctions": []
+        }
+      ],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 10,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "migrationFileCount": 3,
+      "statementCount": 6,
+      "accountedStatementCount": 6,
+      "ddlEventCount": 6,
+      "ddlEventsByType": {
+        "createTable": 4,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 1,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 0,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 0,
+      "dmlByType": {
+        "INSERT": 0,
+        "UPDATE": 0,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 0,
+      "dmlColumnReferenceCount": 0,
+      "dmlSourceTableReferenceCount": 0,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 3,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "migrationFileCount": 10,
+      "statementCount": 16,
+      "accountedStatementCount": 16,
+      "ddlEventCount": 16,
+      "ddlEventsByType": {
+        "createTable": 12,
+        "createTableAsSelectStar": 0,
+        "dropTable": 1,
+        "renameTable": 0,
+        "addColumn": 3,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 0,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 0,
+      "dmlByType": {
+        "INSERT": 0,
+        "UPDATE": 0,
+        "DELETE": 0,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 0,
+      "dmlColumnReferenceCount": 0,
+      "dmlSourceTableReferenceCount": 0,
+      "dmlTableFunctionReferenceCount": 0,
+      "dmlStatements": [],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [],
+      "dropTableNoOps": [],
+      "migratedTableCount": 11,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "migrationFileCount": 18,
+      "statementCount": 113,
+      "accountedStatementCount": 113,
+      "ddlEventCount": 58,
+      "ddlEventsByType": {
+        "createTable": 20,
+        "createTableAsSelectStar": 1,
+        "dropTable": 8,
+        "renameTable": 3,
+        "addColumn": 15,
+        "dropColumn": 0,
+        "renameColumn": 0,
+        "createIndex": 11,
+        "dropIndex": 0,
+        "createTrigger": 0,
+        "dropTrigger": 0
+      },
+      "dmlCount": 55,
+      "dmlByType": {
+        "INSERT": 23,
+        "UPDATE": 29,
+        "DELETE": 3,
+        "REPLACE": 0
+      },
+      "dmlTargetCheckCount": 55,
+      "dmlColumnReferenceCount": 199,
+      "dmlSourceTableReferenceCount": 51,
+      "dmlTableFunctionReferenceCount": 3,
+      "dmlStatements": [
+        {
+          "file": "0004_plan_tables_and_home_routines.sql",
+          "statement": 2,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "workouts_new",
+          "columns": [
+            "id",
+            "routine",
+            "unit",
+            "started_at",
+            "completed_at",
+            "initializing"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workouts"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 6,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "workouts_new",
+          "columns": [
+            "id",
+            "routine",
+            "unit",
+            "started_at",
+            "completed_at",
+            "initializing"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workouts"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 8,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "_child_preservation_guard",
+          "columns": [
+            "ok"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workouts",
+            "workouts_new"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 12,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "workout_sets",
+          "columns": [
+            "id",
+            "workout_id",
+            "exercise_key",
+            "exercise_name",
+            "set_number",
+            "target_reps",
+            "weight",
+            "reps",
+            "completed",
+            "created_at",
+            "updated_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workout_sets_backup_0005",
+            "workout_sets",
+            "workouts"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 13,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "_child_preservation_guard",
+          "columns": [
+            "ok"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workout_sets",
+            "workout_sets_backup_0005"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 14,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "_child_preservation_guard",
+          "columns": [
+            "ok"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workout_sets",
+            "workouts"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 18,
+          "type": "INSERT",
+          "conflict": "IGNORE",
+          "table": "plan_meta",
+          "columns": [
+            "key",
+            "value"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_schedule",
+            "plan_daily_items"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 20,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercise_conflicts",
+          "columns": [
+            "id",
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "archived_note"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0005_plan_safe_and_workouts_child_preservation.sql",
+          "statement": 21,
+          "type": "DELETE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [],
+          "shape": "where",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0006_plan_conflict_resolution_tracking.sql",
+          "statement": 6,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercise_conflicts",
+          "columns": [
+            "archived_at"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0007_annotate_home_b_lateral_lunge_window.sql",
+          "statement": 1,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_schedule",
+          "columns": [
+            "note"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0008_fix_home_b_note_date_bracket.sql",
+          "statement": 1,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_schedule",
+          "columns": [
+            "note"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0012_plan_template_versioning.sql",
+          "statement": 10,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_versions",
+          "columns": [
+            "version",
+            "created_at",
+            "note"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_meta"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0013_home_b_lateral_lunge_swap.sql",
+          "statement": 1,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "exercise_key",
+            "exercise_name",
+            "target_reps"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0013_home_b_lateral_lunge_swap.sql",
+          "statement": 2,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_schedule",
+          "columns": [
+            "note"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0014_retire_home_b_snowboard_routine.sql",
+          "statement": 1,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercise_history",
+          "columns": [
+            "source_id",
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version",
+            "archived_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0014_retire_home_b_snowboard_routine.sql",
+          "statement": 2,
+          "type": "DELETE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [],
+          "shape": "where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0014_retire_home_b_snowboard_routine.sql",
+          "statement": 3,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_schedule_history",
+          "columns": [
+            "source_id",
+            "day_index",
+            "routine_code",
+            "note",
+            "plan_version",
+            "archived_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_schedule"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0014_retire_home_b_snowboard_routine.sql",
+          "statement": 4,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_schedule",
+          "columns": [
+            "routine_code",
+            "note"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0014_retire_home_b_snowboard_routine.sql",
+          "statement": 5,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercise_conflicts",
+          "columns": [
+            "resolved_at",
+            "resolution"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "statement": 2,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "workouts_new",
+          "columns": [
+            "id",
+            "routine",
+            "unit",
+            "started_at",
+            "completed_at",
+            "initializing",
+            "session_rpe",
+            "pain_flags",
+            "session_notes",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "workouts"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "statement": 6,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "statement": 7,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "statement": 8,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "statement": 9,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0015_add_shoulder_routine_and_rotation_scheduling.sql",
+          "statement": 10,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 1,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 2,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 3,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 4,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises",
+            "plan_meta",
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 5,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_exercise_history",
+          "columns": [
+            "source_id",
+            "routine",
+            "sort_order",
+            "exercise_key",
+            "exercise_name",
+            "sets",
+            "target_reps",
+            "unit",
+            "rest_seconds",
+            "plan_version",
+            "archived_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_exercises"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 6,
+          "type": "DELETE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [],
+          "shape": "where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 7,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 8,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 9,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 10,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 11,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 12,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 13,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 14,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 15,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 16,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 17,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 18,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 19,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 20,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 21,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 22,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 23,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 24,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercises",
+          "columns": [
+            "sort_order"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 25,
+          "type": "INSERT",
+          "conflict": null,
+          "table": "plan_schedule_history",
+          "columns": [
+            "source_id",
+            "day_index",
+            "routine_code",
+            "note",
+            "plan_version",
+            "archived_at"
+          ],
+          "shape": "select",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_schedule"
+          ],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 26,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_schedule",
+          "columns": [
+            "routine_code",
+            "note"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 27,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_exercise_conflicts",
+          "columns": [
+            "resolved_at",
+            "resolution"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0016_merge_shoulder_into_push_pull_three_way_split.sql",
+          "statement": 28,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_meta",
+          "columns": [
+            "value"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [],
+          "tableFunctions": []
+        },
+        {
+          "file": "0018_reposition_rotation_progress_by_code.sql",
+          "statement": 1,
+          "type": "UPDATE",
+          "conflict": null,
+          "table": "plan_meta",
+          "columns": [
+            "value"
+          ],
+          "shape": "set-where",
+          "valuesRowCount": null,
+          "sourceTables": [
+            "plan_meta"
+          ],
+          "tableFunctions": [
+            "json_each",
+            "json_each",
+            "json_each"
+          ]
+        }
+      ],
+      "invalidTargets": [],
+      "invalidColumns": [],
+      "invalidSources": [],
+      "createTableNoOps": [
+        "plan_exercise_conflicts"
+      ],
+      "dropTableNoOps": [
+        "workout_sets_backup_0005",
+        "workouts_new",
+        "_child_preservation_guard"
+      ],
+      "migratedTableCount": 15,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 top-level statement(s)"
+    },
+    {
+      "id": "creation-compounding:every_statement_accounted",
+      "ok": true,
+      "detail": "5/5 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "creation-compounding:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "0/0 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (0 INSERT, 0 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "creation-compounding:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "creation-compounding:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "creation-compounding:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "creation-compounding:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 14 top-level statement(s)"
+    },
+    {
+      "id": "family-compounding:every_statement_accounted",
+      "ok": true,
+      "detail": "14/14 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "family-compounding:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "1/1 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (0 INSERT, 1 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "family-compounding:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "family-compounding:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "family-compounding:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "family-compounding:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 38 top-level statement(s)"
+    },
+    {
+      "id": "health-dashboard:every_statement_accounted",
+      "ok": true,
+      "detail": "38/38 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "health-dashboard:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "3/3 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (2 INSERT, 1 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "health-dashboard:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "health-dashboard:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 3 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "health-dashboard:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 15 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "health-dashboard:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 2 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 27 top-level statement(s)"
+    },
+    {
+      "id": "house-hunting:every_statement_accounted",
+      "ok": true,
+      "detail": "27/27 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "house-hunting:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "2/2 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (0 INSERT, 2 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "house-hunting:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "house-hunting:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 2 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "house-hunting:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 2 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "house-hunting:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 2 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 13 top-level statement(s)"
+    },
+    {
+      "id": "learning-compounding:every_statement_accounted",
+      "ok": true,
+      "detail": "13/13 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "learning-compounding:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "1/1 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (1 INSERT, 0 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "learning-compounding:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "learning-compounding:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "learning-compounding:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 10 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "learning-compounding:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 28 top-level statement(s)"
+    },
+    {
+      "id": "reading-compounding:every_statement_accounted",
+      "ok": true,
+      "detail": "28/28 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "reading-compounding:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "1/1 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (1 INSERT, 0 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "reading-compounding:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "reading-compounding:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "reading-compounding:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 8 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "reading-compounding:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 1 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 top-level statement(s)"
+    },
+    {
+      "id": "time-compounding:every_statement_accounted",
+      "ok": true,
+      "detail": "6/6 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "time-compounding:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "0/0 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (0 INSERT, 0 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "time-compounding:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "time-compounding:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "time-compounding:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "time-compounding:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 top-level statement(s)"
+    },
+    {
+      "id": "weekly-finance:every_statement_accounted",
+      "ok": true,
+      "detail": "16/16 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "weekly-finance:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "0/0 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (0 INSERT, 0 UPDATE, 0 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "weekly-finance:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "weekly-finance:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "weekly-finance:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "weekly-finance:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 0 FROM / JOIN source table reference(s) existed at its statement point (0 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 113 top-level statement(s)"
+    },
+    {
+      "id": "workout-log:every_statement_accounted",
+      "ok": true,
+      "detail": "113/113 top-level statement(s) outside comments and strings accounted for in a supported shape"
+    },
+    {
+      "id": "workout-log:every_top_level_dml_parsed",
+      "ok": true,
+      "detail": "55/55 top-level INSERT / UPDATE / DELETE / REPLACE statement(s) parsed (23 INSERT, 29 UPDATE, 3 DELETE, 0 REPLACE); comment, string, and trigger-body DML never counts"
+    },
+    {
+      "id": "workout-log:dml_shapes_supported",
+      "ok": true,
+      "detail": "every column, table DDL, index, trigger, and DML shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "workout-log:dml_targets_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 55 DML target table(s) existed at its own statement point"
+    },
+    {
+      "id": "workout-log:dml_columns_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 199 explicit INSERT / REPLACE and UPDATE SET column(s) existed at its statement point, none repeated, every VALUES row matching its column list"
+    },
+    {
+      "id": "workout-log:dml_sources_exist_at_statement",
+      "ok": true,
+      "detail": "every one of 51 FROM / JOIN source table reference(s) existed at its statement point (3 json_each / json_tree table-function reference(s) recorded as functions, not tables)"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected. Evidence carries identifiers, statement types, and counts only; string literals are masked in the lexer and never kept.",
+    "Only INSERT [OR <conflict>] INTO <table> (<column>, ...) SELECT ... | VALUES ..., REPLACE in the same explicit-column shape, UPDATE [OR <conflict>] <table> SET <column> = <expression>, ... [WHERE ...], and DELETE FROM <table> [WHERE ...] are supported. A column-less INSERT (none exists in the repository), DEFAULT VALUES, ON CONFLICT, RETURNING, UPDATE ... FROM, a target alias, a qualified SET column, ORDER BY / LIMIT on UPDATE or DELETE, a parenthesized SELECT, a CTE, and a schema-qualified name fail closed rather than being half-checked, and every other top-level statement must also parse in a supported DDL shape: views, PRAGMA, transactions, TEMP tables, and EXPLAIN fail until this gate is taught, in the same change. Identifiers are compared as written.",
+    "Checked at each statement point are the target table, the explicit INSERT / REPLACE columns and UPDATE SET left-hand columns (existence, no repeats, VALUES arity), and the source tables named after FROM / JOIN, including subqueries, aliases, and comma joins. Expressions are not resolved: bare or qualified column names in a SELECT list, SET expression, or WHERE, scalar function names, the arity of an INSERT ... SELECT list, types, and constraints are not checked, so a statement can pass here and still fail in SQLite.",
+    "The only table-valued functions accepted are json_each / json_tree, recorded as functions with their argument columns unresolved; a subquery table reference (FROM (SELECT ...)), an unknown table function, and INDEXED BY fail closed. DML inside comments, string literals, and trigger bodies is never top-level DML; trigger definitions and their references are pinned by the trigger/view gate, not re-checked here beyond the target table existing.",
+    "Index statements are accounted and a CREATE INDEX table must exist at that point, but index columns and lifecycle stay with the index gates. The pinned legacy entries tables have no schema declaration, so their columns are not compared with schema; DML against them is still checked against the replayed state.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
