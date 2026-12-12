@@ -1,0 +1,1009 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema .unique() vs net migrated unique constraints (repository-shape gate)",
+  "runLabel": "2026-12-12 02:55 PST (America/Los_Angeles)",
+  "baselineHead": "856e29f9f4335f077d654ac9a020619121e38c56",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "schemaUniqueCount": 2,
+  "netUniqueCount": 10,
+  "netUniqueByKind": {
+    "inline": 1,
+    "table": 0,
+    "index": 9
+  },
+  "migrationOnlyUniqueCount": 8,
+  "ddlEventCount": 196,
+  "createTableCount": 83,
+  "createUniqueIndexCount": 9,
+  "createIndexCount": 17,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 0,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 0
+      },
+      "netUniqueConstraints": [],
+      "migrationOnlyUnique": [],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "createTableCount": 4,
+      "createUniqueIndexCount": 0,
+      "createIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 2,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 2
+      },
+      "netUniqueConstraints": [
+        {
+          "table": "activity_types",
+          "columns": [
+            "preset_key"
+          ],
+          "kind": "index",
+          "name": "activity_types_preset_key_idx"
+        },
+        {
+          "table": "family_activities",
+          "columns": [
+            "request_key"
+          ],
+          "kind": "index",
+          "name": "family_activities_request_key_idx"
+        }
+      ],
+      "migrationOnlyUnique": [
+        {
+          "table": "activity_types",
+          "columns": [
+            "preset_key"
+          ],
+          "kind": "index",
+          "name": "activity_types_preset_key_idx"
+        },
+        {
+          "table": "family_activities",
+          "columns": [
+            "request_key"
+          ],
+          "kind": "index",
+          "name": "family_activities_request_key_idx"
+        }
+      ],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [
+        "activity_types_name_idx"
+      ],
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 12,
+      "createTableCount": 5,
+      "createUniqueIndexCount": 2,
+      "createIndexCount": 1,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "schemaUniqueCount": 1,
+      "schemaUnique": [
+        {
+          "table": "game_reward_redemptions",
+          "column": "request_id",
+          "satisfiedBy": [
+            {
+              "kind": "index",
+              "name": "game_reward_redemptions_request_id_unique"
+            }
+          ]
+        }
+      ],
+      "netUniqueCount": 1,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 1
+      },
+      "netUniqueConstraints": [
+        {
+          "table": "game_reward_redemptions",
+          "columns": [
+            "request_id"
+          ],
+          "kind": "index",
+          "name": "game_reward_redemptions_request_id_unique"
+        }
+      ],
+      "migrationOnlyUnique": [],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 35,
+      "createTableCount": 16,
+      "createUniqueIndexCount": 1,
+      "createIndexCount": 1,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 0,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 0
+      },
+      "netUniqueConstraints": [],
+      "migrationOnlyUnique": [],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 25,
+      "createTableCount": 5,
+      "createUniqueIndexCount": 0,
+      "createIndexCount": 1,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 0,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 0
+      },
+      "netUniqueConstraints": [],
+      "migrationOnlyUnique": [],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 12,
+      "createTableCount": 5,
+      "createUniqueIndexCount": 0,
+      "createIndexCount": 5,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 1,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 1
+      },
+      "netUniqueConstraints": [
+        {
+          "table": "import_staged_chapters",
+          "columns": [
+            "book_id",
+            "gen",
+            "idx"
+          ],
+          "kind": "index",
+          "name": "import_staged_chapters_book_gen_idx"
+        }
+      ],
+      "migrationOnlyUnique": [
+        {
+          "table": "import_staged_chapters",
+          "columns": [
+            "book_id",
+            "gen",
+            "idx"
+          ],
+          "kind": "index",
+          "name": "import_staged_chapters_book_gen_idx"
+        }
+      ],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 27,
+      "createTableCount": 11,
+      "createUniqueIndexCount": 1,
+      "createIndexCount": 3,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 0,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 0
+      },
+      "netUniqueConstraints": [],
+      "migrationOnlyUnique": [],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "createTableCount": 4,
+      "createUniqueIndexCount": 0,
+      "createIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "schemaUniqueCount": 1,
+      "schemaUnique": [
+        {
+          "table": "tx_category_rules",
+          "column": "normalized_merchant",
+          "satisfiedBy": [
+            {
+              "kind": "inline",
+              "name": null
+            }
+          ]
+        }
+      ],
+      "netUniqueCount": 1,
+      "netUniqueByKind": {
+        "inline": 1,
+        "table": 0,
+        "index": 0
+      },
+      "netUniqueConstraints": [
+        {
+          "table": "tx_category_rules",
+          "columns": [
+            "normalized_merchant"
+          ],
+          "kind": "inline",
+          "name": null
+        }
+      ],
+      "migrationOnlyUnique": [],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "createTableCount": 12,
+      "createUniqueIndexCount": 0,
+      "createIndexCount": 0,
+      "columnMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "schemaUniqueCount": 0,
+      "schemaUnique": [],
+      "netUniqueCount": 5,
+      "netUniqueByKind": {
+        "inline": 0,
+        "table": 0,
+        "index": 5
+      },
+      "netUniqueConstraints": [
+        {
+          "table": "body_measurements",
+          "columns": [
+            "measured_at"
+          ],
+          "kind": "index",
+          "name": "body_measurements_measured_at_idx"
+        },
+        {
+          "table": "daily_completions",
+          "columns": [
+            "date_key",
+            "item_key"
+          ],
+          "kind": "index",
+          "name": "daily_completions_date_item_idx"
+        },
+        {
+          "table": "plan_daily_items",
+          "columns": [
+            "item_key"
+          ],
+          "kind": "index",
+          "name": "plan_daily_items_key_idx"
+        },
+        {
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "exercise_key"
+          ],
+          "kind": "index",
+          "name": "plan_exercises_routine_key_idx"
+        },
+        {
+          "table": "plan_schedule",
+          "columns": [
+            "day_index"
+          ],
+          "kind": "index",
+          "name": "plan_schedule_day_idx"
+        }
+      ],
+      "migrationOnlyUnique": [
+        {
+          "table": "body_measurements",
+          "columns": [
+            "measured_at"
+          ],
+          "kind": "index",
+          "name": "body_measurements_measured_at_idx"
+        },
+        {
+          "table": "daily_completions",
+          "columns": [
+            "date_key",
+            "item_key"
+          ],
+          "kind": "index",
+          "name": "daily_completions_date_item_idx"
+        },
+        {
+          "table": "plan_daily_items",
+          "columns": [
+            "item_key"
+          ],
+          "kind": "index",
+          "name": "plan_daily_items_key_idx"
+        },
+        {
+          "table": "plan_exercises",
+          "columns": [
+            "routine",
+            "exercise_key"
+          ],
+          "kind": "index",
+          "name": "plan_exercises_routine_key_idx"
+        },
+        {
+          "table": "plan_schedule",
+          "columns": [
+            "day_index"
+          ],
+          "kind": "index",
+          "name": "plan_schedule_day_idx"
+        }
+      ],
+      "duplicateUniqueConstraints": [],
+      "invalidUniqueReferences": [],
+      "removedUniques": [],
+      "dropIndexNoOps": [],
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 58,
+      "createTableCount": 21,
+      "createUniqueIndexCount": 5,
+      "createIndexCount": 6,
+      "columnMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE, 0/0 CREATE UNIQUE INDEX, 0/0 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "creation-compounding:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "creation-compounding:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "creation-compounding:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set []"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 12 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE, 2/2 CREATE UNIQUE INDEX, 1/1 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "family-compounding:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 2 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "family-compounding:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "family-compounding:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set [activity_types(preset_key) index activity_types_preset_key_idx; family_activities(request_key) index family_activities_request_key_idx]"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 35 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE, 1/1 CREATE UNIQUE INDEX, 1/1 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 1 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "health-dashboard:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "health-dashboard:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "health-dashboard:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set []"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 25 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE, 0/0 CREATE UNIQUE INDEX, 1/1 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "house-hunting:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "house-hunting:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "house-hunting:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set []"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 12 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE, 0/0 CREATE UNIQUE INDEX, 5/5 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "learning-compounding:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "learning-compounding:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "learning-compounding:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set []"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 27 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE, 1/1 CREATE UNIQUE INDEX, 3/3 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "reading-compounding:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "reading-compounding:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "reading-compounding:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set [import_staged_chapters(book_id, gen, idx) index import_staged_chapters_book_gen_idx]"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE, 0/0 CREATE UNIQUE INDEX, 0/0 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "time-compounding:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 0 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "time-compounding:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "time-compounding:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set []"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE, 0/0 CREATE UNIQUE INDEX, 0/0 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 1 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "weekly-finance:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 1 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "weekly-finance:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "weekly-finance:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set []"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 58 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE, 5/5 CREATE UNIQUE INDEX, 6/6 CREATE INDEX statement(s) parsed"
+    },
+    {
+      "id": "workout-log:unique_shapes_supported",
+      "ok": true,
+      "detail": "every column, unique call, and UNIQUE token shape is supported, and replay found no anomaly"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:schema_unique_satisfied",
+      "ok": true,
+      "detail": "every one of 0 schema .unique() column(s) has a net migrated unique constraint covering exactly that single column"
+    },
+    {
+      "id": "workout-log:unique_references_exist",
+      "ok": true,
+      "detail": "every one of 5 net unique constraint(s) references a real table and real columns"
+    },
+    {
+      "id": "workout-log:no_duplicate_unique_constraints",
+      "ok": true,
+      "detail": "no table carries two unique constraints over the same ordered columns"
+    },
+    {
+      "id": "workout-log:migration_only_unique_is_pinned",
+      "ok": true,
+      "detail": "migration-only unique constraints are exactly the pinned set [body_measurements(measured_at) index body_measurements_measured_at_idx; daily_completions(date_key, item_key) index daily_completions_date_item_idx; plan_daily_items(item_key) index plan_daily_items_key_idx; plan_exercises(routine, exercise_key) index plan_exercises_routine_key_idx; plan_schedule(day_index) index plan_schedule_day_idx]"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations and SQL are not executed and no database or stored data is inspected.",
+    "Only the argument-free schema .unique() and bare inline UNIQUE, table UNIQUE (identifier, ...), and plain-identifier CREATE UNIQUE INDEX shapes are supported; uniqueIndex, standalone unique({...}), partial or expression indexes, ASC/DESC/COLLATE, and ON CONFLICT fail closed rather than being compared. Primary keys are a separate gate and are not counted as unique constraints; foreign keys, plain index columns, and CHECK constraints are not compared.",
+    "The pinned migration-only unique constraints are recorded as-is: no schema declares them, so this gate does not prove Drizzle knows about them. Declaring or removing one is its own decision.",
+    "The pinned legacy entries tables have no schema declaration, so their columns are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
