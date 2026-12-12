@@ -1,0 +1,401 @@
+{
+  "item": "AUDIT-12",
+  "scope": "migration SQL / drizzle journal consistency (repository-shape gate)",
+  "runLabel": "2026-12-11 18:55 PST (America/Los_Angeles)",
+  "baselineHead": "b22f493b825fdad6b634f42b54886a426d94795f",
+  "appCount": 9,
+  "migrationCount": 78,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "sqlCount": 2,
+      "journalEntryCount": 2,
+      "firstTag": "0001_initial",
+      "lastTag": "0002_create_projects_stages_progress_tables"
+    },
+    {
+      "app": "family-compounding",
+      "sqlCount": 7,
+      "journalEntryCount": 7,
+      "firstTag": "0001_initial",
+      "lastTag": "0007_add_source_column_to_family_activities"
+    },
+    {
+      "app": "health-dashboard",
+      "sqlCount": 21,
+      "journalEntryCount": 21,
+      "firstTag": "0001_initial",
+      "lastTag": "0021_add_refresh_telemetry_events"
+    },
+    {
+      "app": "house-hunting",
+      "sqlCount": 6,
+      "journalEntryCount": 6,
+      "firstTag": "0001_initial",
+      "lastTag": "0006_add_refresh_sync_state_times"
+    },
+    {
+      "app": "learning-compounding",
+      "sqlCount": 4,
+      "journalEntryCount": 4,
+      "firstTag": "0001_initial",
+      "lastTag": "0004_conversion_receipts_tombstones"
+    },
+    {
+      "app": "reading-compounding",
+      "sqlCount": 7,
+      "journalEntryCount": 7,
+      "firstTag": "0001_initial",
+      "lastTag": "0007_import_freeze_and_live_gen"
+    },
+    {
+      "app": "time-compounding",
+      "sqlCount": 3,
+      "journalEntryCount": 3,
+      "firstTag": "0001_initial",
+      "lastTag": "0003_add_entry_revision"
+    },
+    {
+      "app": "weekly-finance",
+      "sqlCount": 10,
+      "journalEntryCount": 10,
+      "firstTag": "0001_initial",
+      "lastTag": "0010_add_tx_review_queue"
+    },
+    {
+      "app": "workout-log",
+      "sqlCount": 18,
+      "journalEntryCount": 18,
+      "firstTag": "0001_initial",
+      "lastTag": "0018_reposition_rotation_progress_by_code"
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with migrations or a journal"
+    },
+    {
+      "id": "creation-compounding:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 2 entries"
+    },
+    {
+      "id": "creation-compounding:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "2 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "creation-compounding:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "creation-compounding:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "creation-compounding:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "creation-compounding:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "creation-compounding:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "family-compounding:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 7 entries"
+    },
+    {
+      "id": "family-compounding:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "7 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "family-compounding:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "family-compounding:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "family-compounding:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "family-compounding:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "family-compounding:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "health-dashboard:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 21 entries"
+    },
+    {
+      "id": "health-dashboard:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "21 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "health-dashboard:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "health-dashboard:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "health-dashboard:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "health-dashboard:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "health-dashboard:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "house-hunting:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 6 entries"
+    },
+    {
+      "id": "house-hunting:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "6 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "house-hunting:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "house-hunting:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "house-hunting:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "house-hunting:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "house-hunting:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "learning-compounding:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 4 entries"
+    },
+    {
+      "id": "learning-compounding:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "4 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "learning-compounding:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "learning-compounding:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "learning-compounding:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "learning-compounding:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "learning-compounding:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "reading-compounding:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 7 entries"
+    },
+    {
+      "id": "reading-compounding:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "7 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "reading-compounding:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "reading-compounding:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "reading-compounding:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "reading-compounding:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "reading-compounding:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "time-compounding:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 3 entries"
+    },
+    {
+      "id": "time-compounding:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "3 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "time-compounding:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "time-compounding:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "time-compounding:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "time-compounding:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "time-compounding:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "weekly-finance:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 10 entries"
+    },
+    {
+      "id": "weekly-finance:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "10 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "weekly-finance:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "weekly-finance:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "weekly-finance:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "weekly-finance:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "weekly-finance:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    },
+    {
+      "id": "workout-log:journal_valid",
+      "ok": true,
+      "detail": "journal parses with 18 entries"
+    },
+    {
+      "id": "workout-log:tags_match_sql_in_order",
+      "ok": true,
+      "detail": "18 journal tag(s) match the tracked SQL files exactly and in order"
+    },
+    {
+      "id": "workout-log:idx_contiguous_from_zero",
+      "ok": true,
+      "detail": "journal idx values are 0..n-1 in entry order"
+    },
+    {
+      "id": "workout-log:tag_prefixes_match_idx",
+      "ok": true,
+      "detail": "each tag numeric prefix is idx + 1, zero-padded to four digits"
+    },
+    {
+      "id": "workout-log:unique_tags_and_idx",
+      "ok": true,
+      "detail": "no duplicate journal tags, journal indexes, or SQL tags"
+    },
+    {
+      "id": "workout-log:entry_fields_valid",
+      "ok": true,
+      "detail": "every entry has integer idx, tag, version, positive when, and boolean breakpoints"
+    },
+    {
+      "id": "workout-log:timestamps_non_decreasing",
+      "ok": true,
+      "detail": "journal when timestamps never go backwards"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations are not executed and no database is inspected.",
+    "Does not prove a live artifact copy matches the repository, or that migration SQL semantics are correct.",
+    "Not PM acceptance and not owner runtime evidence; git history is not inspected or rewritten."
+  ]
+}

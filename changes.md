@@ -10375,3 +10375,13 @@
 - 验证证据：解析比对确认仅 5 处 target 变化，key/prompt/sha256 与改前逐项一致；`node scripts/audit-privacy-tree.mjs` 门禁模式退出码 0——592 个跟踪文件（526 文本、66 二进制），462 个形状命中，0 failures、0 owner-decision（12:55 时门禁因该 5 处路径退出码 1）；移除后 `workout-log/drizzle/` 18 份 .sql，与 journal 18 条一致。
 - 局限：形状扫描不证明散文语义，git 历史仍含旧路径与旧迁移、未重写；`L0.4` 与 `AUDIT-12` 均保持 [ ]，owner/平台运行证据等余项不变。仅实现方交付，非 PM 验收。
 - 回滚：反向应用本批提交即可恢复两份旧迁移与原 target；生产代码与数据零改动。
+
+## 2026-12-11 18:55 PST plans-sync（muse_life）：AUDIT-12 九款迁移 / journal 一致性门禁
+
+- 任务与队列：基线 `0aec349337a5ffc60eb60fad179cbd6e518c3808`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 0aec349337a5ffc60eb60fad179cbd6e518c3808..HEAD` 仅 18:24 用户裁定清理提交 `b22f493`（L0.4 本地路径相对化与 AUDIT-12 两份孤儿旧迁移移除）、开工前 `git status --short` 干净，无新编号条目/新 PM 评审。开放 28 个编号条目复核：`F-DASH-P0-3/4/5` 所有权在协调员、`F0.5` 本体与 L1.x 财务逐源台账归原 Muse/主聊天 job、`F3.1` 卡在 F0.5 coverage 门禁、多项只剩 owner/平台运行证据、LIFE-DESIGN/CWEB-LEVEL/W6.2-PM-IMG 等需用户或 PM 输入、`H-FRESH-001` 待真实样本自然积累；本轮按证据尾巴推进，把 18:24 清理恢复的「迁移 SQL 与 journal 一致」钉成可复跑门禁，防孤儿迁移复发。muse_incubator 未碰。用户可见增量 0 组（回归证据）；开放条目无统一 actualStartedAt/入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增只读门禁、合成自测与证据并登记，未改生产代码、UI、公式、口径、权限、schema、任何迁移 SQL 或 journal、同步/刷新/ingest 路径、定时器或存储数据，未执行迁移，未调用任何 action，未触发真实同步/刷新/ingest/mutation，未读 app.db 或真实个人数据，未删除任何既有文件。门禁从 git 跟踪文件发现全部 app 的 `drizzle/*.sql` 与 `drizzle/meta/_journal.json`（有 SQL 无 journal 或反之都会入检），逐款检查 journal 可解析非空、tag 与 SQL 文件逐项同序一致、idx 自 0 连续、tag 四位前缀等于 idx+1、无重复、条目字段有效、when 不倒退。
+- 涉及文件：`scripts/audit-migration-journals.mjs`（新）、`scripts/validate-migration-journals.mjs`（新）、`regression-evidence/2026-12-11-1855-migration-journals.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据。
+- 验证证据：`node scripts/validate-migration-journals.mjs` 13 passed/0 failed（干净合成、检查数、空清单，及孤儿 SQL、journal 缺 SQL、条目乱序、idx 跳号、前缀不匹配、重复 tag、字段无效、时间倒退、journal 缺失、journal 为空反例）。`node scripts/audit-migration-journals.mjs --run-label "2026-12-11 18:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-11-1855-migration-journals.json` 于基线 `b22f493b825fdad6b634f42b54886a426d94795f` 实跑：64/64 检查通过、0 failures——九款共 78 份迁移（创造 2、陪伴 7、健康 21、看房 6、学习 4、读书 7、时间 3、财务 10、训练 18）。提交身份经 git config 核对与任务书指定一致。
+- 局限：仓库跟踪文件形状门禁，未执行迁移、未检任何数据库，不证明线上 artifact 副本与仓库一致或迁移 SQL 语义正确，不是 PM 验收或 owner 运行证据；git 历史未检不重写。`AUDIT-12` 与 `L0.4` 均保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份新脚本与本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码与数据零改动，无 migration 或数据回滚。
