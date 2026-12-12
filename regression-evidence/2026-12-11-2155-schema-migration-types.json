@@ -1,0 +1,529 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema column base types vs net migrated column base types (repository-shape gate)",
+  "runLabel": "2026-12-11 21:55 PST (America/Los_Angeles)",
+  "baselineHead": "ba23cce57fbc69518d327e4b9a730d099b040ba5",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "typeCounts": {
+        "integer": 8,
+        "text": 9
+      },
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "createTableCount": 4,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "typeCounts": {
+        "integer": 9,
+        "text": 12
+      },
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "createTableCount": 5,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "typeCounts": {
+        "integer": 65,
+        "text": 47,
+        "real": 1
+      },
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "createTableCount": 16,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "typeCounts": {
+        "integer": 30,
+        "text": 25,
+        "real": 2
+      },
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "createTableCount": 5,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "typeCounts": {
+        "integer": 11,
+        "text": 12
+      },
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "createTableCount": 5,
+      "mismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "typeCounts": {
+        "integer": 44,
+        "text": 56,
+        "real": 2
+      },
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "createTableCount": 11,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "typeCounts": {
+        "integer": 10,
+        "text": 6
+      },
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "createTableCount": 4,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "typeCounts": {
+        "integer": 32,
+        "text": 30,
+        "real": 2
+      },
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "createTableCount": 12,
+      "mismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "typeCounts": {
+        "integer": 57,
+        "text": 44,
+        "real": 7
+      },
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "createTableCount": 21,
+      "mismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 typed column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 typed column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 typed column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 typed column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 typed column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 typed column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 typed column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 typed column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 typed column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:every_column_definition_typed",
+      "ok": true,
+      "detail": "every CREATE TABLE column and ADD COLUMN definition carries a base type"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_types_match",
+      "ok": true,
+      "detail": "every schema column base type equals its net migrated base type"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations are not executed and no database or stored data is inspected.",
+    "Declared base types only: defaults, nullability, primary or foreign keys, indexes, column order, Drizzle modes, and SQLite affinity beyond the base type are not compared.",
+    "The pinned legacy entries tables have no schema declaration, so their columns are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
