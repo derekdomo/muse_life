@@ -1,0 +1,663 @@
+{
+  "item": "AUDIT-12",
+  "scope": "schema primary keys and explicit NOT NULL vs net migrated constraints (repository-shape gate)",
+  "runLabel": "2026-12-11 23:55 PST (America/Los_Angeles)",
+  "baselineHead": "e4893bacd45a6bbcce487cd16e6f4e73b8b378b2",
+  "appCount": 9,
+  "schemaTableCount": 66,
+  "schemaColumnCount": 521,
+  "comparedNullabilityColumns": 458,
+  "apps": [
+    {
+      "app": "creation-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 17,
+      "primaryKeyTableCount": 3,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 14,
+      "explicitNotNullColumns": 11,
+      "nullableColumns": 3,
+      "migratedTableCount": 3,
+      "migrationFileCount": 2,
+      "ddlEventCount": 5,
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "family-compounding",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 21,
+      "primaryKeyTableCount": 4,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 17,
+      "explicitNotNullColumns": 11,
+      "nullableColumns": 6,
+      "migratedTableCount": 4,
+      "migrationFileCount": 7,
+      "ddlEventCount": 8,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "health-dashboard",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 113,
+      "primaryKeyTableCount": 14,
+      "compositePrimaryKeyTables": [
+        {
+          "table": "game_settlements",
+          "primaryKey": [
+            "local_date",
+            "category",
+            "detail"
+          ]
+        }
+      ],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 100,
+      "explicitNotNullColumns": 74,
+      "nullableColumns": 26,
+      "migratedTableCount": 14,
+      "migrationFileCount": 21,
+      "ddlEventCount": 33,
+      "createTableCount": 16,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "house-hunting",
+      "schemaTableCount": 4,
+      "schemaColumnCount": 57,
+      "primaryKeyTableCount": 4,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 53,
+      "explicitNotNullColumns": 26,
+      "nullableColumns": 27,
+      "migratedTableCount": 4,
+      "migrationFileCount": 6,
+      "ddlEventCount": 24,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "learning-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 23,
+      "primaryKeyTableCount": 3,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 20,
+      "explicitNotNullColumns": 10,
+      "nullableColumns": 10,
+      "migratedTableCount": 4,
+      "migrationFileCount": 4,
+      "ddlEventCount": 7,
+      "createTableCount": 5,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    },
+    {
+      "app": "reading-compounding",
+      "schemaTableCount": 10,
+      "schemaColumnCount": 102,
+      "primaryKeyTableCount": 8,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [
+        "snippet_tags",
+        "card_tags"
+      ],
+      "comparedNullabilityColumns": 94,
+      "explicitNotNullColumns": 47,
+      "nullableColumns": 47,
+      "migratedTableCount": 10,
+      "migrationFileCount": 7,
+      "ddlEventCount": 23,
+      "createTableCount": 11,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "time-compounding",
+      "schemaTableCount": 3,
+      "schemaColumnCount": 16,
+      "primaryKeyTableCount": 3,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 13,
+      "explicitNotNullColumns": 12,
+      "nullableColumns": 1,
+      "migratedTableCount": 3,
+      "migrationFileCount": 3,
+      "ddlEventCount": 6,
+      "createTableCount": 4,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "weekly-finance",
+      "schemaTableCount": 11,
+      "schemaColumnCount": 64,
+      "primaryKeyTableCount": 11,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 53,
+      "explicitNotNullColumns": 42,
+      "nullableColumns": 11,
+      "migratedTableCount": 11,
+      "migrationFileCount": 10,
+      "ddlEventCount": 16,
+      "createTableCount": 12,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": []
+    },
+    {
+      "app": "workout-log",
+      "schemaTableCount": 14,
+      "schemaColumnCount": 108,
+      "primaryKeyTableCount": 14,
+      "compositePrimaryKeyTables": [],
+      "tablesWithoutPrimaryKey": [],
+      "comparedNullabilityColumns": 94,
+      "explicitNotNullColumns": 68,
+      "nullableColumns": 26,
+      "migratedTableCount": 15,
+      "migrationFileCount": 18,
+      "ddlEventCount": 47,
+      "createTableCount": 21,
+      "columnMismatches": [],
+      "primaryKeyMismatches": [],
+      "nullabilityMismatches": [],
+      "migrationOnly": [
+        "entries"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "apps_discovered",
+      "ok": true,
+      "detail": "9 app(s) with a schema and migrations"
+    },
+    {
+      "id": "creation-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 17 column(s) declared in schema"
+    },
+    {
+      "id": "creation-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "creation-compounding:migrations_present",
+      "ok": true,
+      "detail": "2 migration file(s), 5 DDL event(s)"
+    },
+    {
+      "id": "creation-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "creation-compounding:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "creation-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "creation-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "creation-compounding:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "creation-compounding:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "creation-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "family-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 21 column(s) declared in schema"
+    },
+    {
+      "id": "family-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "family-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 8 DDL event(s)"
+    },
+    {
+      "id": "family-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "family-compounding:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "family-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "family-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "family-compounding:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "family-compounding:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "family-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "health-dashboard:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 113 column(s) declared in schema"
+    },
+    {
+      "id": "health-dashboard:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "health-dashboard:migrations_present",
+      "ok": true,
+      "detail": "21 migration file(s), 33 DDL event(s)"
+    },
+    {
+      "id": "health-dashboard:every_create_table_parsed",
+      "ok": true,
+      "detail": "16/16 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "health-dashboard:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "health-dashboard:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "health-dashboard:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "health-dashboard:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "health-dashboard:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "health-dashboard:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "house-hunting:schema_columns_present",
+      "ok": true,
+      "detail": "4 table(s), 57 column(s) declared in schema"
+    },
+    {
+      "id": "house-hunting:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "4/4 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "house-hunting:migrations_present",
+      "ok": true,
+      "detail": "6 migration file(s), 24 DDL event(s)"
+    },
+    {
+      "id": "house-hunting:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "house-hunting:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "house-hunting:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "house-hunting:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "house-hunting:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "house-hunting:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "house-hunting:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "learning-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 23 column(s) declared in schema"
+    },
+    {
+      "id": "learning-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "learning-compounding:migrations_present",
+      "ok": true,
+      "detail": "4 migration file(s), 7 DDL event(s)"
+    },
+    {
+      "id": "learning-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "5/5 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "learning-compounding:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "learning-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "learning-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "learning-compounding:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "learning-compounding:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "learning-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    },
+    {
+      "id": "reading-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "10 table(s), 102 column(s) declared in schema"
+    },
+    {
+      "id": "reading-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "10/10 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "reading-compounding:migrations_present",
+      "ok": true,
+      "detail": "7 migration file(s), 23 DDL event(s)"
+    },
+    {
+      "id": "reading-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "11/11 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "reading-compounding:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "reading-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "reading-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "reading-compounding:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "reading-compounding:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "reading-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "time-compounding:schema_columns_present",
+      "ok": true,
+      "detail": "3 table(s), 16 column(s) declared in schema"
+    },
+    {
+      "id": "time-compounding:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "3/3 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "time-compounding:migrations_present",
+      "ok": true,
+      "detail": "3 migration file(s), 6 DDL event(s)"
+    },
+    {
+      "id": "time-compounding:every_create_table_parsed",
+      "ok": true,
+      "detail": "4/4 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "time-compounding:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "time-compounding:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "time-compounding:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "time-compounding:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "time-compounding:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "time-compounding:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "weekly-finance:schema_columns_present",
+      "ok": true,
+      "detail": "11 table(s), 64 column(s) declared in schema"
+    },
+    {
+      "id": "weekly-finance:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "11/11 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "weekly-finance:migrations_present",
+      "ok": true,
+      "detail": "10 migration file(s), 16 DDL event(s)"
+    },
+    {
+      "id": "weekly-finance:every_create_table_parsed",
+      "ok": true,
+      "detail": "12/12 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "weekly-finance:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "weekly-finance:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "weekly-finance:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "weekly-finance:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "weekly-finance:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "weekly-finance:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [], pinned legacy []"
+    },
+    {
+      "id": "workout-log:schema_columns_present",
+      "ok": true,
+      "detail": "14 table(s), 108 column(s) declared in schema"
+    },
+    {
+      "id": "workout-log:every_schema_declaration_parsed",
+      "ok": true,
+      "detail": "14/14 sqliteTable declaration(s) parsed, no table declared twice"
+    },
+    {
+      "id": "workout-log:migrations_present",
+      "ok": true,
+      "detail": "18 migration file(s), 47 DDL event(s)"
+    },
+    {
+      "id": "workout-log:every_create_table_parsed",
+      "ok": true,
+      "detail": "21/21 CREATE TABLE statement(s) parsed"
+    },
+    {
+      "id": "workout-log:constraint_shapes_supported",
+      "ok": true,
+      "detail": "every column, primary key, and ADD COLUMN shape is supported"
+    },
+    {
+      "id": "workout-log:every_schema_table_migrated",
+      "ok": true,
+      "detail": "every schema table exists in the net migrated set"
+    },
+    {
+      "id": "workout-log:column_sets_match",
+      "ok": true,
+      "detail": "every schema table column set equals its net migrated column set"
+    },
+    {
+      "id": "workout-log:primary_keys_match",
+      "ok": true,
+      "detail": "every ordered schema primary key equals its net migrated primary key"
+    },
+    {
+      "id": "workout-log:explicit_not_null_matches",
+      "ok": true,
+      "detail": "every compared explicit NOT NULL flag matches (sole primary keys excluded)"
+    },
+    {
+      "id": "workout-log:migration_only_is_known_legacy",
+      "ok": true,
+      "detail": "migration-only tables [entries], pinned legacy [entries]"
+    }
+  ],
+  "failures": [],
+  "limitations": [
+    "Repository-shape gate over tracked files; migrations are not executed and no database or stored data is inspected.",
+    "Ordered primary keys and explicit NOT NULL only, with sole primary-key columns excluded from the NOT NULL token comparison: defaults, unique and foreign keys, indexes, CHECK constraints, and autoincrement are not compared.",
+    "The pinned legacy entries tables have no schema declaration, so their constraints are not compared.",
+    "Does not prove a live artifact copy matches the repository. Not PM acceptance and not owner runtime evidence."
+  ]
+}
