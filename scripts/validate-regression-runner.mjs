@@ -11,6 +11,7 @@ import {
   discoverValidators,
   failureLines,
   gateShouldFail,
+  githubAnnotations,
   isValidatorScript,
   printedFailure,
   redact,
@@ -71,6 +72,27 @@ check('classification never counts blocked or timeout as pass', () => {
   assert.equal(noEsbuild.reason, 'missing-tool:esbuild');
   // A real assertion failure mentioning esbuild is still a failure.
   assert.equal(classify({ status: 1, output: 'FAIL: esbuild output wrong' }).status, 'fail');
+  // Clean-clone game-settlement: its only failure line is the missing
+  // harness dependencies, so it is blocked; any other failure line in
+  // the same output keeps it a failure.
+  const unresolvable = 'FAIL: handler harness (drizzle-orm / @libsql/client are not resolvable from this location)\n87 passed, 1 failed\n';
+  const noDeps = classify({ status: 1, output: unresolvable });
+  assert.equal(noDeps.status, 'environment-blocked');
+  assert.equal(noDeps.reason, 'missing-packages:drizzle-orm+@libsql/client');
+  assert.equal(classify({ status: 1, output: `FAIL: xp math wrong\n${unresolvable}` }).status, 'fail');
+  assert.equal(classify({ status: 1, output: `✕ xp math wrong\n${unresolvable}` }).status, 'fail');
+});
+
+check('github annotations name only fails and timeouts, escaped', () => {
+  const lines = githubAnnotations([
+    { status: 'pass', app: 'a', script: 'validate-ok.mjs', exitCode: 0 },
+    { status: 'environment-blocked', app: 'a', script: 'validate-b.mjs', exitCode: 1, reason: 'missing-runner:bun' },
+    { status: 'fail', app: 'a', script: 'validate-f.mjs', exitCode: 1, failureLines: ['FAIL: 100% wrong\nsecond line'] },
+    { status: 'timeout', app: 'a', script: 'validate-s.mjs', exitCode: null, summaryLine: 'last line' },
+  ]);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], '::error::fail a/validate-f.mjs exit=1: FAIL: 100%25 wrong%0Asecond line');
+  assert.equal(lines[1], '::error::timeout a/validate-s.mjs exit=null: last line');
 });
 
 check('CI gate allows only blocked, never fail, timeout or empty', () => {

@@ -101,6 +101,22 @@ export function classify({ status, signal, error, output, runner }) {
   if (/esbuild 打包失败（需要 npx esbuild 可用）/.test(output)) {
     return { status: 'environment-blocked', reason: 'missing-tool:esbuild' };
   }
+  // The health game-settlement suite catches its own missing harness
+  // dependencies and reports them as one FAIL line instead of letting
+  // Node print ERR_MODULE_NOT_FOUND. In the maintainer tree a sibling
+  // artifact install supplies drizzle-orm/@libsql/client, so a local
+  // "CI simulation" there passed; a clean clone (and hosted CI) has no
+  // sibling. That is environment-blocked, never a pass -- but only when
+  // every failure line is that missing-dependency line, so a real
+  // assertion failure in the same run stays a failure.
+  if (output.includes('drizzle-orm / @libsql/client are not resolvable from this location')) {
+    const fails = output.split('\n')
+      .filter(l => /^\s*(?:FAIL\b|not ok\b|[✕✗](?:\s|:|$))/.test(l));
+    if (fails.length
+      && fails.every(l => l.includes('are not resolvable from this location'))) {
+      return { status: 'environment-blocked', reason: 'missing-packages:drizzle-orm+@libsql/client' };
+    }
+  }
   if (/ERR_MODULE_NOT_FOUND|Cannot find module/.test(output)) {
     return { status: 'environment-blocked', reason: 'missing-module' };
   }
@@ -245,6 +261,25 @@ export function gateShouldFail(totals, { allowFailures = false, allowEnvironment
   return totals.pass !== totals.total;
 }
 
+// Hosted logs need sign-in, but annotations are visible without it:
+// the 2026-12-12 first app-gate run showed only "exit code 1", which
+// named no validator. Surface each fail/timeout as one annotation
+// using only the already-redacted failure lines; pass and
+// environment-blocked results are not annotated.
+export function githubAnnotations(results) {
+  const escape = s => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  return results
+    .filter(r => r.status === 'fail' || r.status === 'timeout')
+    .map(r => {
+      const detail = (r.failureLines && r.failureLines.length
+        ? r.failureLines.join(' | ')
+        : r.summaryLine || '').slice(0, 600);
+      return `::error::${escape(`${r.status} ${r.app}/${r.script}`
+        + `${r.reason ? ` (${r.reason})` : ''} exit=${r.exitCode}`
+        + `${detail ? `: ${detail}` : ''}`)}`;
+    });
+}
+
 function main() {
   const args = process.argv.slice(2);
   const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -261,6 +296,9 @@ function main() {
   console.log(JSON.stringify({ git: manifest.git, totals: manifest.totals, byApp: manifest.byApp }, null, 2));
   for (const r of manifest.results.filter(r => r.status !== 'pass')) {
     console.log(`${r.status} ${r.app}/${r.script}${r.reason ? ` (${r.reason})` : ''}`);
+  }
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    for (const line of githubAnnotations(manifest.results)) console.log(line);
   }
   if (gateShouldFail(manifest.totals, {
     allowFailures: args.includes('--allow-failures'),
