@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  blockedBaselineDrift,
   classify,
   declaredRunner,
   discoverValidators,
@@ -108,6 +109,35 @@ check('CI gate allows only blocked, never fail, timeout or empty', () => {
   assert.equal(gateShouldFail({ total: 0, pass: 0, fail: 0, 'environment-blocked': 0, timeout: 0 },
     { allowEnvironmentBlocked: true }), true);
   assert.equal(gateShouldFail(t({ pass: 0, fail: 3 }), { allowFailures: true }), false);
+});
+
+check('blocked baseline drift catches growth, shrink, reason change and loss', () => {
+  const baseline = { blocked: [
+    { app: 'a', script: 'validate-b.mjs', reason: 'missing-runner:bun' },
+    { app: 'a', script: 'validate-c.mjs', reason: 'missing-package:zod' },
+  ] };
+  const exact = [
+    { app: 'a', script: 'validate-ok.mjs', status: 'pass' },
+    { app: 'a', script: 'validate-b.mjs', status: 'environment-blocked', reason: 'missing-runner:bun' },
+    { app: 'a', script: 'validate-c.mjs', status: 'environment-blocked', reason: 'missing-package:zod' },
+  ];
+  assert.deepEqual(blockedBaselineDrift(exact, baseline), []);
+  // A new validator silently becoming blocked is the core hole.
+  assert.deepEqual(blockedBaselineDrift(
+    [...exact, { app: 'a', script: 'validate-new.mjs', status: 'environment-blocked', reason: 'missing-package:x' }],
+    baseline), ['unexpected-blocked a/validate-new.mjs (missing-package:x)']);
+  // Baselined now passing, failing, changing reason, or vanishing all drift.
+  assert.ok(blockedBaselineDrift(exact.map(x => x.script === 'validate-b.mjs' ? { ...x, status: 'pass' } : x), baseline)
+    .includes('baselined-blocked-now-pass a/validate-b.mjs'));
+  assert.ok(blockedBaselineDrift(exact.map(x => x.script === 'validate-b.mjs' ? { ...x, status: 'fail' } : x), baseline)
+    .includes('baselined-blocked-now-fail a/validate-b.mjs'));
+  assert.ok(blockedBaselineDrift(exact.map(x => x.script === 'validate-c.mjs' ? { ...x, reason: 'missing-package:other' } : x), baseline)
+    .some(d => d.startsWith('blocked-reason-changed a/validate-c.mjs')));
+  assert.ok(blockedBaselineDrift(exact.filter(x => x.script !== 'validate-c.mjs'), baseline)
+    .includes('baselined-blocked-missing a/validate-c.mjs'));
+  assert.ok(blockedBaselineDrift(exact, { blocked: [...baseline.blocked, baseline.blocked[0]] })
+    .includes('duplicate-baseline-entry a/validate-b.mjs'));
+  assert.deepEqual(blockedBaselineDrift([], { blocked: [] }), []);
 });
 
 check('paths are redacted from kept lines', () => {

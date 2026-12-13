@@ -1,0 +1,389 @@
+{
+  "requirement": "AUDIT-12",
+  "note": "Exact environment-blocked set expected for the nine-app hosted-CI regression gate (no bun, no installed artifact packages, npm offline). Drift fails the gate; update only deliberately, in the same commit as the change that moved a validator, after a clean-clone run. Blocked is never a pass.",
+  "sourceEvidence": "regression-evidence/2026-12-12-1755-clean-clone-after.json",
+  "sourceHead": "1836094905de002aa77df2edd4a2e0fc5642e02c",
+  "apps": [
+    "house-hunting",
+    "weekly-finance",
+    "health-dashboard",
+    "workout-log",
+    "creation-compounding",
+    "family-compounding",
+    "learning-compounding",
+    "reading-compounding",
+    "time-compounding"
+  ],
+  "blocked": [
+    {
+      "app": "creation-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-state-designs.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-save-integrity.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-family-ledger.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-audit12-health-handlers.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-game-settlement.mjs",
+      "reason": "missing-packages:drizzle-orm+@libsql/client"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-l0-access-logs.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-refresh-state.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-refresh-telemetry.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-rewards.mjs",
+      "reason": "missing-package:drizzle-orm"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-routine-archive.mjs",
+      "reason": "missing-package:zod"
+    },
+    {
+      "app": "health-dashboard",
+      "script": "validate-steps-contract.mjs",
+      "reason": "missing-package:zod"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-audit12-house-handlers.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-house-ingest.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-l1-sync-state.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-l2-accessibility.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-l2-mutation-states.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-l2-provenance.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "house-hunting",
+      "script": "validate-l2-state-designs.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-acl.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-conversion.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-metrics.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-import-generations.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-reader-switch.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-reading-qa.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-save-atomicity.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-package:@libsql/client"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-time-atomicity.mjs",
+      "reason": "missing-package:@libsql/client"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-concurrency.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-daily-income.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-daily-invest.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-daily-spend-chunks.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-daily-spend.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-dates.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-incremental.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-arch-save.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-audit12-finance-handlers.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-available-cash.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-cash-flow-forecast.mjs",
+      "reason": "missing-tool:esbuild"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-cashflow.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-check-progress.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-facts-card.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-holdings.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-investment-performance.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-l0-access-errors.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-l2-provenance.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-monthly-facts.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-options-tab.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-overview-upgrade.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-payload.mjs",
+      "reason": "missing-package:typescript"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-recurring-charges.mjs",
+      "reason": "missing-tool:esbuild"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-refresh-chain.ts",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-source-ledger.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-tx-review.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "weekly-finance",
+      "script": "validate-wheel-merge.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-audit12-workout-handlers.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-l0-privacy.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-l2-mutation-states.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-plan-safe.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-plan-versioning.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-readiness-sync-state.mjs",
+      "reason": "missing-runner:bun"
+    },
+    {
+      "app": "workout-log",
+      "script": "validate-rotation.mjs",
+      "reason": "missing-package:@libsql/client"
+    }
+  ]
+}

@@ -47,7 +47,7 @@ export function workflowFailures(text) {
   if (!hasLine('run: node scripts/run-root-gates.mjs')) {
     failures.push('root gates step missing or not the exact ungated command');
   }
-  if (!hasLine('run: node scripts/run-regression.mjs --apps house-hunting,weekly-finance,health-dashboard,workout-log,creation-compounding,family-compounding,learning-compounding,reading-compounding,time-compounding --timeout 30000 --allow-environment-blocked')) {
+  if (!hasLine('run: node scripts/run-regression.mjs --apps house-hunting,weekly-finance,health-dashboard,workout-log,creation-compounding,family-compounding,learning-compounding,reading-compounding,time-compounding --timeout 30000 --allow-environment-blocked --blocked-baseline regression-evidence/ci-blocked-baseline.json')) {
     failures.push('app regression step missing or not the exact nine-app blocked-only command');
   }
   if (!hasLine("npm_config_offline: 'true'")) {
@@ -130,6 +130,10 @@ function main() {
       .some((f) => f.includes('allows failures')));
     assert.ok(workflowFailures(real.replace("npm_config_offline: 'true'", "npm_config_offline: 'false'"))
       .some((f) => f.includes('npm offline')));
+    // Dropping the blocked baseline reopens silent blocked growth.
+    assert.ok(workflowFailures(real.replace(
+      ' --blocked-baseline regression-evidence/ci-blocked-baseline.json', ''))
+      .some((f) => f.includes('app regression step')));
   });
   check('an empty workflow invents no passes', () => {
     assert.ok(workflowFailures('').length >= 6);

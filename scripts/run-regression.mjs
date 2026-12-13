@@ -32,6 +32,12 @@
 // load there (missing artifact package or missing bun) stay honestly
 // blocked, never passes, while any fail, timeout or empty discovery still
 // exits 1. --allow-failures is only for evidence generation.
+// --blocked-baseline <json> pins the exact environment-blocked set
+// (app/script plus reason) expected in hosted CI: a validator newly
+// becoming blocked, a baselined one changing status or reason, or a
+// baselined one disappearing is drift and fails the gate, so blocked
+// can never silently grow. Updating the baseline is a deliberate,
+// reviewed edit in the same commit as the change that moved it.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -280,6 +286,34 @@ export function githubAnnotations(results) {
     });
 }
 
+export function blockedBaselineDrift(results, baseline) {
+  const wanted = new Map();
+  const drift = [];
+  for (const b of (baseline && baseline.blocked) || []) {
+    const key = `${b.app}/${b.script}`;
+    if (wanted.has(key)) drift.push(`duplicate-baseline-entry ${key}`);
+    wanted.set(key, b.reason || null);
+  }
+  const seen = new Set();
+  for (const r of results) {
+    const key = `${r.app}/${r.script}`;
+    seen.add(key);
+    if (r.status === 'environment-blocked') {
+      if (!wanted.has(key)) {
+        drift.push(`unexpected-blocked ${key} (${r.reason || 'no-reason'})`);
+      } else if (wanted.get(key) !== (r.reason || null)) {
+        drift.push(`blocked-reason-changed ${key}: baseline ${wanted.get(key)}, now ${r.reason || 'no-reason'}`);
+      }
+    } else if (wanted.has(key)) {
+      drift.push(`baselined-blocked-now-${r.status} ${key}`);
+    }
+  }
+  for (const key of wanted.keys()) {
+    if (!seen.has(key)) drift.push(`baselined-blocked-missing ${key}`);
+  }
+  return drift.sort();
+}
+
 function main() {
   const args = process.argv.slice(2);
   const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -287,6 +321,13 @@ function main() {
   const apps = (opt('--apps') || '').split(',').map(s => s.trim()).filter(Boolean);
   if (!apps.length) { console.error('--apps is required'); process.exit(2); }
   const manifest = runRegression({ root, apps, timeoutMs: Number(opt('--timeout') || 30000) });
+  const baselinePath = opt('--blocked-baseline');
+  let drift = [];
+  if (baselinePath) {
+    const baseline = JSON.parse(readFileSync(resolve(root, baselinePath), 'utf8'));
+    drift = blockedBaselineDrift(manifest.results, baseline);
+    manifest.blockedBaseline = { path: baselinePath, entries: (baseline.blocked || []).length, drift };
+  }
   const out = opt('--out');
   if (out) {
     const path = resolve(root, out);
@@ -297,13 +338,17 @@ function main() {
   for (const r of manifest.results.filter(r => r.status !== 'pass')) {
     console.log(`${r.status} ${r.app}/${r.script}${r.reason ? ` (${r.reason})` : ''}`);
   }
+  for (const line of drift) console.log(`blocked-drift ${line}`);
   if (process.env.GITHUB_ACTIONS === 'true') {
     for (const line of githubAnnotations(manifest.results)) console.log(line);
+    for (const line of drift) {
+      console.log(`::error::blocked-drift ${line.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
+    }
   }
   if (gateShouldFail(manifest.totals, {
     allowFailures: args.includes('--allow-failures'),
     allowEnvironmentBlocked: args.includes('--allow-environment-blocked'),
-  })) process.exit(1);
+  }) || (drift.length && !args.includes('--allow-failures'))) process.exit(1);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
