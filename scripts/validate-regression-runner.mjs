@@ -10,6 +10,7 @@ import {
   declaredRunner,
   discoverValidators,
   failureLines,
+  gateShouldFail,
   isValidatorScript,
   printedFailure,
   redact,
@@ -62,6 +63,29 @@ check('classification never counts blocked or timeout as pass', () => {
   assert.equal(blocked.status, 'environment-blocked');
   assert.equal(blocked.reason, 'missing-package:@hatch/space-sdk');
   assert.equal(classify({ status: null, error: { code: 'ETIMEDOUT' }, output: '' }).status, 'timeout');
+  const noRunner = classify({ status: null, error: { code: 'ENOENT' }, output: '', runner: 'bun' });
+  assert.equal(noRunner.status, 'environment-blocked');
+  assert.equal(noRunner.reason, 'missing-runner:bun');
+  const noEsbuild = classify({ status: 2, output: 'esbuild 打包失败（需要 npx esbuild 可用）： offline' });
+  assert.equal(noEsbuild.status, 'environment-blocked');
+  assert.equal(noEsbuild.reason, 'missing-tool:esbuild');
+  // A real assertion failure mentioning esbuild is still a failure.
+  assert.equal(classify({ status: 1, output: 'FAIL: esbuild output wrong' }).status, 'fail');
+});
+
+check('CI gate allows only blocked, never fail, timeout or empty', () => {
+  const t = (o) => ({ total: 3, pass: 3, fail: 0, 'environment-blocked': 0, timeout: 0, ...o });
+  assert.equal(gateShouldFail(t({})), false);
+  assert.equal(gateShouldFail(t({ pass: 2, 'environment-blocked': 1 })), true);
+  assert.equal(gateShouldFail(t({ pass: 2, 'environment-blocked': 1 }),
+    { allowEnvironmentBlocked: true }), false);
+  assert.equal(gateShouldFail(t({ pass: 2, fail: 1 }),
+    { allowEnvironmentBlocked: true }), true);
+  assert.equal(gateShouldFail(t({ pass: 2, timeout: 1 }),
+    { allowEnvironmentBlocked: true }), true);
+  assert.equal(gateShouldFail({ total: 0, pass: 0, fail: 0, 'environment-blocked': 0, timeout: 0 },
+    { allowEnvironmentBlocked: true }), true);
+  assert.equal(gateShouldFail(t({ pass: 0, fail: 3 }), { allowFailures: true }), false);
 });
 
 check('paths are redacted from kept lines', () => {

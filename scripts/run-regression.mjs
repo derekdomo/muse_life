@@ -26,9 +26,12 @@
 // Usage:
 //   node scripts/run-regression.mjs --apps house-hunting,weekly-finance \
 //     --out regression-evidence/2026-12-11-four-apps.json [--timeout 30000] \
-//     [--allow-failures] [--root <dir>]
-// Without --allow-failures the process exits 1 when anything is not a pass,
-// so it can act as a gate; with it, evidence generation still succeeds.
+//     [--allow-failures] [--allow-environment-blocked] [--root <dir>]
+// Without an allow flag the process exits 1 when anything is not a pass.
+// --allow-environment-blocked is the hosted-CI gate: validators that cannot
+// load there (missing artifact package or missing bun) stay honestly
+// blocked, never passes, while any fail, timeout or empty discovery still
+// exits 1. --allow-failures is only for evidence generation.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -82,11 +85,22 @@ export function redact(text, root) {
   return text.split(root).join('<repo>').replace(/\/home\/[^/\s:'"]+/g, '<home>');
 }
 
-export function classify({ status, signal, error, output }) {
+export function classify({ status, signal, error, output, runner }) {
   if (error && error.code === 'ETIMEDOUT') return { status: 'timeout' };
+  // Hosted CI has no bun: a validator whose declared runner is absent
+  // never ran, so it is environment-blocked, not a validator failure.
+  if (error && error.code === 'ENOENT') {
+    return { status: 'environment-blocked', reason: `missing-runner:${runner || 'unknown'}` };
+  }
   if (status === 0) return { status: 'pass' };
   const missing = output.match(/Cannot find (?:package|module) '([^']+)'/);
   if (missing) return { status: 'environment-blocked', reason: `missing-package:${missing[1]}` };
+  // Two finance validators bundle TS through `npx --yes esbuild`.
+  // Hosted CI runs npm offline so that never fetches an unpinned tool;
+  // their own bundle-unavailable exit is blocked, not a formula failure.
+  if (/esbuild 打包失败（需要 npx esbuild 可用）/.test(output)) {
+    return { status: 'environment-blocked', reason: 'missing-tool:esbuild' };
+  }
   if (/ERR_MODULE_NOT_FOUND|Cannot find module/.test(output)) {
     return { status: 'environment-blocked', reason: 'missing-module' };
   }
@@ -177,7 +191,7 @@ export function runRegression({ root, apps, timeoutMs = 30000 }) {
         env: { ...process.env, BUN_INSTALL_CACHE_DIR: join(tmpdir(), 'muse-life-bun-cache') },
       });
       const output = `${r.stdout || ''}${r.stderr || ''}`;
-      let verdict = classify({ status: r.status, signal: r.signal, error: r.error, output });
+      let verdict = classify({ status: r.status, signal: r.signal, error: r.error, output, runner });
       let printed = null;
       if (verdict.status === 'pass') {
         printed = printedFailure(output);
@@ -223,6 +237,14 @@ export function runRegression({ root, apps, timeoutMs = 30000 }) {
   };
 }
 
+export function gateShouldFail(totals, { allowFailures = false, allowEnvironmentBlocked = false } = {}) {
+  if (allowFailures) return false;
+  // An empty discovery proves nothing and must never pass a gate.
+  if (!totals.total) return true;
+  if (allowEnvironmentBlocked) return totals.fail > 0 || totals.timeout > 0;
+  return totals.pass !== totals.total;
+}
+
 function main() {
   const args = process.argv.slice(2);
   const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -240,7 +262,10 @@ function main() {
   for (const r of manifest.results.filter(r => r.status !== 'pass')) {
     console.log(`${r.status} ${r.app}/${r.script}${r.reason ? ` (${r.reason})` : ''}`);
   }
-  if (!args.includes('--allow-failures') && manifest.totals.pass !== manifest.totals.total) process.exit(1);
+  if (gateShouldFail(manifest.totals, {
+    allowFailures: args.includes('--allow-failures'),
+    allowEnvironmentBlocked: args.includes('--allow-environment-blocked'),
+  })) process.exit(1);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

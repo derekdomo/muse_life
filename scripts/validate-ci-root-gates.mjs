@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // AUDIT-12 check that the CI handoff workflow still runs the
-// repository-root gates, and runs them as a gate rather than as
+// repository-root gates and the nine-app regression, as gates rather than as
 // decoration: on pull requests and pushes to main, read-only, with
 // full history (the privacy gates classify commit identity from
 // author/committer history), after checkout and Node setup, without
@@ -46,6 +46,12 @@ export function workflowFailures(text) {
   }
   if (!hasLine('run: node scripts/run-root-gates.mjs')) {
     failures.push('root gates step missing or not the exact ungated command');
+  }
+  if (!hasLine('run: node scripts/run-regression.mjs --apps house-hunting,weekly-finance,health-dashboard,workout-log,creation-compounding,family-compounding,learning-compounding,reading-compounding,time-compounding --timeout 30000 --allow-environment-blocked')) {
+    failures.push('app regression step missing or not the exact nine-app blocked-only command');
+  }
+  if (!hasLine("npm_config_offline: 'true'")) {
+    failures.push('app regression does not run npm offline');
   }
   if (lines.some((line) => line.startsWith('run:') && line.includes('--allow-failures'))) {
     failures.push('a step allows failures');
@@ -114,6 +120,16 @@ function main() {
       .some((f) => f.includes('package-manager cache')));
     assert.ok(workflowFailures(real.replace(/.*package-manager-cache: false\n/, ''))
       .some((f) => f.includes('package-manager cache')));
+  });
+  check('dropping or narrowing the app regression step is caught', () => {
+    assert.ok(workflowFailures(real.replace('node scripts/run-regression.mjs', 'echo skipped'))
+      .some((f) => f.includes('app regression step')));
+    assert.ok(workflowFailures(real.replace(',time-compounding', ''))
+      .some((f) => f.includes('app regression step')));
+    assert.ok(workflowFailures(real.replace('--allow-environment-blocked', '--allow-failures'))
+      .some((f) => f.includes('allows failures')));
+    assert.ok(workflowFailures(real.replace("npm_config_offline: 'true'", "npm_config_offline: 'false'"))
+      .some((f) => f.includes('npm offline')));
   });
   check('an empty workflow invents no passes', () => {
     assert.ok(workflowFailures('').length >= 6);

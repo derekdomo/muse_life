@@ -32,5 +32,14 @@ jobs:
       # gates the author/committer identity history they classify by.
       - name: Run repository root gates
         run: node scripts/run-root-gates.mjs
+      # AUDIT-12: every app validator that can load in hosted CI, as a
+      # gate. Missing artifact packages, missing bun and the two
+      # esbuild-via-npx validators stay environment-blocked (never
+      # passes); any fail, timeout or empty discovery fails the job.
+      # npm offline stops `npx --yes` fetching an unpinned esbuild.
+      - name: Run app regression gate
+        env:
+          npm_config_offline: 'true'
+        run: node scripts/run-regression.mjs --apps house-hunting,weekly-finance,health-dashboard,workout-log,creation-compounding,family-compounding,learning-compounding,reading-compounding,time-compounding --timeout 30000 --allow-environment-blocked
       - name: Explain review handoff
         run: echo 'Checks passed. Request PM review against plans.md and changes.md; the three-hour PM watchdog catches missed handoffs. This job does not run semantic acceptance.' >> "$GITHUB_STEP_SUMMARY"
