@@ -10614,3 +10614,13 @@
 - 局限：托管内层日志未看到（未登录页要求登录），托管根因不是直接读日志所得；干净克隆在本机 Node v24.22.1 复现至少一项同提交同步骤真实失败，托管为 Node 22，不能排除托管独有失败，本次推送的托管 run 尚未核对、不得称 CI 已转绿，下一轮须核，annotation 会命名失败 validator。blocked 子集在 CI 仍不设防（新 validator 若因缺包/缺 runner 变 blocked 不会让 CI 变红）；game-settlement handler 段、四款与五款 artifact 环境证据及 consolidated 刷新仍待。仓内证据为提交前运行（root gates 656 tracked）。不证明线上 artifact 副本与仓库一致，不是 PM 验收或 owner 运行证据。`AUDIT-12` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
 - 顺延：本次推送托管 run 核对（下一轮）；coverage consolidated 刷新待四款 37 份 artifact 环境复跑；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
 - 回滚：反向应用两份 scripts 本轮改动，删除五份本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码、CI 与数据零改动，无 migration 或数据回滚。注意回滚会恢复干净克隆与托管同款命令的已知失败。
+
+## 2026-12-12 18:55 PST plans-sync（muse_life）：AUDIT-12 托管 CI 修复后首跑核对
+
+- 任务与队列：基线 `18936ac92a9b48809b41bdcb0007ebbc01137a8c`，export GIT_SSH_COMMAND 后 pull 已是最新，`git log --oneline 18936ac92a9b48809b41bdcb0007ebbc01137a8c..HEAD` 零输出、开工前 `git status --short` 干净，无新编号条目/新 PM 评审；无新提交故其余开放项状态沿上轮登记未变，继续不动。本轮按 17:55 顺延核对 `AUDIT-12` 干净克隆修复推送的托管 run。muse_incubator 未碰。用户可见增量 0 组（回归证据）；开放条目无统一入队时间样本，队列中位等待时长不可算，未编造。
+- 改了什么：只新增两份证据与登记，未改生产代码、UI、公式、口径、权限、schema、任何迁移 SQL 或 journal、CI workflow、回归运行器、同步/刷新/ingest 路径、定时器或存储数据，未执行迁移，未触发真实同步/刷新/ingest/mutation，未访问 app.db 或真实个人数据，未删除任何既有文件，未重跑 workflow、未登录或改 GitHub 设置。托管核对（只读浏览器看 Actions run 摘要与 job 页）：提交 `18936ac92a9b48809b41bdcb0007ebbc01137a8c` 的 Handoff Gate run #1617（run ID 49054321417，job ID 150890526388，push to main，GitHub 显示 Dec 12, 2026, 6:03 PM PST）结论 success，总时长 29 秒、唯一 job handoff 26 秒；全部 10 步均对勾，包括 Validate handoff、Run repository root gates、Run app regression gate 与 Explain review handoff，无 annotation、无 artifacts。
+- 涉及文件：`regression-evidence/2026-12-12-1855-hosted-ci.json`（新）、`regression-evidence/2026-12-12-1855-root-gates.json`（新）、`plans.md`、`changes.md`。未提交 app.db、.env、密钥或真实个人数据；本条登记未写入任何邮箱值或本地绝对路径。
+- 验证证据：托管 run 事实、来源 URL、逐 step 显示状态、annotation 与局限全在 `regression-evidence/2026-12-12-1855-hosted-ci.json`。`node scripts/run-root-gates.mjs --run-label "2026-12-12 18:55 PST (America/Los_Angeles)" --out regression-evidence/2026-12-12-1855-root-gates.json` 43/43 通过、退出 0——validators 24/24、audits 19/19，0 audit 缺 validator，2 排除并记录原因；运行时 HEAD 为基线提交，工作树仅未跟踪的托管证据 JSON。提交身份经 git config 核对与任务书指定一致。
+- 局限：托管内层日志未看到（未登录页要求登录），逐步只有图标、无逐步时长或秒级时间戳；托管转绿只证明该提交的 workflow 全部步骤以成功结论结束，不把 environment-blocked 变成通过，blocked 子集在 CI 仍不设防（新 validator 若因缺包/缺 runner 变 blocked 不会让 CI 变红）；game-settlement handler 段、artifact 环境证据及 consolidated 刷新仍待。仓内根门禁证据为提交前运行。不证明线上 artifact 副本与仓库一致，不是 PM 验收或 owner 运行证据。`AUDIT-12` 保持 [ ] 不关闭。仅实现方交付，非 PM 验收。
+- 顺延：coverage consolidated 刷新待 artifact 环境复跑；`H-FRESH-001` 真实样本待自然积累（不能触发真实同步硬凑）；所有权在他人、运行待验与需用户拍板条目继续不动。
+- 回滚：删除两份本轮证据 JSON，并反向应用 plans.md 登记与 changes.md 条目；生产代码、CI 与数据零改动，无 migration 或数据回滚。
