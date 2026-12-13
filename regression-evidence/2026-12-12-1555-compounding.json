@@ -1,0 +1,443 @@
+{
+  "requirement": "AUDIT-12",
+  "generatedAt": "2026-12-13T00:06:34.857Z",
+  "git": {
+    "head": "a377901b1fe75f0ddaacf86356fc29ec506cb3b9",
+    "dirtyFiles": 10
+  },
+  "tools": {
+    "node": "v24.22.1",
+    "bun": "1.4.4"
+  },
+  "timeoutMs": 30000,
+  "apps": [
+    "creation-compounding",
+    "family-compounding",
+    "learning-compounding",
+    "reading-compounding",
+    "time-compounding"
+  ],
+  "totals": {
+    "total": 36,
+    "pass": 20,
+    "fail": 0,
+    "environment-blocked": 16,
+    "timeout": 0
+  },
+  "byApp": {
+    "creation-compounding": {
+      "total": 6,
+      "pass": 3,
+      "fail": 0,
+      "environment-blocked": 3,
+      "timeout": 0
+    },
+    "family-compounding": {
+      "total": 6,
+      "pass": 4,
+      "fail": 0,
+      "environment-blocked": 2,
+      "timeout": 0
+    },
+    "learning-compounding": {
+      "total": 8,
+      "pass": 4,
+      "fail": 0,
+      "environment-blocked": 4,
+      "timeout": 0
+    },
+    "reading-compounding": {
+      "total": 9,
+      "pass": 4,
+      "fail": 0,
+      "environment-blocked": 5,
+      "timeout": 0
+    },
+    "time-compounding": {
+      "total": 7,
+      "pass": 5,
+      "fail": 0,
+      "environment-blocked": 2,
+      "timeout": 0
+    }
+  },
+  "results": [
+    {
+      "app": "creation-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 41,
+      "outputSha256": "28ae5b67e849c0c4e1bbf0a765be2bd42403417d255eff38d87ce706473ae5fb",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 35,
+      "outputSha256": "5f29ce2dfa7889997ff377ec9897639656c45917a126d883a327e49d172d66b6",
+      "summaryLine": "35 passed, 0 failed"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 29,
+      "outputSha256": "123e99b2fa6113699ba16ce3a7e8ebeabb334c185789ed1f5615c911c9caefac",
+      "summaryLine": "58 passed, 0 failed"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 44,
+      "outputSha256": "4afb1b98575cb85b449076130abfcda1ed3ae998ebe344d2b77469bd9ef26d4a",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-l2-state-designs.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 96,
+      "outputSha256": "3747772a9ca36b44d09f9ec19b855715ae8decfd340f156500ee992e4cdc1a99",
+      "summaryLine": "16 passed, 0 failed"
+    },
+    {
+      "app": "creation-compounding",
+      "script": "validate-save-integrity.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 26,
+      "outputSha256": "ba2358e58bc86fc802ad3a099d0964e4b44448d489e5f809f6b838758a694a61",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-family-ledger.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 47,
+      "outputSha256": "6be9a4aeddc0bcea5cdf81dc406f598aad97e5ef9a7b5d49b900deac0e186035",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 24,
+      "outputSha256": "b19ed2ce78b5e436fce0ca01dcde8becac97c39ac8269dde7576f7313a1b1c72",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 54,
+      "outputSha256": "5af8ac8607d40e15df1d1cdd769532540d253544ff7aae3f0d6e555eab7e39ac",
+      "summaryLine": "41 passed, 0 failed"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 105,
+      "outputSha256": "a1a6a48925a599a2b487889809513d9b502c109bee3eae2efc66a1b683525505",
+      "summaryLine": "32 passed, 0 failed"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 603,
+      "outputSha256": "e06c59c7ca421e63f48b92ecb28726092e1bbbe228e1a8de10767a736936b892",
+      "summaryLine": "39 passed, 0 failed"
+    },
+    {
+      "app": "family-compounding",
+      "script": "validate-l2-state-designs.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 121,
+      "outputSha256": "62cd36a1a6dc9daaafc20e24d03826dd8eadb9d6f6d0bd7fad256d214bd30e18",
+      "summaryLine": "28 passed, 0 failed"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-acl.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 29,
+      "outputSha256": "110b0d672cbd0a43e0ee33081f578b030f12fafb53a535fd9c595d8591540e54",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-conversion.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 27,
+      "outputSha256": "60053a8ab576618df6fc4ad0121c785e776ca2d52be54d2940f65aa792bf96f9",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 20,
+      "outputSha256": "e9af6ae24430de1f6248c3a357b7f45f86c63deda06c402eb18a13f2c4b6858f",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 45,
+      "outputSha256": "c12a7582a8459d7ea2138400486469518472fddf5fbcb4d7c492c459df08a5c6",
+      "summaryLine": "27 passed, 0 failed"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 34,
+      "outputSha256": "7fe3bab50348ada81cf0d34c5389103df27e2cbea2b50dd54d72e754f62c5c1b",
+      "summaryLine": "75 passed, 0 failed"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 159,
+      "outputSha256": "b549bb28ab04e9cc15ce9e935e3319b60d2b4af6101ead4689b1b8fbbcf24545",
+      "summaryLine": "(Use `node --trace-warnings ...` to show where the warning was created)"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-l2-state-designs.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 215,
+      "outputSha256": "2a0743972253ebcb0a5269391356782d0a94ffbc481ea3bc5f52395559f0ff1b",
+      "summaryLine": "26 passed, 0 failed"
+    },
+    {
+      "app": "learning-compounding",
+      "script": "validate-metrics.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 24,
+      "outputSha256": "e9af6ae24430de1f6248c3a357b7f45f86c63deda06c402eb18a13f2c4b6858f",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-import-generations.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 50,
+      "outputSha256": "c1b568d2d3b16d72776a52be1f91e5a220f7c86a7a34df4abbeb49103d44f776",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 22,
+      "outputSha256": "223bd0fe9daa9d15d73983a7802b3d9f0029e1c92a3444d8bf1eeb33ec73118a",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "runner": "bun",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 26,
+      "outputSha256": "51a6f84817965cbd83630604a4e70f3a334b1e82f3f4527cbe6726094625d0b5",
+      "summaryLine": "45 passed, 0 failed"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 98,
+      "outputSha256": "1390e31571c681e0af89c28266fe851f5cb92c562f598b568d8dcc2221c5d11a",
+      "summaryLine": "45 passed, 0 failed"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 129,
+      "outputSha256": "550d621046ce695a412156cc6021400f351ef7ad1405f22b1ea2f982f424a855",
+      "summaryLine": "validate-l2-provenance: 174/174 checks passed (58 cross-locked pairs, 21 surfaces, 11 mutations)"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-l2-state-designs.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 97,
+      "outputSha256": "f816ab468644fbdef1f1ca2116af759ece0cde85951cba9e2868942daa415d30",
+      "summaryLine": "48 passed, 0 failed"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-reader-switch.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk/client",
+      "exitCode": 1,
+      "durationMs": 56,
+      "outputSha256": "b1675858c1cd3bbad0c69cef08294cf7f196cda477b4b47e52a0f6d508a893b4",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-reading-qa.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 26,
+      "outputSha256": "81bb88abf3a50523f67e0fa6bc50b002f62a939fff0ac5f4086fa3a5bbbee5fc",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "reading-compounding",
+      "script": "validate-save-atomicity.mjs",
+      "runner": "bun",
+      "status": "environment-blocked",
+      "reason": "missing-package:@hatch/space-sdk",
+      "exitCode": 1,
+      "durationMs": 25,
+      "outputSha256": "04ae50207b7d52f827430b6dd4eef536be0a00ff152c472225ce34ca334fd2fb",
+      "summaryLine": "Bun v1.4.4 (Linux x64)"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-l0-access-errors.mjs",
+      "runner": "node",
+      "status": "environment-blocked",
+      "reason": "missing-package:@libsql/client",
+      "exitCode": 1,
+      "durationMs": 93,
+      "outputSha256": "43a4abf1e1619ff14e726b1c9d6f8250323b218f23a9589e371122a349c079a9",
+      "summaryLine": "Node.js v24.22.1"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-l2-accessibility.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 189,
+      "outputSha256": "3b60648ec6e1bc0eee7764eb6448192da019297d0801076dbdb172d0d6fdd2a3",
+      "summaryLine": "ALL CHECKS PASSED"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-l2-mutation-states.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 111,
+      "outputSha256": "6667a998a65a72df9e84cd90026885a72448d4e36c9809d35d2dc07320dca7f5",
+      "summaryLine": "ALL CHECKS PASSED"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-l2-provenance.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 105,
+      "outputSha256": "46864a7c375ae1806628583d5ae5cf83f5a405eee1383d4edc7e817a8249e676",
+      "summaryLine": "ALL CHECKS PASSED"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-l2-state-designs.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 118,
+      "outputSha256": "20544ebdf081d979c7598591687979dbcd5db2ed4b0c54fb47688e2827d4ac0a",
+      "summaryLine": "ALL CHECKS PASSED"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-time-atomicity.mjs",
+      "runner": "node",
+      "status": "environment-blocked",
+      "reason": "missing-package:@libsql/client",
+      "exitCode": 1,
+      "durationMs": 85,
+      "outputSha256": "fc8e8e733d1dac3e2e628e8299bbc7647b0f80459f9e55af6106f437015aee98",
+      "summaryLine": "Node.js v24.22.1"
+    },
+    {
+      "app": "time-compounding",
+      "script": "validate-time-review.mjs",
+      "runner": "node",
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 107,
+      "outputSha256": "836c123c8a7a7573e0dda4a9bac2b6fa05e1ce229b07dbff9b87934baaf8697e",
+      "summaryLine": "ALL CHECKS PASSED"
+    }
+  ],
+  "note": "Repo-local validator run with synthetic fixtures only. A validator that exits 0 but prints a known failure format is recorded as a fail; a failure printed in an unknown wording would still be recorded as a pass. Not PM acceptance, not owner runtime evidence; environment-blocked scripts still need an artifact-environment run."
+}

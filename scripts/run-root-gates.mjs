@@ -2,8 +2,9 @@
 // AUDIT-12 root gate runner.
 //
 // scripts/run-regression.mjs discovers the app directories'
-// validate-*.mjs scripts. The repository-root gates in scripts/ -- the
-// audit-*.mjs repository checks and their validate-*.mjs self-tests and
+// validate-*.mjs and validate-*.ts scripts. The repository-root gates
+// in scripts/ -- the audit-*.mjs repository checks and their
+// validate-*.mjs self-tests and
 // source checks -- were each run in the round that added them, with no
 // single command that reruns them together, so a later change could
 // break an earlier gate unnoticed. This runner discovers both kinds,

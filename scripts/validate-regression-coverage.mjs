@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // Synthetic self-test for scripts/audit-regression-coverage.mjs pure
 // helpers. No repository app data, sync, refresh, or mutation is used.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   APPS,
   FORMULA_REQUIREMENTS,
+  discoverValidators,
   hasDirectNamedHandlerCall,
   mentionsAction,
   parseActions,
@@ -53,6 +57,19 @@ check('formula ids are unique',
 check('every formula family has passing-marker evidence to check',
   FORMULA_REQUIREMENTS.every((r) => r.evidence.length > 0
     && r.evidence.every((e) => e.app && e.script && e.markers.length > 0)));
+
+const discoveryRoot = mkdtempSync(join(tmpdir(), 'audit12-coverage-'));
+try {
+  mkdirSync(join(discoveryRoot, 'app'));
+  for (const file of ['validate-b.ts', 'validate-a.mjs', 'validate-c.d.ts']) {
+    writeFileSync(join(discoveryRoot, 'app', file), '');
+  }
+  check('coverage discovery includes TypeScript validators',
+    JSON.stringify(discoverValidators(join(discoveryRoot, 'app')))
+      === JSON.stringify(['validate-a.mjs', 'validate-b.ts']));
+} finally {
+  rmSync(discoveryRoot, { recursive: true, force: true });
+}
 
 console.log(`validate-regression-coverage: ${passed}/${passed + failed} passed`);
 if (failed) process.exit(1);

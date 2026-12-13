@@ -5,7 +5,16 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classify, declaredRunner, failureLines, printedFailure, redact, runRegression } from './run-regression.mjs';
+import {
+  classify,
+  declaredRunner,
+  discoverValidators,
+  failureLines,
+  isValidatorScript,
+  printedFailure,
+  redact,
+  runRegression,
+} from './run-regression.mjs';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed += 1; console.log(`ok ${name}`); };
@@ -33,6 +42,17 @@ check('declared runner reads header, defaults to node', () => {
   assert.equal(declaredRunner('\n'.repeat(40) + '// Run: bun x.mjs\n'), 'node');
   assert.equal(declaredRunner('// header\nimport "node:fs";\n// Run with: bun x.mjs\n'), 'node');
   assert.equal(declaredRunner('// header\n\n// Run with: bun x.mjs\n'), 'node');
+});
+
+check('validator names include mjs and ts, not declarations or backups', () => {
+  assert.equal(isValidatorScript('validate-house.mjs'), true);
+  assert.equal(isValidatorScript('validate-house-ingest.ts'), true);
+  assert.equal(isValidatorScript('validate-house.d.ts'), false);
+  assert.equal(isValidatorScript('validate-house.ts.bak'), false);
+  assert.equal(isValidatorScript('validate-house.tsx'), false);
+  assert.equal(isValidatorScript('xvalidate-house.ts'), false);
+  assert.equal(isValidatorScript('validate-.ts'), false);
+  assert.equal(isValidatorScript('audit-house.ts'), false);
 });
 
 check('classification never counts blocked or timeout as pass', () => {
@@ -112,9 +132,23 @@ try {
   writeFileSync(join(root, 'demo/validate-missing.mjs'), "import 'audit12-definitely-missing-package';\n");
   writeFileSync(join(root, 'demo/not-a-validator.mjs'), "process.exit(1);\n");
   writeFileSync(join(root, 'slow/validate-slow.mjs'), "setTimeout(() => {}, 5000);\n");
+  mkdirSync(join(root, 'discovery'));
+  for (const file of [
+    'validate-b.ts',
+    'validate-a.mjs',
+    'validate-c.d.ts',
+    'validate-d.ts.bak',
+    'helper.ts',
+  ]) writeFileSync(join(root, 'discovery', file), '');
+  mkdirSync(join(root, 'discovery/validate-directory.ts'));
+  check('discovery is sorted and shared by regression and coverage', () => {
+    assert.deepEqual(discoverValidators(join(root, 'discovery')),
+      ['validate-a.mjs', 'validate-b.ts']);
+    assert.deepEqual(discoverValidators(join(root, 'missing')), []);
+  });
 
   const m = runRegression({ root, apps: ['demo'], timeoutMs: 10000 });
-  check('end-to-end: discovers only validate-*.mjs and classifies each', () => {
+  check('end-to-end: discovers validators and classifies each', () => {
     assert.deepEqual(m.totals, { total: 3, pass: 1, fail: 1, 'environment-blocked': 1, timeout: 0 });
     assert.equal(m.byApp.demo.total, 3);
     const fail = m.results.find(r => r.script === 'validate-fail.mjs');

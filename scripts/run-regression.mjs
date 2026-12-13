@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // AUDIT-12 traceable regression runner.
 //
-// Discovers each app's validate-*.mjs scripts, runs every one with the
-// runner its header declares (// Run: bun|node ..., default node), and
+// Discovers each app's top-level validate-*.mjs and validate-*.ts
+// scripts, runs every one with the runner its header declares
+// (// Run: bun|node ..., default node), and
 // writes a JSON evidence manifest tied to the exact git HEAD it ran
 // against. Results are classified honestly:
 //   pass                exit 0 and no known printed failure
@@ -55,6 +56,26 @@ export function declaredRunner(source) {
   const m = head.match(/\bRun(?: with)?:\s*(bun|node)\b/)
     || head.match(/^\s*\/\/\s*(bun|node)\s+(?:\S+\/)?validate-/m);
   return m ? m[1] : 'node';
+}
+
+// App validators are top-level validate-*.mjs or validate-*.ts files.
+// The TypeScript form is real in this repository: the house and finance
+// handler matrices drive production actions through bun:sqlite, and an
+// .mjs-only pattern silently omitted them from both the regression run
+// and the coverage reconciliation. Declaration files are types, not
+// runnable validators. Coverage imports this same discovery so the two
+// gates cannot drift apart again.
+export function isValidatorScript(fileName) {
+  return /^validate-.+\.(?:mjs|ts)$/.test(fileName) && !fileName.endsWith('.d.ts');
+}
+
+export function discoverValidators(dir) {
+  return existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && isValidatorScript(entry.name))
+      .map((entry) => entry.name)
+      .sort()
+    : [];
 }
 
 export function redact(text, root) {
@@ -145,9 +166,7 @@ export function runRegression({ root, apps, timeoutMs = 30000 }) {
   const results = [];
   for (const app of apps) {
     const dir = join(root, app);
-    const scripts = existsSync(dir)
-      ? readdirSync(dir).filter(f => /^validate-.*\.mjs$/.test(f)).sort()
-      : [];
+    const scripts = discoverValidators(dir);
     for (const script of scripts) {
       const rel = `${app}/${script}`;
       const runner = declaredRunner(readFileSync(join(dir, script), 'utf8'));

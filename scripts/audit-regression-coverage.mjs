@@ -27,9 +27,12 @@
 //     --out regression-evidence/<coverage>.json \
 //     --run-label "2026-12-11 04:55 PST (America/Los_Angeles)"
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { discoverValidators } from './run-regression.mjs';
+
+export { discoverValidators };
 
 export const APPS = {
   'house-hunting': {
@@ -202,9 +205,7 @@ export function buildCoverage({ root, evidencePath, runLabel }) {
 
   for (const [app, config] of Object.entries(APPS)) {
     const appDir = join(root, app);
-    const validators = existsSync(appDir)
-      ? readdirSync(appDir).filter((f) => /^validate-.*\.mjs$/.test(f)).sort()
-      : [];
+    const validators = discoverValidators(appDir);
     currentValidatorKeys.push(...validators.map((script) => `${app}/${script}`));
     const validatorSources = new Map(validators.map((script) => [script, readText(join(appDir, script))]));
     const actionsSource = readText(join(appDir, 'server/src/actions.ts'));
@@ -321,7 +322,7 @@ export function buildCoverage({ root, evidencePath, runLabel }) {
         'Coverage is reconciled against the recorded cross-environment validator evidence, not a new same-instant run of every validator.',
         'Synthetic validators, extracted production functions, and source assertions are not PM acceptance or owner runtime evidence.',
         'Mentioning an action in a validator is recorded only as a signal and is never counted as business coverage.',
-        'The two repository-only old migration copies remain outside this coverage gate; removal or archival still needs user confirmation.',
+        'Validator discovery is shared with scripts/run-regression.mjs and includes top-level validate-*.mjs and validate-*.ts files; declaration files are not runnable validators.',
       ],
       safety: 'Read-only source and evidence reconciliation; no production code, formula, permission, schema, migration, sync chain, or stored data changed; no real sync, ingest, refresh, or mutation; no app.db, secret, or real personal data read or committed.',
     },
